@@ -416,6 +416,12 @@ export type ClientMessagePayload =
       targetTx?: number;
       targetTy?: number;
       summon?: boolean;
+    }
+  | {
+      type: 'manage_announcement';
+      action: 'create' | 'update' | 'delete' | 'toggle_pin';
+      id?: string;
+      announcement?: import('./announcements.ts').AnnouncementMutationInput;
     };
 
 export type ClientMessage = ClientMessagePayload & ClientMessageMeta;
@@ -449,6 +455,7 @@ export type ServerMessage =
       hasClaimedStarterLootbox?: boolean;
       gameConfig: GameConfig;
       exchange: ExchangeSnapshot;
+      announcements?: import('./announcements.ts').GameAnnouncement[];
       sessionToken?: string;
     }
   | {
@@ -572,6 +579,11 @@ export type ServerMessage =
       adminTx: number;
       adminTy: number;
       entities: WorldEntityDescriptor[];
+      notice?: string;
+    }
+  | {
+      type: 'announcements_updated';
+      announcements: import('./announcements.ts').GameAnnouncement[];
       notice?: string;
     };
 

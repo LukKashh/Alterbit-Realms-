@@ -125,6 +125,14 @@ import type { ShareLockPermissions } from '../src/game/shareLocks.ts';
 import { canRodFishAtDepth, getFishingDepthLevel, getFishDepthWeight, getRodUpgradeGemCost, getFishingPullStrength, getFishPullResistance, isSystemWorld } from '../src/game/expansion.ts';
 import { decomposeGemValue, rollGemDropPositionInTile } from '../src/game/gems.ts';
 import { getPixostaticMarketSnapshot } from '../src/game/pixobyteMarket.ts';
+import {
+  canManageAnnouncements,
+  DEFAULT_ANNOUNCEMENTS,
+  sanitizeAnnouncementInput,
+  sortAnnouncements,
+  type AnnouncementMutationInput,
+  type GameAnnouncement,
+} from '../src/game/announcements.ts';
 
 
 /** Shared server-side tree reward roll used by player harvesting and BFG collectors. */
@@ -243,6 +251,7 @@ const ACCOUNTS_FILE = path.join(DATA_DIR, 'accounts.json');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 const CONFIG_FILE = path.join(DATA_DIR, 'game-config.json');
 const EXCHANGE_FILE = path.join(DATA_DIR, 'exchange.json');
+const ANNOUNCEMENTS_FILE = path.join(DATA_DIR, 'announcements.json');
 
 /** Matches ephemeral unit-test world names so stale test files never pollute the Admin Worlds Browser */
 const EPHEMERAL_TEST_WORLD_RE =
@@ -282,6 +291,7 @@ export class AuthoritativeWorldStore {
     totalWlBurned: 0,
     totalGemsCleared: 0,
   };
+  private announcements: GameAnnouncement[] = DEFAULT_ANNOUNCEMENTS.map((a) => ({ ...a }));
   private lastPunchAt = new Map<string, number>();
   private lastChatAt = new Map<string, number>();
   private lastKnownPositions = new Map<string, { pose: ResumePosition; savedAt: number }>();
@@ -300,6 +310,7 @@ export class AuthoritativeWorldStore {
     this.loadSessions();
     this.loadGameConfig();
     this.loadExchange();
+    this.loadAnnouncements();
     this.seedDefaultAccounts();
     this.getOrCreateWorld('START');
     this.getOrCreateWorld('NEXUS');
@@ -369,6 +380,11 @@ export class AuthoritativeWorldStore {
         totalGemsCleared: Number(rawEx.totalGemsCleared ?? 0),
       };
       fs.writeFileSync(EXCHANGE_FILE, JSON.stringify(this.exchangeState, null, 2), 'utf8');
+    }
+    const sqlAnn = appStates.announcements?.items;
+    if (Array.isArray(sqlAnn) && !fs.existsSync(ANNOUNCEMENTS_FILE)) {
+      this.announcements = sortAnnouncements(sqlAnn as GameAnnouncement[]);
+      fs.writeFileSync(ANNOUNCEMENTS_FILE, JSON.stringify(this.announcements, null, 2), 'utf8');
     }
 
     // 4. User Profiles
@@ -588,6 +604,121 @@ export class AuthoritativeWorldStore {
       totalWlBurned: this.exchangeState.totalWlBurned,
       totalGemsCleared: this.exchangeState.totalGemsCleared,
     };
+  }
+
+  private loadAnnouncements() {
+    if (!fs.existsSync(ANNOUNCEMENTS_FILE)) {
+      this.announcements = sortAnnouncements(DEFAULT_ANNOUNCEMENTS.map((a) => ({ ...a })));
+      this.saveAnnouncements();
+      return;
+    }
+    try {
+      const parsed = JSON.parse(fs.readFileSync(ANNOUNCEMENTS_FILE, 'utf8'));
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        this.announcements = sortAnnouncements(parsed as GameAnnouncement[]);
+      } else {
+        this.announcements = sortAnnouncements(DEFAULT_ANNOUNCEMENTS.map((a) => ({ ...a })));
+        this.saveAnnouncements();
+      }
+    } catch {
+      this.announcements = sortAnnouncements(DEFAULT_ANNOUNCEMENTS.map((a) => ({ ...a })));
+    }
+  }
+
+  private saveAnnouncements() {
+    this.announcements = sortAnnouncements(this.announcements).slice(0, 40);
+    const serialized = JSON.stringify(this.announcements, null, 2);
+    fs.writeFileSync(ANNOUNCEMENTS_FILE, serialized, 'utf8');
+    if (isCloudSqlConfigured()) {
+      void syncAppStateToSql('announcements', { items: this.announcements });
+    }
+    if (adminDb) {
+      try {
+        const cleanItems = JSON.parse(serialized) as GameAnnouncement[];
+        adminDb
+          .collection('app_state')
+          .doc('announcements')
+          .set({ items: cleanItems, updatedAt: Date.now() }, { merge: true })
+          .catch(() => {});
+      } catch {
+        // ignore Firestore serialization errors in non-provisioned environments
+      }
+    }
+  }
+
+  getAnnouncements(): GameAnnouncement[] {
+    return sortAnnouncements(this.announcements.map((a) => ({ ...a })));
+  }
+
+  manageAnnouncement(
+    actor: Pick<PlayerAccount, 'id' | 'name' | 'role'> | null | undefined,
+    opts: {
+      action: 'create' | 'update' | 'delete' | 'toggle_pin';
+      id?: string;
+      announcement?: Partial<AnnouncementMutationInput>;
+    }
+  ): { ok: true; announcements: GameAnnouncement[]; notice: string } | { ok: false; message: string } {
+    if (!actor || !canManageAnnouncements(actor.role)) {
+      return { ok: false, message: 'Forbidden: Only Admins can add, edit, or delete game announcements.' };
+    }
+
+    const nowMs = Date.now();
+    if (opts.action === 'create') {
+      const check = sanitizeAnnouncementInput(opts.announcement ?? {}, actor.name, nowMs);
+      if (!check.ok) return check;
+      this.announcements.unshift(check.announcement);
+      this.saveAnnouncements();
+      return {
+        ok: true,
+        announcements: this.getAnnouncements(),
+        notice: `Published announcement: "${check.announcement.title}"`,
+      };
+    }
+
+    const targetId = String(opts.id ?? opts.announcement?.id ?? '').trim();
+    const idx = this.announcements.findIndex((a) => a.id === targetId);
+    if (idx === -1) {
+      return { ok: false, message: 'Announcement not found.' };
+    }
+
+    if (opts.action === 'delete') {
+      const [removed] = this.announcements.splice(idx, 1);
+      this.saveAnnouncements();
+      return {
+        ok: true,
+        announcements: this.getAnnouncements(),
+        notice: `Deleted announcement: "${removed.title}"`,
+      };
+    }
+
+    if (opts.action === 'toggle_pin') {
+      const existing = this.announcements[idx];
+      existing.pinned = !existing.pinned;
+      existing.updatedAt = nowMs;
+      this.saveAnnouncements();
+      return {
+        ok: true,
+        announcements: this.getAnnouncements(),
+        notice: existing.pinned
+          ? `Pinned "${existing.title}" to top of News Feed.`
+          : `Unpinned "${existing.title}".`,
+      };
+    }
+
+    if (opts.action === 'update') {
+      const existing = this.announcements[idx];
+      const check = sanitizeAnnouncementInput(opts.announcement ?? {}, actor.name, nowMs, existing);
+      if (!check.ok) return check;
+      this.announcements[idx] = check.announcement;
+      this.saveAnnouncements();
+      return {
+        ok: true,
+        announcements: this.getAnnouncements(),
+        notice: `Updated announcement: "${check.announcement.title}"`,
+      };
+    }
+
+    return { ok: false, message: 'Unknown announcement action.' };
   }
 
   private hydrateAccountDefaults(acc: PlayerAccount): PlayerAccount {

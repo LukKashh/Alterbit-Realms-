@@ -289,6 +289,7 @@ test('Alteria Sci-Fi branding, removed TitleScreen bottom controls box, Starry N
   const root = process.cwd();
   const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const titleScreen = fs.readFileSync(path.join(root, 'src/components/TitleScreen.tsx'), 'utf8');
+  const loadingScreen = fs.readFileSync(path.join(root, 'src/components/LoadingScreen.tsx'), 'utf8');
   const modeSelection = fs.readFileSync(path.join(root, 'src/components/ModeSelection.tsx'), 'utf8');
   const engineSrc = fs.readFileSync(path.join(root, 'src/game/engine.ts'), 'utf8');
   const audioSrc = fs.readFileSync(path.join(root, 'src/game/audio.ts'), 'utf8');
@@ -297,7 +298,13 @@ test('Alteria Sci-Fi branding, removed TitleScreen bottom controls box, Starry N
   assert.match(titleScreen, /ALTERIA/);
   assert.match(titleScreen, /2D-MMO SANDBOX PLATFORMER CONCEPT/i);
   assert.equal(titleScreen.includes('A/D or Arrows Move'), false, 'Bottom controls bar must be omitted from TitleScreen');
+  assert.match(loadingScreen, /alteria-login-box/);
+  assert.match(loadingScreen, /alteria-font-art/);
+  assert.match(loadingScreen, /'Silkscreen', 'Pixelify Sans', monospace/);
   assert.match(modeSelection, /ALTERIA REALMS/);
+  assert.match(modeSelection, /alteria-login-box/);
+  assert.match(modeSelection, /alteria-font-art/);
+  assert.match(modeSelection, /'Silkscreen', 'Pixelify Sans', monospace/);
   assert.match(engineSrc, /drawTitleStarryNightBackdrop/);
   assert.match(audioSrc, /28-bit/i);
 });
@@ -668,5 +675,94 @@ test('Dragon Bone Wings (410) render in 30-bit pixel art, localize behind torso,
     }
   }
 });
+
+test('Main Game Hub News Feed: Admin-only announcement management, image banners, and rich promotional formatting', async () => {
+  const {
+    canManageAnnouncements,
+    parseAnnouncementRichBlocks,
+    sanitizeAnnouncementInput,
+  } = await import('../src/game/announcements.ts');
+  const { AuthoritativeWorldStore } = await import('../server/worldStore.ts');
+
+  assert.equal(canManageAnnouncements('admin'), true);
+  assert.equal(canManageAnnouncements('player'), false);
+  assert.equal(canManageAnnouncements(null), false);
+
+  const blocks = parseAnnouncementRichBlocks(
+    [
+      '## Cosmic Promo Header',
+      'Check out [gold]Golden Gear[/gold] and **Bold Perks** with [cyan]Cyan Glow[/cyan].',
+      '- First promo feature',
+      '> Limited-time callout!',
+      '---',
+    ].join('\n')
+  );
+  assert.equal(blocks.length, 5);
+  assert.equal(blocks[0].type, 'heading');
+  assert.equal(blocks[1].type, 'paragraph');
+  assert.equal(blocks[2].type, 'bullet');
+  assert.equal(blocks[3].type, 'callout');
+  assert.equal(blocks[4].type, 'divider');
+
+  const sanitized = sanitizeAnnouncementInput(
+    {
+      title: 'ORBITAL GEMS PROMO',
+      subtitle: 'Special Event',
+      category: 'promo',
+      accent: 'gold',
+      pinned: true,
+      bannerPreset: 'custom_url',
+      bannerImageUrl: 'https://example.com/promo-banner.png',
+      bannerCaption: 'NEW PROMO BANNER',
+      body: '## Big Promo\n[gold]Bonus Gems[/gold]!',
+      ctaLabel: 'Join NEXUS →',
+      ctaWorldName: 'nexus',
+    },
+    'GameDev'
+  );
+  assert.equal(sanitized.ok, true);
+  if (sanitized.ok) {
+    assert.equal(sanitized.announcement.bannerImageUrl, 'https://example.com/promo-banner.png');
+    assert.equal(sanitized.announcement.ctaWorldName, 'NEXUS');
+  }
+
+  const store = new AuthoritativeWorldStore();
+  const nonAdminRes = store.manageAnnouncement(
+    { id: 'u1', name: 'Explorer1', role: 'player' },
+    {
+      action: 'create',
+      announcement: { title: 'Hacked Post', body: 'Should fail' },
+    }
+  );
+  assert.equal(nonAdminRes.ok, false, 'Non-admin players must not be allowed to create or edit announcements');
+
+  const adminCreate = store.manageAnnouncement(
+    { id: 'admin_gamedev', name: 'GameDev', role: 'admin' },
+    {
+      action: 'create',
+      announcement: {
+        title: 'LIVE ADMIN PROMO POST',
+        subtitle: 'Admin Broadcast',
+        category: 'promo',
+        accent: 'gold',
+        pinned: true,
+        bannerPreset: 'gem_promo',
+        bannerCaption: 'ADMIN PROMO',
+        body: '## Live Promo\n[gold]50% Bonus[/gold] event!',
+      },
+    }
+  );
+  assert.equal(adminCreate.ok, true);
+  if (adminCreate.ok) {
+    const created = adminCreate.announcements.find((a) => a.title === 'LIVE ADMIN PROMO POST');
+    assert.ok(created, 'Created announcement must appear in live store list');
+    const delRes = store.manageAnnouncement(
+      { id: 'admin_gamedev', name: 'GameDev', role: 'admin' },
+      { action: 'delete', id: created.id }
+    );
+    assert.equal(delRes.ok, true);
+  }
+});
+
 
 

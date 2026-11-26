@@ -68,13 +68,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     <div
       onPointerDown={ensureMenuAudioPlaying}
       onKeyDown={ensureMenuAudioPlaying}
-      className="fixed inset-0 z-20 flex flex-col justify-center px-3 sm:px-6 py-4 pointer-events-none overflow-y-auto"
+      className="fixed inset-0 z-20 h-dvh max-h-dvh overflow-hidden flex flex-col items-center justify-center px-3 sm:px-6 py-2.5 sm:py-4 pointer-events-none"
     >
-      <div className="flex flex-col items-center gap-3.5 my-auto w-full">
+      <div className="flex flex-col items-center justify-center gap-2.5 sm:gap-3.5 my-auto w-full max-h-full min-h-0">
         {/* Futuristic Sci-Fi Alteria Header & Pixel Cosmic Crest */}
         <svg
           viewBox="0 0 560 112"
-          className="w-full max-w-[470px] h-auto drop-shadow-[0_6px_18px_rgba(56,189,248,0.32)]"
+          className="shrink-0 w-full max-w-[260px] sm:max-w-[470px] h-auto drop-shadow-[0_6px_18px_rgba(56,189,248,0.32)]"
           role="img"
           aria-label="Alteria"
         >

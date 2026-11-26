@@ -29,6 +29,11 @@ import { TitleScreen } from './components/TitleScreen.tsx';
 import { LoadingScreen } from './components/LoadingScreen.tsx';
 import { ModeSelection } from './components/ModeSelection.tsx';
 import { GameHud } from './components/GameHud.tsx';
+import {
+  DEFAULT_ANNOUNCEMENTS,
+  type AnnouncementMutationInput,
+  type GameAnnouncement,
+} from './game/announcements.ts';
 import { soundEngine } from './game/audio.ts';
 import { testFirestoreConnection } from './lib/firebase.ts';
 import {
@@ -88,7 +93,7 @@ export default function App() {
 
   const [appState, setAppState] = useState<AppState>('auth');
   const [loadingText, setLoadingText] = useState<{ title: string; subtitle?: string }>({
-    title: 'Loading Blockgrove...',
+    title: 'Loading Alteria...',
     subtitle: 'Connecting to world servers',
   });
   const [authSubmitting, setAuthSubmitting] = useState(false);
@@ -152,6 +157,7 @@ export default function App() {
       : false
   );
   const [worlds, setWorlds] = useState<WorldSummary[]>([]);
+  const [announcements, setAnnouncements] = useState<GameAnnouncement[]>(DEFAULT_ANNOUNCEMENTS);
   const [worldEntities, setWorldEntities] = useState<import('./components/AdminEntityPanel.tsx').WorldEntitiesSnapshot | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [inspectInfo, setInspectInfo] = useState<TileInspectInfo | null>(null);
@@ -344,6 +350,20 @@ export default function App() {
     }
   }, []);
 
+  const fetchAnnouncements = useCallback(async () => {
+    try {
+      const res = await fetch('/api/announcements');
+      if (res.ok) {
+        const data = (await res.json()) as { announcements?: GameAnnouncement[] };
+        if (Array.isArray(data.announcements)) {
+          setAnnouncements(data.announcements);
+        }
+      }
+    } catch {
+      // ignore transient network glitch
+    }
+  }, []);
+
   // Mount isolated Canvas2D engine + WebSocket client once
   useEffect(() => {
     const mount = canvasMountRef.current;
@@ -441,6 +461,7 @@ export default function App() {
           setGameConfig(msg.gameConfig);
           engine.applyGameConfig(msg.gameConfig);
           if (msg.exchange) setExchangeSnapshot(msg.exchange);
+          if (Array.isArray(msg.announcements)) setAnnouncements(msg.announcements);
           break;
         case 'pong':
           if (typeof msg.playerCount === 'number') {
@@ -733,11 +754,21 @@ export default function App() {
         case 'exchange_updated':
           setExchangeSnapshot(msg.exchange);
           break;
+        case 'announcements_updated':
+          if (Array.isArray(msg.announcements)) {
+            setAnnouncements(msg.announcements);
+          }
+          if (msg.notice) {
+            showToast(msg.notice);
+          }
+          break;
         case 'mine_shaft_expired':
           showToast(msg.message);
           break;
       }
     });
+
+    void fetchAnnouncements();
 
     // Restore existing session token if stored
     let savedToken: string | null = null;
@@ -758,12 +789,16 @@ export default function App() {
           const data = (await r.json()) as {
             user: AuthUserProfile;
             gameConfig: GameConfig;
+            announcements?: GameAnnouncement[];
           };
           applyUserProfile(data.user);
           setGameConfig(data.gameConfig);
+          if (Array.isArray(data.announcements)) {
+            setAnnouncements(data.announcements);
+          }
           engine.applyGameConfig(data.gameConfig);
           socket.connectWithToken(savedToken!);
-          await Promise.all([fetchWorldsList(), fetchExchangeSnapshot()]);
+          await Promise.all([fetchWorldsList(), fetchExchangeSnapshot(), fetchAnnouncements()]);
           const params = new URLSearchParams(window.location.search);
           if (params.get('autostart') === '1') {
             setLoadingText({ title: 'Entering NEXUS...', subtitle: 'Syncing 100×60 Sci-Fi Hub' });
@@ -806,12 +841,59 @@ export default function App() {
       setGameConfig(cfg);
       engineRef.current?.applyGameConfig(cfg);
       socketRef.current?.connectWithToken(token);
-      await Promise.all([fetchWorldsList(), fetchExchangeSnapshot()]);
+      await Promise.all([fetchWorldsList(), fetchExchangeSnapshot(), fetchAnnouncements()]);
       window.setTimeout(() => {
         setAppState((cur) => (cur === 'loading' ? 'hub' : cur));
       }, 280);
     },
-    [applyUserProfile, fetchExchangeSnapshot, fetchWorldsList]
+    [applyUserProfile, fetchAnnouncements, fetchExchangeSnapshot, fetchWorldsList]
+  );
+
+  const handleManageAnnouncement = useCallback(
+    async (opts: {
+      action: 'create' | 'update' | 'delete' | 'toggle_pin';
+      id?: string;
+      announcement?: AnnouncementMutationInput;
+    }) => {
+      soundEngine.uiClick();
+      let token: string | null = null;
+      try {
+        token = localStorage.getItem(TOKEN_STORAGE_KEY);
+      } catch {
+        token = null;
+      }
+      if (token) {
+        try {
+          const res = await fetch('/api/announcements', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify(opts),
+          });
+          const data = await res.json();
+          if (res.ok && data.ok && Array.isArray(data.announcements)) {
+            setAnnouncements(data.announcements);
+            if (data.notice) showToast(data.notice);
+            return;
+          }
+          if (data?.message) {
+            showToast(data.message);
+            return;
+          }
+        } catch {
+          // fall back to WebSocket if HTTP request fails
+        }
+      }
+      socketRef.current?.send({
+        type: 'manage_announcement',
+        action: opts.action,
+        id: opts.id,
+        announcement: opts.announcement,
+      });
+    },
+    [showToast]
   );
 
   const handleLogin = useCallback(
@@ -1044,9 +1126,13 @@ export default function App() {
       {appState === 'hub' && (
         <ModeSelection
           playerName={playerName}
+          role={role}
           level={level}
           gems={gems}
           connected={connected}
+          announcements={announcements}
+          toastMessage={toastMessage}
+          onManageAnnouncement={handleManageAnnouncement}
           onReconnectNow={() => socketRef.current?.reconnectNow()}
           onEnterWorld={handleEnterWorld}
           onSignOut={handleSignOut}

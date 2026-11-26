@@ -44,7 +44,7 @@ const isProd = process.env.NODE_ENV === 'production';
 
 async function startServer() {
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '2mb' }));
 
   const store = new AuthoritativeWorldStore();
   await store.hydrateFromDatabase();
@@ -117,6 +117,10 @@ async function startServer() {
     res.json({ ok: true, exchange: store.getExchangeSnapshot() });
   });
 
+  app.get('/api/announcements', (_req, res) => {
+    res.json({ ok: true, announcements: store.getAnnouncements() });
+  });
+
   app.post('/api/auth/register', (req, res) => {
     const { email, username, password } = req.body ?? {};
     const result = store.registerAccount({ email, username, password });
@@ -129,6 +133,7 @@ async function startServer() {
       token: result.token,
       user: store.toAuthUserProfile(result.account),
       gameConfig: store.getGameConfig(),
+      announcements: store.getAnnouncements(),
     });
   });
 
@@ -144,6 +149,7 @@ async function startServer() {
       token: result.token,
       user: store.toAuthUserProfile(result.account),
       gameConfig: store.getGameConfig(),
+      announcements: store.getAnnouncements(),
     });
   });
 
@@ -158,6 +164,7 @@ async function startServer() {
       ok: true,
       user: store.toAuthUserProfile(account),
       gameConfig: store.getGameConfig(),
+      announcements: store.getAnnouncements(),
     });
   });
 
@@ -223,6 +230,39 @@ async function startServer() {
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server, path: '/ws' });
   const sessions = new Set<ClientSession>();
+
+  app.post('/api/announcements', (req, res) => {
+    const token = extractBearerToken(req);
+    const caller = store.getAccountByToken(token);
+    if (!caller || caller.role !== 'admin') {
+      res.status(403).json({
+        ok: false,
+        message: 'Forbidden: Only Admins can add, edit, or delete game announcements.',
+      });
+      return;
+    }
+    const { action, id, announcement } = req.body ?? {};
+    const result = store.manageAnnouncement(caller, { action, id, announcement });
+    if (!result.ok) {
+      res.status(400).json({ ok: false, message: result.message });
+      return;
+    }
+    const payload = JSON.stringify({
+      type: 'announcements_updated',
+      announcements: result.announcements,
+      notice: result.notice,
+    } satisfies ServerMessage);
+    for (const s of sessions) {
+      if (s.ws.readyState === WebSocket.OPEN) {
+        s.ws.send(payload);
+      }
+    }
+    res.json({
+      ok: true,
+      announcements: result.announcements,
+      notice: result.notice,
+    });
+  });
   const WS_SESSION_SECRET =
     process.env.WS_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
   const WS_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -699,6 +739,24 @@ async function startServer() {
       if (isCloudSqlConfigured()) {
         void syncAppStateToSql('game_config', res.gameConfig as unknown as Record<string, unknown>);
       }
+      return { ok: true };
+    }
+
+    if (msg.type === 'manage_announcement') {
+      const res = store.manageAnnouncement(account, {
+        action: msg.action,
+        id: msg.id,
+        announcement: msg.announcement,
+      });
+      if (!res.ok) {
+        sendTo(ws, { type: 'world_error', message: res.message });
+        return { ok: false, errorMessage: res.message };
+      }
+      broadcastAll({
+        type: 'announcements_updated',
+        announcements: res.announcements,
+        notice: res.notice,
+      });
       return { ok: true };
     }
 
@@ -1391,6 +1449,7 @@ async function startServer() {
           hasClaimedStarterLootbox: Boolean(account.hasClaimedStarterLootbox),
           gameConfig: store.getGameConfig(),
           exchange: store.getExchangeSnapshot(),
+          announcements: store.getAnnouncements(),
           sessionToken: issued.wsToken,
         });
         return;
