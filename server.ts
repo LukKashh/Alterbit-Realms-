@@ -32,6 +32,10 @@ interface ClientSession {
   account: PlayerAccount | null;
   worldName: string | null;
   lastSeenAt: number;
+  lastActivityAt: number;
+  backgroundSince: number | null;
+  isAfk: boolean;
+  afkWarned: boolean;
   wsToken: string | null;
   wsSessionId: string | null;
   authToken: string | null;
@@ -41,13 +45,22 @@ interface ClientSession {
 
 const PORT = Number(process.env.PORT || 3000);
 const isProd = process.env.NODE_ENV === 'production';
+const DEAD_SOCKET_TIMEOUT_MS = 18_000;
+const BACKGROUND_GRACE_MS = 20_000;
+const AFK_WARN_MS = 5 * 60 * 1000;
+const AFK_KICK_MS = 10 * 60 * 1000;
 
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '2mb' }));
+  app.use(express.text({ type: 'text/plain', limit: '64kb' }));
 
   const store = new AuthoritativeWorldStore();
-  await store.hydrateFromDatabase();
+  try {
+    await store.hydrateFromDatabase();
+  } catch (err) {
+    console.warn('Database hydration skipped on startup:', err);
+  }
   
   function extractBearerToken(req: express.Request): string | undefined {
     const auth = req.headers.authorization;
@@ -220,10 +233,10 @@ async function startServer() {
 
   app.post('/api/auth/logout', (req, res) => {
     const token = extractBearerToken(req);
-    store.logoutToken(token);
     if (token) {
       revokeWsSessionsForAuthToken(token);
     }
+    store.logoutToken(token);
     res.json({ ok: true });
   });
 
@@ -363,6 +376,53 @@ async function startServer() {
     session.wsSessionId = null;
     session.authToken = null;
     session.sessionExpiresAt = null;
+    session.backgroundSince = null;
+    session.isAfk = false;
+    session.afkWarned = false;
+  }
+
+  function disconnectSessionCleanly(
+    session: ClientSession,
+    opts?: {
+      explicitExit?: boolean;
+      kickPayload?: ServerMessage;
+      closeCode?: number;
+      closeReason?: string;
+      customLeaveText?: string;
+      broadcastSystemChat?: boolean;
+      terminateSocket?: boolean;
+    }
+  ) {
+    // 1. Guarantee all live player progression & dirty world edits are saved BEFORE clearing anything
+    if (session.account) {
+      store.persistPlayerAndWorldState(session.account.id, session.worldName);
+    }
+    // 2. Notify client if a reason/kick payload is provided
+    if (opts?.kickPayload && session.ws.readyState === WebSocket.OPEN) {
+      sendTo(session.ws, opts.kickPayload);
+    }
+    // 3. Remove player from world & broadcast player_left / chat BEFORE nulling session.account
+    if (session.account && session.worldName) {
+      leaveCurrentWorld(session, opts?.explicitExit ?? true, {
+        broadcastSystemChat: opts?.broadcastSystemChat,
+        customLeaveText: opts?.customLeaveText,
+      });
+    }
+    // 4. Clear auth & remove from active session set
+    clearSessionAuth(session);
+    sessions.delete(session);
+    // 5. Close or terminate underlying socket safely
+    if (session.ws.readyState === WebSocket.OPEN || session.ws.readyState === WebSocket.CONNECTING) {
+      try {
+        if (opts?.terminateSocket) {
+          session.ws.terminate();
+        } else {
+          session.ws.close(opts?.closeCode ?? 1000, opts?.closeReason ?? 'Disconnected');
+        }
+      } catch {
+        // ignore
+      }
+    }
   }
 
   function revokeWsSessionsForAuthToken(authToken: string) {
@@ -371,18 +431,79 @@ async function startServer() {
         activeWsSessions.delete(sid);
       }
     }
-    for (const s of sessions) {
+    for (const s of Array.from(sessions)) {
       if (s.authToken === authToken) {
-        clearSessionAuth(s);
-        sendTo(s.ws, { type: 'auth_error', message: 'Signed out.' });
-        try {
-          s.ws.close(4001, 'Signed out');
-        } catch {
-          // ignore
-        }
+        disconnectSessionCleanly(s, {
+          explicitExit: true,
+          kickPayload: { type: 'auth_error', message: 'Signed out.' },
+          closeCode: 4001,
+          closeReason: 'Signed out',
+        });
       }
     }
   }
+
+  // Authenticated beacon endpoint for instant tab/app close & mobile background cutoff (<1s despawn + zero-loss save)
+  app.post('/api/session/disconnect', (req, res) => {
+    let bodyObj: Record<string, unknown> = {};
+    if (typeof req.body === 'string' && req.body.trim().length > 0) {
+      try {
+        const parsed = JSON.parse(req.body);
+        if (parsed && typeof parsed === 'object') {
+          bodyObj = parsed as Record<string, unknown>;
+        }
+      } catch {
+        res.status(400).json({ ok: false, message: 'Invalid disconnect payload.' });
+        return;
+      }
+    } else if (req.body && typeof req.body === 'object') {
+      bodyObj = req.body as Record<string, unknown>;
+    }
+
+    const wsSessionToken =
+      typeof bodyObj.wsSessionToken === 'string' ? bodyObj.wsSessionToken.trim() : '';
+    const authToken =
+      typeof bodyObj.token === 'string'
+        ? bodyObj.token.trim()
+        : (extractBearerToken(req) ?? '');
+
+    const validatedWs = wsSessionToken ? validateWsSessionToken(wsSessionToken) : null;
+    const validatedAccount =
+      validatedWs?.account ?? (authToken ? store.getAccountByToken(authToken) : null);
+
+    if (!validatedAccount) {
+      res.status(401).json({ ok: false, message: 'Unauthorized disconnect request.' });
+      return;
+    }
+
+    let disconnectedCount = 0;
+    for (const s of Array.from(sessions)) {
+      const matchesWsToken =
+        Boolean(validatedWs) &&
+        s.wsSessionId === validatedWs!.record.sessionId &&
+        s.account?.id === validatedAccount.id;
+      const matchesAuthToken =
+        !validatedWs &&
+        Boolean(authToken) &&
+        s.authToken === authToken &&
+        s.account?.id === validatedAccount.id;
+
+      if (matchesWsToken || matchesAuthToken) {
+        disconnectSessionCleanly(s, {
+          explicitExit: true,
+          closeCode: 1000,
+          closeReason: 'Client closed',
+        });
+        disconnectedCount += 1;
+      }
+    }
+
+    // Even if the WS already closed milliseconds earlier, explicitly ensure the player's latest progress is saved
+    store.persistPlayerAndWorldState(validatedAccount.id, null);
+    store.flushDirtyWorlds();
+
+    res.json({ ok: true, saved: true, disconnected: disconnectedCount });
+  });
 
   function sendTo(ws: WebSocket, msg: ServerMessage) {
     if (ws.readyState === WebSocket.OPEN) {
@@ -494,11 +615,19 @@ async function startServer() {
     }
   }
 
-  function leaveCurrentWorld(session: ClientSession, explicitExit = false) {
+  function leaveCurrentWorld(
+    session: ClientSession,
+    explicitExit = false,
+    opts?: { broadcastSystemChat?: boolean; customLeaveText?: string }
+  ) {
     if (!session.account || !session.worldName) return;
     const prevWorld = session.worldName;
-    const accountId = session.account.id;
+    const account = session.account;
+    const accountId = account.id;
     session.worldName = null;
+
+    // Always persist latest live player progress + dirty world state before removing player
+    store.persistPlayerAndWorldState(accountId, prevWorld);
 
     // Only remove player from world if no other active socket for the same account is in that world
     let hasOtherActiveSocketInWorld = false;
@@ -515,9 +644,25 @@ async function startServer() {
     }
 
     if (!hasOtherActiveSocketInWorld) {
-      store.leaveWorld(prevWorld, accountId, explicitExit);
-      broadcastWorld(prevWorld, { type: 'player_left', playerId: accountId });
-      broadcastAll({ type: 'worlds_list', worlds: store.listWorlds() });
+      const leaveRes = store.leaveWorld(prevWorld, accountId, explicitExit);
+      if (leaveRes.hadActiveCast) {
+        broadcastWorld(prevWorld, { type: 'fishing_ended', playerId: accountId });
+      }
+      if (leaveRes.removed) {
+        broadcastWorld(prevWorld, { type: 'player_left', playerId: accountId });
+        if (opts?.broadcastSystemChat !== false) {
+          const livePrev = store.getExistingWorld(prevWorld);
+          if (livePrev) {
+            const others = leaveRes.remainingCount;
+            const leaveText =
+              opts?.customLeaveText ??
+              `${account.name} left, ${others} ${others === 1 ? 'other' : 'others'} here.`;
+            const sysMsg = store.pushSystemChat(livePrev, leaveText);
+            broadcastWorld(prevWorld, { type: 'chat_message', message: sysMsg });
+          }
+        }
+        broadcastAll({ type: 'worlds_list', worlds: store.listWorlds() });
+      }
     }
   }
 
@@ -529,7 +674,9 @@ async function startServer() {
     resumePosition?: ResumePosition,
     explicitLeavePrev = false
   ): { ok: true } | { ok: false; message: string } {
-    if (session.worldName && session.worldName !== targetWorldName.trim().toUpperCase()) {
+    const normalizedTarget = targetWorldName.trim().toUpperCase();
+    const alreadyInTargetWorld = session.worldName === normalizedTarget;
+    if (session.worldName && !alreadyInTargetWorld) {
       leaveCurrentWorld(session, explicitLeavePrev);
     }
     const res = store.joinWorld(account, targetWorldName, resumePosition);
@@ -538,6 +685,9 @@ async function startServer() {
       return { ok: false, message: res.message };
     }
     session.worldName = res.world.state.name;
+    session.lastActivityAt = Date.now();
+    session.isAfk = false;
+    session.afkWarned = false;
     sendTo(ws, {
       type: 'world_joined',
       world: res.world.state,
@@ -552,6 +702,14 @@ async function startServer() {
       { type: 'player_joined', player: res.remote },
       ws
     );
+    if (!res.resumed && !alreadyInTargetWorld) {
+      const others = Math.max(0, res.world.players.size - 1);
+      const sysMsg = store.pushSystemChat(
+        res.world,
+        `${account.name} entered, ${others} ${others === 1 ? 'other' : 'others'} here.`
+      );
+      broadcastWorld(res.world.state.name, { type: 'chat_message', message: sysMsg });
+    }
     broadcastAll({ type: 'worlds_list', worlds: store.listWorlds() });
     return { ok: true };
   }
@@ -577,6 +735,28 @@ async function startServer() {
       sendProfileUpdate(ws, account, result.notice);
       broadcastAll({ type: 'worlds_list', worlds: store.listWorlds() });
       return entered.ok ? { ok: true } : { ok: false, errorMessage: entered.message };
+    }
+
+    if (msg.type === 'presence_state') {
+      const now = Date.now();
+      if (msg.state === 'background') {
+        session.backgroundSince = session.backgroundSince ?? now;
+      } else if (msg.state === 'active') {
+        session.backgroundSince = null;
+        session.isAfk = false;
+        session.afkWarned = false;
+        session.lastActivityAt = now;
+      } else if (msg.state === 'afk') {
+        session.isAfk = true;
+      }
+      return { ok: true };
+    }
+
+    // Track active player input for AFK detection (non-movement actions always count as activity)
+    if (msg.type !== 'move' && msg.type !== 'list_worlds') {
+      session.lastActivityAt = Date.now();
+      session.isAfk = false;
+      session.afkWarned = false;
     }
 
     if (msg.type === 'list_worlds') {
@@ -937,6 +1117,26 @@ async function startServer() {
         nextVx = 0;
         nextVy = 0;
       }
+      const movedEnough =
+        Math.hypot(nextX - remote.x, nextY - remote.y) > 1.5 ||
+        Math.abs(nextVx) > 2 ||
+        Math.abs(nextVy) > 2 ||
+        Boolean(msg.punching);
+      if (movedEnough) {
+        session.lastActivityAt = Date.now();
+        session.isAfk = false;
+        session.afkWarned = false;
+      }
+      const stateChanged =
+        Math.abs(nextX - remote.x) > 0.05 ||
+        Math.abs(nextY - remote.y) > 0.05 ||
+        nextVx !== remote.vx ||
+        nextVy !== remote.vy ||
+        msg.facing !== remote.facing ||
+        msg.grounded !== remote.grounded ||
+        Boolean(msg.punching) !== Boolean(remote.punching) ||
+        Boolean(msg.placing) !== Boolean(remote.placing);
+
       remote.x = nextX;
       remote.y = nextY;
       remote.vx = nextVx;
@@ -955,7 +1155,9 @@ async function startServer() {
         grounded: remote.grounded,
       };
       store.recordPlayerPose(live.state.name, account.id, authoritativePose);
-      broadcastWorld(live.state.name, { type: 'player_moved', player: remote }, ws);
+      if (stateChanged) {
+        broadcastWorld(live.state.name, { type: 'player_moved', player: remote }, ws);
+      }
       return { ok: true, pose: authoritativePose };
     }
 
@@ -1353,11 +1555,16 @@ async function startServer() {
   }
 
   wss.on('connection', (ws) => {
+    const now = Date.now();
     const session: ClientSession = {
       ws,
       account: null,
       worldName: null,
-      lastSeenAt: Date.now(),
+      lastSeenAt: now,
+      lastActivityAt: now,
+      backgroundSince: null,
+      isAfk: false,
+      afkWarned: false,
       wsToken: null,
       wsSessionId: null,
       authToken: null,
@@ -1411,6 +1618,24 @@ async function startServer() {
           }
           return;
         }
+        // Single-session enforcement (Pixel Worlds / Growtopia style):
+        // Save progress & cleanly kick any older open socket for the same account
+        for (const other of Array.from(sessions)) {
+          if (other !== session && other.account?.id === account.id) {
+            disconnectSessionCleanly(other, {
+              explicitExit: true,
+              kickPayload: {
+                type: 'session_kicked',
+                reason: 'other_device',
+                message: 'Signed in from another device or tab. Your progress was saved.',
+              },
+              closeCode: 4002,
+              closeReason: 'Signed in from another device',
+              broadcastSystemChat: true,
+            });
+          }
+        }
+
         if (session.wsSessionId) {
           activeWsSessions.delete(session.wsSessionId);
         }
@@ -1420,6 +1645,10 @@ async function startServer() {
         session.wsSessionId = issued.record.sessionId;
         session.authToken = resolvedAuthToken;
         session.sessionExpiresAt = issued.record.expiresAt;
+        session.lastActivityAt = Date.now();
+        session.backgroundSince = null;
+        session.isAfk = false;
+        session.afkWarned = false;
 
         sendTo(ws, {
           type: 'welcome',
@@ -1532,9 +1761,7 @@ async function startServer() {
     });
 
     ws.on('close', () => {
-      clearSessionAuth(session);
-      leaveCurrentWorld(session, false);
-      sessions.delete(session);
+      disconnectSessionCleanly(session, { explicitExit: false });
     });
   });
 
@@ -1609,29 +1836,68 @@ async function startServer() {
   }, 2500);
   bfgTickTimer.unref();
 
-  // Authoritative 3000ms Live Presence Sync, Dirty-World Disk Flush & Socket Liveness Sweep
+  // Authoritative 3000ms Live Presence Sync, Dirty-World Disk Save, Idle World Eviction, Liveness & AFK Sweep
+  let evictionTickCounter = 0;
   const presenceSyncTimer = setInterval(() => {
     store.flushDirtyWorlds();
+    evictionTickCounter += 1;
+    if (evictionTickCounter % 20 === 0) {
+      store.evictIdleWorlds();
+    }
     const now = Date.now();
     const activeWorlds = new Set<string>();
 
     for (const s of Array.from(sessions)) {
       if (s.ws.readyState !== WebSocket.OPEN) {
-        clearSessionAuth(s);
-        leaveCurrentWorld(s, false);
-        sessions.delete(s);
+        disconnectSessionCleanly(s, { explicitExit: false });
         continue;
       }
-      if (now - s.lastSeenAt > 32000) {
-        try {
-          s.ws.terminate();
-        } catch {
-          // ignore
-        }
-        clearSessionAuth(s);
-        leaveCurrentWorld(s, false);
-        sessions.delete(s);
+      if (now - s.lastSeenAt > DEAD_SOCKET_TIMEOUT_MS) {
+        disconnectSessionCleanly(s, {
+          explicitExit: false,
+          terminateSocket: true,
+        });
         continue;
+      }
+      if (s.backgroundSince !== null && now - s.backgroundSince > BACKGROUND_GRACE_MS) {
+        disconnectSessionCleanly(s, {
+          explicitExit: true,
+          kickPayload: {
+            type: 'session_kicked',
+            reason: 'background_timeout',
+            message: 'Paused while in background. All progress was saved.',
+          },
+          closeCode: 4003,
+          closeReason: 'Background timeout',
+        });
+        continue;
+      }
+      if (s.worldName && s.account) {
+        const idleMs = now - s.lastActivityAt;
+        if (idleMs > AFK_KICK_MS) {
+          const accName = s.account.name;
+          store.persistPlayerAndWorldState(s.account.id, s.worldName);
+          leaveCurrentWorld(s, true, {
+            customLeaveText: `${accName} was disconnected due to inactivity.`,
+          });
+          sendTo(s.ws, {
+            type: 'world_kicked',
+            reason: 'afk_timeout',
+            message: 'You were returned to the Hub due to inactivity. All progress was saved.',
+          });
+          s.lastActivityAt = now;
+          s.isAfk = false;
+          s.afkWarned = false;
+          continue;
+        }
+        if (idleMs > AFK_WARN_MS && !s.afkWarned) {
+          s.isAfk = true;
+          s.afkWarned = true;
+          sendTo(s.ws, {
+            type: 'world_error',
+            message: 'You are AFK. Move or act within 5 minutes to remain in this realm.',
+          });
+        }
       }
       try {
         s.ws.ping();
@@ -1657,15 +1923,60 @@ async function startServer() {
   }, 3000);
   presenceSyncTimer.unref();
 
-  const flushOnExit = () => {
+  let viteServer: { close: () => Promise<void> } | null = null;
+  let shuttingDown = false;
+  const flushOnExit = (signal?: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     try {
-      store.flushDirtyWorlds();
+      for (const s of Array.from(sessions)) {
+        if (s.ws.readyState === WebSocket.OPEN) {
+          sendTo(s.ws, {
+            type: 'session_kicked',
+            reason: 'server_shutdown',
+            message: 'Server is restarting. All progress has been saved.',
+          });
+        }
+      }
+      store.persistAllState();
     } catch {
       // ignore
     }
+    const forceExit = setTimeout(() => {
+      process.exit(0);
+    }, 1500);
+    if (typeof forceExit.unref === 'function') forceExit.unref();
+
+    Promise.resolve()
+      .then(() => viteServer?.close().catch(() => {}))
+      .then(
+        () =>
+          new Promise<void>((resolve) => {
+            try {
+              wss.close(() => resolve());
+            } catch {
+              resolve();
+            }
+          })
+      )
+      .then(
+        () =>
+          new Promise<void>((resolve) => {
+            try {
+              server.close(() => resolve());
+            } catch {
+              resolve();
+            }
+          })
+      )
+      .finally(() => {
+        if (signal) {
+          process.exit(0);
+        }
+      });
   };
-  process.once('SIGINT', flushOnExit);
-  process.once('SIGTERM', flushOnExit);
+  process.once('SIGINT', () => flushOnExit('SIGINT'));
+  process.once('SIGTERM', () => flushOnExit('SIGTERM'));
 
   app.use('/api/*', (_req, res) => {
     res.status(404).json({ ok: false, message: 'API route not found.' });
@@ -1677,6 +1988,7 @@ async function startServer() {
       server: { middlewareMode: true },
       appType: 'spa',
     });
+    viteServer = vite;
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');

@@ -676,6 +676,116 @@ test('Dragon Bone Wings (410) render in 30-bit pixel art, localize behind torso,
   }
 });
 
+test('Angel Wings (411), Demonic Wings (412), and Legendary Stellar Wings (413) share identical dimensional occupancy and 6-stage wing articulation', () => {
+  const refLoc = getWearableLocalization(ITEM_IDS.WEAR_DRAGON_BONE_WINGS);
+  assert.ok(refLoc);
+
+  const wingSpecs = [
+    {
+      id: ITEM_IDS.WEAR_ANGEL_WINGS,
+      expectedId: 411,
+      name: 'Angel Wings',
+      storeId: 'store_angel_wings',
+      expectedColor: '#ffffff',
+    },
+    {
+      id: ITEM_IDS.WEAR_DEMONIC_WINGS,
+      expectedId: 412,
+      name: 'Demonic Wings',
+      storeId: 'store_demonic_wings',
+      expectedColor: '#991b1b',
+    },
+    {
+      id: ITEM_IDS.WEAR_LEGENDARY_STELLAR_WINGS,
+      expectedId: 413,
+      name: 'Legendary Stellar Wings',
+      storeId: 'store_legendary_stellar_wings',
+      expectedColor: '#7e22ce',
+    },
+  ] as const;
+
+  for (const w of wingSpecs) {
+    assert.equal(w.id, w.expectedId);
+    const def = CATALOG[w.id];
+    assert.ok(def, `Missing ${w.name} in CATALOG`);
+    assert.equal(def.name, w.name);
+    assert.equal(def.category, 'wearable');
+    assert.equal(def.wearableSlot, 'back');
+    assert.equal(def.placeable, false);
+
+    const storeListing = GEM_STORE_LISTINGS.find((l) => l.id === w.storeId);
+    assert.ok(storeListing, `${w.name} must be listed in Gem Store`);
+    assert.equal(storeListing?.grants[0]?.itemId, w.id);
+
+    const loc = getWearableLocalization(w.id);
+    assert.ok(loc, `Missing localization for ${w.name}`);
+    assert.equal(loc.slot, refLoc.slot);
+    assert.equal(loc.bodyPart, refLoc.bodyPart);
+    assert.equal(loc.parentPart, refLoc.parentPart);
+    assert.equal(loc.layer, refLoc.layer);
+    assert.equal(loc.offsetX, refLoc.offsetX);
+    assert.equal(loc.offsetY, refLoc.offsetY);
+    assert.equal(loc.pivotX, refLoc.pivotX);
+    assert.equal(loc.pivotY, refLoc.pivotY);
+
+    const artColors = new Set<string>();
+    const artCtx = createMockCanvas2D();
+    (artCtx as unknown as { fillRect: () => void }).fillRect = () => {
+      artColors.add(String(artCtx.fillStyle));
+    };
+    assert.equal(drawCatalogItem30(artCtx, w.id, def, 30, 30), true);
+    assert.ok(artColors.has(w.expectedColor), `${w.name} 30-bit icon must include signature palette color ${w.expectedColor}`);
+  }
+
+  const origDoc = (globalThis as { document?: unknown }).document;
+  (globalThis as { document?: unknown }).document = {
+    createElement: () => makeTrackedCanvas(56, 44),
+  };
+
+  try {
+    for (const w of wingSpecs) {
+      // Verify identical 9-part draw count (2 symmetric wing halves behind character + 7 base modules) and symmetric flap rotations
+      const rotations: number[] = [];
+      let leftWingRot: number | undefined;
+      let rightWingRot: number | undefined;
+      let drawCount = 0;
+      const ctx = createMockCanvas2D();
+      (ctx as unknown as { rotate: (rad: number) => void }).rotate = (rad) => {
+        rotations.push(rad);
+      };
+      (ctx as unknown as { drawImage: () => void }).drawImage = () => {
+        if (drawCount === 0) leftWingRot = rotations[rotations.length - 1];
+        else if (drawCount === 1) rightWingRot = rotations[rotations.length - 1];
+        drawCount += 1;
+      };
+
+      drawModularCharacter(ctx, 100, 200, {
+        facing: 1,
+        vx: 0,
+        vy: -160,
+        grounded: false,
+        punching: false,
+        placing: false,
+        shirtColor: '#38bdf8',
+        walkPhase: 0,
+        nowMs: 190,
+        punchProgress: 0,
+        equipped: { back: w.id },
+      });
+
+      assert.equal(drawCount, 9, `${w.name} must render 2 symmetric wing halves behind the 7 base parts`);
+      assert.ok((leftWingRot ?? 0) > 0 && (rightWingRot ?? 0) < 0);
+      assert.equal(leftWingRot, -(rightWingRot ?? 0));
+    }
+  } finally {
+    if (origDoc === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = origDoc;
+    }
+  }
+});
+
 test('Main Game Hub News Feed: Admin-only announcement management, image banners, and rich promotional formatting', async () => {
   const {
     canManageAnnouncements,

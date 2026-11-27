@@ -13,12 +13,16 @@ import { CROP_SPECS, getItemDef } from '../game/catalog.ts';
 import { isOpeningFrameTickLocked, openingFrameTick } from '../game/openingFrameTick.ts';
 import { formatHudNumber } from '../game/format.ts';
 
+import type { DeviceOrientation } from '../game/orientation.ts';
+import { WindowCloseButton } from './WindowCloseButton.tsx';
+
 export interface AdminDatasetPanelProps {
   config: GameConfig;
   onUpdateDraftDatasets: (nextDatasets: DatasetValueConfig) => void;
   onSaveConfig: (nextConfig: GameConfig) => void;
   onBackToHub: () => void;
-  onClose: () => void;
+  orientation?: DeviceOrientation;
+  onClose?: () => void;
 }
 
 const BUILTIN_KEYS: BuiltinDatasetKey[] = [
@@ -34,31 +38,31 @@ const DATASET_THEMES: Record<
 > = {
   playerMainXp: {
     badge: 'PLAYER LEVEL',
-    accentBorder: 'border-[#0284c7]',
-    headerBg: 'from-[#e0f2fe] to-[#bae6fd]',
+    accentBorder: 'border-[#38bdf8]/65',
+    headerBg: 'from-[#0a2544]/90 to-[#081a33]/90',
     pillBg: 'bg-[#0284c7]',
-    pillText: 'text-[#0369a1]',
+    pillText: 'text-[#7dd3fc]',
   },
   cropMastery: {
     badge: 'AGRICULTURE',
-    accentBorder: 'border-[#16a34a]',
-    headerBg: 'from-[#dcfce7] to-[#bbf7d0]',
-    pillBg: 'bg-[#16a34a]',
-    pillText: 'text-[#15803d]',
+    accentBorder: 'border-[#34d399]/65',
+    headerBg: 'from-[#052e16]/80 to-[#071f17]/90',
+    pillBg: 'bg-[#059669]',
+    pillText: 'text-[#6ee7b7]',
   },
   farmablockMastery: {
     badge: 'FARMABLOCKS',
-    accentBorder: 'border-[#d97706]',
-    headerBg: 'from-[#fef3c7] to-[#fde68a]',
+    accentBorder: 'border-[#f5b942]/65',
+    headerBg: 'from-[#3b2506]/75 to-[#211507]/90',
     pillBg: 'bg-[#d97706]',
-    pillText: 'text-[#b45309]',
+    pillText: 'text-[#fde68a]',
   },
   worldCoreXp: {
     badge: 'WORLDCORE',
-    accentBorder: 'border-[#7c3aed]',
-    headerBg: 'from-[#ede9fe] to-[#ddd6fe]',
+    accentBorder: 'border-[#a78bfa]/65',
+    headerBg: 'from-[#22143d]/85 to-[#150d29]/90',
     pillBg: 'bg-[#7c3aed]',
-    pillText: 'text-[#6d28d9]',
+    pillText: 'text-[#c4b5fd]',
   },
 };
 
@@ -67,14 +71,17 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
   onUpdateDraftDatasets,
   onSaveConfig,
   onBackToHub,
+  orientation = 'landscape',
   onClose,
 }) => {
+  const isPortrait = orientation === 'portrait';
   const datasets = useMemo(
     () => sanitizeDatasetValueConfig(config.datasets ?? DEFAULT_DATASET_VALUE_CONFIG),
     [config.datasets]
   );
 
   const [selectedDatasetId, setSelectedDatasetId] = useState<string | null>(null);
+  const [editorSubStep, setEditorSubStep] = useState<'parameters' | 'table'>('parameters');
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
   // Range modifier state inside a selected dataset menu
@@ -278,10 +285,10 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
     return (
       <div
         data-testid="admin-dataset-hub"
-        className="flex flex-col h-full w-full bg-[#e6f3ff] text-[#091e3a] select-none overflow-hidden rounded-[8px]"
+        className="flex flex-col h-full w-full bg-[#091326] text-[#ecf6ff] select-none overflow-hidden rounded-b-[8px]"
       >
         {/* Top Bar */}
-        <div className="px-3 py-2 bg-[#c4e0f8]/90 border-b-2 border-[#2c5885] flex items-center justify-between gap-2 shrink-0 flex-wrap">
+        <div className="px-3 py-2 bg-[#101f3d]/90 border-b border-[#2c537e] flex items-center justify-between gap-2 shrink-0 flex-wrap">
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -291,11 +298,11 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                 openingFrameTick();
                 onBackToHub();
               }}
-              className="px-2 py-0.5 rounded-[5px] text-[10px] font-bold uppercase tracking-wider bg-white/85 text-[#1e40af] border border-[#2c5885] hover:bg-white cursor-pointer"
+              className="px-2 py-0.5 rounded-[5px] text-[10px] font-bold uppercase tracking-wider bg-[#0b1b36] text-[#7dd3fc] border border-[#36628f] hover:border-[#38bdf8] hover:text-[#ecf6ff] cursor-pointer whitespace-nowrap"
             >
               ← Tools Hub
             </button>
-            <span className="text-xs font-bold uppercase tracking-wider text-[#091e3a]">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#ecf6ff]">
               DataSet Value Panel · Progression Navigator
             </span>
           </div>
@@ -313,7 +320,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                 });
                 flashBanner('Saved all DataSet progression curves to live server!');
               }}
-              className="px-2.5 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#16a34a] text-white border border-[#14532d] hover:bg-[#15803d] cursor-pointer shadow-2xs"
+              className="px-2.5 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#059669] text-white border border-[#6ee7b7]/65 hover:bg-[#047857] cursor-pointer whitespace-nowrap"
             >
               Save All Datasets
             </button>
@@ -327,34 +334,35 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                 ) as DatasetValueConfig;
                 commitDatasets(fresh, true, 'Reset all progression datasets to factory defaults.');
               }}
-              className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-white/80 text-[#991b1b] border border-[#dc2626]/60 hover:bg-[#fee2e2] cursor-pointer"
+              className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-[#450a0a]/80 text-[#fecaca] border border-[#f87171]/60 hover:bg-[#7f1d1d] cursor-pointer whitespace-nowrap"
             >
               Reset Defaults
             </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-white/80 text-[#1e3a5f] border border-[#6495c2] hover:bg-white cursor-pointer"
-            >
-              [X]
-            </button>
+            {onClose && (
+              <WindowCloseButton
+                size="sm"
+                testId="dataset-close-btn"
+                ariaLabel="Close Dataset Panel"
+                onClick={onClose}
+              />
+            )}
           </div>
         </div>
 
         {statusBanner && (
-          <div className="px-3 py-1.5 bg-[#dcfce7] border-b border-[#16a34a] text-[#14532d] text-[11px] font-bold flex items-center justify-between shrink-0">
+          <div className="px-3 py-1.5 bg-[#052e16]/90 border-b border-[#34d399]/60 text-[#6ee7b7] text-[11px] font-bold flex items-center justify-between shrink-0">
             <span>✓ {statusBanner}</span>
           </div>
         )}
 
         {/* Scrollable Dataset Variation Cards */}
         <div className="flex-1 min-h-0 overflow-y-auto p-3 flex flex-col gap-3">
-          <div className="bg-white/85 border-2 border-[#6495c2] rounded-[8px] p-2.5 flex items-center justify-between gap-2 flex-wrap shrink-0">
+          <div className="bg-[#0e1c36]/90 border border-[#2c537e] rounded-[8px] p-2.5 flex items-center justify-between gap-2 flex-wrap shrink-0">
             <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[#091e3a]">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#ecf6ff]">
                 Select User-Stored Progression Dataset
               </h3>
-              <p className="text-[11px] text-[#335880]">
+              <p className="text-[11px] text-[#96b7d8]">
                 Choose a progression dataset below to inspect and modify level-to-level advancement
                 requirements, base values, step increments, or milestone unlocks.
               </p>
@@ -367,7 +375,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                 openingFrameTick();
                 setShowAddCustom((prev) => !prev);
               }}
-              className="px-2.5 py-1.5 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#0284c7] text-white border border-[#0369a1] hover:bg-[#0369a1] cursor-pointer shrink-0"
+              className="px-2.5 py-1.5 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#0284c7] text-white border border-[#7dd3fc]/70 hover:bg-[#0369a1] cursor-pointer shrink-0 whitespace-nowrap"
             >
               {showAddCustom ? 'Cancel New Dataset' : '+ Add Progression Dataset'}
             </button>
@@ -377,13 +385,13 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
             <form
               onSubmit={handleCreateCustomDataset}
               data-testid="dataset-add-custom-form"
-              className="bg-white border-2 border-[#0284c7] rounded-[8px] p-3 flex flex-col gap-2.5 shadow-sm shrink-0"
+              className="bg-[#0e1c36]/95 border border-[#38bdf8]/70 rounded-[8px] p-3 flex flex-col gap-2.5 shrink-0"
             >
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#0369a1]">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#7dd3fc]">
                 Create New Stored Progression Dataset
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <label className="flex flex-col gap-0.5 text-[10px] font-bold text-[#1e3a5f]">
+                <label className="flex flex-col gap-0.5 text-[10px] font-bold text-[#cbdcf0]">
                   <span>Dataset Name</span>
                   <input
                     type="text"
@@ -392,10 +400,10 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                     placeholder="e.g. Fishing Mastery XP"
                     value={newCustomLabel}
                     onChange={(e) => setNewCustomLabel(e.target.value)}
-                    className="px-2 py-1 rounded-[5px] bg-[#f0f7ff] border border-[#6495c2] text-xs text-[#091e3a]"
+                    className="hud-input px-2 py-1 text-xs"
                   />
                 </label>
-                <label className="flex flex-col gap-0.5 text-[10px] font-bold text-[#1e3a5f]">
+                <label className="flex flex-col gap-0.5 text-[10px] font-bold text-[#cbdcf0]">
                   <span>Unit Label</span>
                   <input
                     type="text"
@@ -403,10 +411,10 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                     placeholder="e.g. Fish XP"
                     value={newCustomUnit}
                     onChange={(e) => setNewCustomUnit(e.target.value)}
-                    className="px-2 py-1 rounded-[5px] bg-[#f0f7ff] border border-[#6495c2] text-xs text-[#091e3a]"
+                    className="hud-input px-2 py-1 text-xs"
                   />
                 </label>
-                <label className="flex flex-col gap-0.5 text-[10px] font-bold text-[#1e3a5f]">
+                <label className="flex flex-col gap-0.5 text-[10px] font-bold text-[#cbdcf0]">
                   <span>Max Level Cap</span>
                   <input
                     type="number"
@@ -414,12 +422,12 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                     max={500}
                     value={newCustomMaxLevel}
                     onChange={(e) => setNewCustomMaxLevel(Number(e.target.value) || 50)}
-                    className="px-2 py-1 rounded-[5px] bg-[#f0f7ff] border border-[#6495c2] text-xs font-mono-num text-[#091e3a]"
+                    className="hud-input px-2 py-1 text-xs font-mono-num"
                   />
                 </label>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <label className="flex flex-col gap-0.5 text-[10px] font-bold text-[#1e3a5f]">
+                <label className="flex flex-col gap-0.5 text-[10px] font-bold text-[#cbdcf0]">
                   <span>Lv.1 → Lv.2 Base Amount</span>
                   <input
                     type="number"
@@ -427,10 +435,10 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                     max={1000000}
                     value={newCustomBase}
                     onChange={(e) => setNewCustomBase(Number(e.target.value) || 50)}
-                    className="px-2 py-1 rounded-[5px] bg-[#f0f7ff] border border-[#6495c2] text-xs font-mono-num text-[#091e3a]"
+                    className="hud-input px-2 py-1 text-xs font-mono-num"
                   />
                 </label>
-                <label className="flex flex-col gap-0.5 text-[10px] font-bold text-[#1e3a5f]">
+                <label className="flex flex-col gap-0.5 text-[10px] font-bold text-[#cbdcf0]">
                   <span>Level-to-Level Step (+Amt)</span>
                   <input
                     type="number"
@@ -438,10 +446,10 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                     max={500000}
                     value={newCustomStep}
                     onChange={(e) => setNewCustomStep(Number(e.target.value) || 0)}
-                    className="px-2 py-1 rounded-[5px] bg-[#f0f7ff] border border-[#6495c2] text-xs font-mono-num text-[#091e3a]"
+                    className="hud-input px-2 py-1 text-xs font-mono-num"
                   />
                 </label>
-                <label className="flex flex-col gap-0.5 text-[10px] font-bold text-[#1e3a5f]">
+                <label className="flex flex-col gap-0.5 text-[10px] font-bold text-[#cbdcf0]">
                   <span>Description</span>
                   <input
                     type="text"
@@ -449,7 +457,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                     placeholder="Progression description..."
                     value={newCustomDesc}
                     onChange={(e) => setNewCustomDesc(e.target.value)}
-                    className="px-2 py-1 rounded-[5px] bg-[#f0f7ff] border border-[#6495c2] text-xs text-[#091e3a]"
+                    className="hud-input px-2 py-1 text-xs"
                   />
                 </label>
               </div>
@@ -457,23 +465,23 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                 <button
                   type="submit"
                   data-testid="dataset-create-custom-submit"
-                  className="px-3 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-[#16a34a] text-white border border-[#14532d] hover:bg-[#15803d] cursor-pointer"
+                  className="px-3 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-[#059669] text-white border border-[#6ee7b7]/65 hover:bg-[#047857] cursor-pointer"
                 >
-                  Create & Open Dataset Menu
+                  Create &amp; Open Dataset Menu
                 </button>
               </div>
             </form>
           )}
 
-          {/* Dataset Variation Cards Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 shrink-0">
+          {/* Dataset Variation Cards Grid (Auto-reflows 1 col in Portrait, 2 cols in Landscape) */}
+          <div className={`grid gap-3 shrink-0 ${isPortrait ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'}`}>
             {allCurves.map((curve) => {
               const theme = DATASET_THEMES[curve.id] ?? {
                 badge: 'CUSTOM DATASET',
-                accentBorder: 'border-[#0d9488]',
-                headerBg: 'from-[#ccfbf1] to-[#99f6e4]',
+                accentBorder: 'border-[#2dd4bf]/65',
+                headerBg: 'from-[#062d2c]/85 to-[#061d21]/90',
                 pillBg: 'bg-[#0d9488]',
-                pillText: 'text-[#0f766e]',
+                pillText: 'text-[#5eead4]',
               };
               const overrideCount = Object.keys(curve.levelOverrides ?? {}).length;
               const lv1Req = resolveDatasetLevelRequirement(curve, 1);
@@ -485,7 +493,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                 <div
                   key={curve.id}
                   data-testid={`dataset-card-${curve.id}`}
-                  className={`shrink-0 rounded-[10px] border-2 ${theme.accentBorder} bg-white/95 p-3.5 shadow-sm flex flex-col justify-between gap-2.5 hover:shadow-md transition-all`}
+                  className={`shrink-0 rounded-[10px] border ${theme.accentBorder} bg-[#0e1c36]/92 p-3.5 flex flex-col justify-between gap-2.5 hover:brightness-[1.06] transition-all`}
                 >
                   <div className="flex flex-col gap-1.5">
                     <div className="flex items-center justify-between gap-2">
@@ -494,41 +502,41 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                       >
                         {theme.badge}
                       </span>
-                      <span className="text-[10px] font-mono-num font-bold text-[#475569]">
+                      <span className="text-[10px] font-mono-num font-bold text-[#96b7d8]">
                         Max Lv.{curve.maxLevel} · {overrideCount} Custom Overrides
                       </span>
                     </div>
 
-                    <h4 className="text-sm font-bold text-[#091e3a]">{curve.label}</h4>
-                    <p className="text-[11px] text-[#335880] leading-snug">{curve.description}</p>
+                    <h4 className="text-sm font-bold text-[#ecf6ff]">{curve.label}</h4>
+                    <p className="text-[11px] text-[#96b7d8] leading-snug">{curve.description}</p>
                   </div>
 
                   {/* Formula & Level Progression Summary Box */}
                   <div
-                    className={`rounded-[7px] bg-gradient-to-r ${theme.headerBg} p-2.5 border border-[#6495c2]/50 flex flex-col gap-1.5`}
+                    className={`rounded-[7px] bg-gradient-to-r ${theme.headerBg} p-2.5 border border-[#2c537e]/75 flex flex-col gap-1.5`}
                   >
                     <div className="grid grid-cols-3 gap-1.5 text-[10px]">
-                      <div className="bg-white/85 rounded-[5px] px-2 py-1 border border-[#93c5fd]/60">
-                        <span className="block text-[9px] text-[#475569] uppercase">Base (Lv.1)</span>
-                        <span className="font-mono-num font-bold text-[#091e3a]">
+                      <div className="bg-[#060d1b]/85 rounded-[5px] px-2 py-1 border border-[#2c537e]/70">
+                        <span className="block text-[9px] text-[#96b7d8] uppercase">Base (Lv.1)</span>
+                        <span className="font-mono-num font-bold text-[#ecf6ff]">
                           {formatHudNumber(curve.baseAmount)} {curve.unitLabel}
                         </span>
                       </div>
-                      <div className="bg-white/85 rounded-[5px] px-2 py-1 border border-[#93c5fd]/60">
-                        <span className="block text-[9px] text-[#475569] uppercase">Per-Level Step</span>
-                        <span className="font-mono-num font-bold text-[#091e3a]">
+                      <div className="bg-[#060d1b]/85 rounded-[5px] px-2 py-1 border border-[#2c537e]/70">
+                        <span className="block text-[9px] text-[#96b7d8] uppercase">Per-Level Step</span>
+                        <span className="font-mono-num font-bold text-[#ecf6ff]">
                           +{formatHudNumber(curve.levelStepAmount)} {curve.unitLabel}
                         </span>
                       </div>
-                      <div className="bg-white/85 rounded-[5px] px-2 py-1 border border-[#93c5fd]/60">
-                        <span className="block text-[9px] text-[#475569] uppercase">Curve Scale</span>
-                        <span className="font-mono-num font-bold text-[#091e3a]">
+                      <div className="bg-[#060d1b]/85 rounded-[5px] px-2 py-1 border border-[#2c537e]/70">
+                        <span className="block text-[9px] text-[#96b7d8] uppercase">Curve Scale</span>
+                        <span className="font-mono-num font-bold text-[#ecf6ff]">
                           {curve.growthFactor.toFixed(2)}×
                         </span>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between text-[10px] font-mono-num text-[#0f172a] px-1 pt-0.5">
+                    <div className="flex items-center justify-between text-[10px] font-mono-num text-[#cbdcf0] px-1 pt-0.5">
                       <span>L1→2: {formatHudNumber(lv1Req)}</span>
                       <span>·</span>
                       <span>L5→6: {formatHudNumber(lv5Req)}</span>
@@ -545,10 +553,11 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                         if (isOpeningFrameTickLocked()) return;
                         openingFrameTick();
                         setSelectedDatasetId(curve.id);
+                        setEditorSubStep('parameters');
                         setRangeStart(1);
                         setRangeEnd(Math.min(10, curve.maxLevel));
                       }}
-                      className={`flex-1 py-1.5 px-3 rounded-[6px] ${theme.pillBg} hover:opacity-95 text-white font-bold text-[11px] uppercase tracking-wider cursor-pointer transition-opacity`}
+                      className={`flex-1 py-1.5 px-3 rounded-[6px] ${theme.pillBg} hover:brightness-110 text-white font-bold text-[11px] uppercase tracking-wider cursor-pointer transition-all`}
                     >
                       Open {curve.label} Menu →
                     </button>
@@ -556,7 +565,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => handleDeleteCustomDataset(curve.id)}
-                        className="px-2.5 py-1.5 rounded-[6px] bg-[#fee2e2] text-[#991b1b] border border-[#dc2626] text-[10px] font-bold uppercase cursor-pointer hover:bg-[#fecaca]"
+                        className="px-2.5 py-1.5 rounded-[6px] bg-[#450a0a]/85 text-[#fecaca] border border-[#f87171]/65 text-[10px] font-bold uppercase cursor-pointer hover:bg-[#7f1d1d]"
                       >
                         Delete
                       </button>
@@ -576,10 +585,10 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
   // ============================================================================
   const theme = DATASET_THEMES[activeCurve.id] ?? {
     badge: 'CUSTOM DATASET',
-    accentBorder: 'border-[#0d9488]',
-    headerBg: 'from-[#ccfbf1] to-[#99f6e4]',
+    accentBorder: 'border-[#2dd4bf]/65',
+    headerBg: 'from-[#062d2c]/85 to-[#061d21]/90',
     pillBg: 'bg-[#0d9488]',
-    pillText: 'text-[#0f766e]',
+    pillText: 'text-[#5eead4]',
   };
 
   // Build level-by-level table rows with cumulative total
@@ -660,11 +669,21 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
   return (
     <div
       data-testid={`dataset-editor-${activeCurve.id}`}
-      className="flex flex-col h-full w-full bg-[#e6f3ff] text-[#091e3a] select-none overflow-hidden rounded-[8px]"
+      className="flex flex-col h-full w-full bg-[#091326] text-[#ecf6ff] select-none overflow-hidden rounded-b-[8px]"
     >
       {/* Top Bar */}
-      <div className="px-3 py-2 bg-[#c4e0f8]/90 border-b-2 border-[#2c5885] flex items-center justify-between gap-2 shrink-0 flex-wrap">
-        <div className="flex items-center gap-2">
+      <div className="px-3 py-2 bg-[#101f3d]/90 border-b border-[#2c537e] flex items-center justify-between gap-2 shrink-0 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
+          {editorSubStep === 'table' ? (
+            <button
+              type="button"
+              data-testid="dataset-back-to-parameters"
+              onClick={() => setEditorSubStep('parameters')}
+              className="px-2 py-0.5 rounded-[5px] text-[10px] font-bold uppercase tracking-wider bg-[#0c3559] text-[#ecf6ff] border border-[#38bdf8] hover:bg-[#0e4472] cursor-pointer whitespace-nowrap"
+            >
+              ← Curve Parameters
+            </button>
+          ) : null}
           <button
             type="button"
             data-testid="dataset-back-to-selector"
@@ -673,7 +692,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
               openingFrameTick();
               setSelectedDatasetId(null);
             }}
-            className="px-2 py-0.5 rounded-[5px] text-[10px] font-bold uppercase tracking-wider bg-white/90 text-[#1e40af] border border-[#2c5885] hover:bg-white cursor-pointer"
+            className="px-2 py-0.5 rounded-[5px] text-[10px] font-bold uppercase tracking-wider bg-[#0b1b36] text-[#7dd3fc] border border-[#36628f] hover:border-[#38bdf8] hover:text-[#ecf6ff] cursor-pointer whitespace-nowrap"
           >
             ← Dataset Menu
           </button>
@@ -682,9 +701,36 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
           >
             {theme.badge}
           </span>
-          <span className="text-xs font-bold uppercase tracking-wider text-[#091e3a]">
-            {activeCurve.label} Advancement Editor
+          <span className="text-xs font-bold uppercase tracking-wider text-[#ecf6ff]">
+            {activeCurve.label}
           </span>
+          {/* Step Switcher Pills */}
+          <div className="flex items-center gap-1 ml-1">
+            <button
+              type="button"
+              data-testid="dataset-step-parameters-btn"
+              onClick={() => setEditorSubStep('parameters')}
+              className={`px-2 py-0.5 rounded-[5px] text-[9px] font-bold uppercase border cursor-pointer whitespace-nowrap ${
+                editorSubStep === 'parameters'
+                  ? 'bg-[#0c3559] text-[#ecf6ff] border-[#38bdf8]'
+                  : 'bg-[#081223] text-[#96b7d8] border-[#284a70] hover:text-[#ecf6ff]'
+              }`}
+            >
+              Step 1: Formula &amp; Range
+            </button>
+            <button
+              type="button"
+              data-testid="dataset-step-table-btn"
+              onClick={() => setEditorSubStep('table')}
+              className={`px-2 py-0.5 rounded-[5px] text-[9px] font-bold uppercase border cursor-pointer whitespace-nowrap ${
+                editorSubStep === 'table'
+                  ? 'bg-[#0c3559] text-[#ecf6ff] border-[#38bdf8]'
+                  : 'bg-[#081223] text-[#96b7d8] border-[#284a70] hover:text-[#ecf6ff]'
+              }`}
+            >
+              Step 2: Level Table (1–{activeCurve.maxLevel})
+            </button>
+          </div>
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -700,30 +746,31 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
               });
               flashBanner(`Saved ${activeCurve.label} progression requirements!`);
             }}
-            className="px-2.5 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#16a34a] text-white border border-[#14532d] hover:bg-[#15803d] cursor-pointer shadow-2xs"
+            className="px-2.5 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#059669] text-white border border-[#6ee7b7]/65 hover:bg-[#047857] cursor-pointer whitespace-nowrap"
           >
-            Save & Apply Live
+            Save &amp; Apply Live
           </button>
           <button
             type="button"
             data-testid="dataset-editor-reset-btn"
             onClick={() => handleResetSingleDataset(activeCurve.id)}
-            className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-white/85 text-[#991b1b] border border-[#dc2626]/60 hover:bg-[#fee2e2] cursor-pointer"
+            className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-[#450a0a]/80 text-[#fecaca] border border-[#f87171]/60 hover:bg-[#7f1d1d] cursor-pointer whitespace-nowrap"
           >
             Reset Curve
           </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-white/85 text-[#1e3a5f] border border-[#6495c2] hover:bg-white cursor-pointer"
-          >
-            [X]
-          </button>
+          {onClose && (
+            <WindowCloseButton
+              size="sm"
+              testId="dataset-editor-close-btn"
+              ariaLabel="Close Dataset Editor"
+              onClick={onClose}
+            />
+          )}
         </div>
       </div>
 
       {statusBanner && (
-        <div className="px-3 py-1.5 bg-[#dcfce7] border-b border-[#16a34a] text-[#14532d] text-[11px] font-bold flex items-center justify-between shrink-0">
+        <div className="px-3 py-1.5 bg-[#052e16]/90 border-b border-[#34d399]/60 text-[#6ee7b7] text-[11px] font-bold flex items-center justify-between shrink-0">
           <span>✓ {statusBanner}</span>
         </div>
       )}
@@ -731,25 +778,29 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
       {/* Main Editor Body */}
       <div className="flex-1 min-h-0 overflow-y-auto p-3 flex flex-col gap-3">
         {/* Section 1: Core Progression Formula & Level-to-Level Step Controls */}
-        <div className="bg-white/95 border-2 border-[#6495c2] rounded-[8px] p-3 flex flex-col gap-2.5 shrink-0">
+        <div className="bg-[#0e1c36]/92 border border-[#2c537e] rounded-[8px] p-3 flex flex-col gap-2.5 shrink-0">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[#091e3a]">
-                1. Progression Curve & Level-to-Level Formula
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#ecf6ff]">
+                1. Progression Curve &amp; Level-to-Level Formula
               </h3>
-              <p className="text-[11px] text-[#335880]">
-                Formula: <span className="font-mono-num font-bold text-[#091e3a]">Required(Lv) = (Base + (Lv - 1) × Step) × Scale</span> (unless overridden for a specific level below).
+              <p className="text-[11px] text-[#96b7d8]">
+                Formula:{' '}
+                <span className="font-mono-num font-bold text-[#7dd3fc]">
+                  Required(Lv) = (Base + (Lv - 1) × Step) × Scale
+                </span>{' '}
+                (unless overridden for a specific level below).
               </p>
             </div>
-            <span className="text-[10px] font-mono-num font-bold text-[#0369a1] bg-[#e0f2fe] px-2 py-0.5 rounded-[5px] border border-[#7dd3fc]">
+            <span className="text-[10px] font-mono-num font-bold text-[#7dd3fc] bg-[#0a2544] px-2 py-0.5 rounded-[5px] border border-[#38bdf8]/55">
               Unit: {activeCurve.unitLabel}
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+          <div className={`grid gap-2.5 ${isPortrait ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-4'}`}>
             {/* Base Level 1 Amount */}
-            <div className="bg-[#f0f7ff] border border-[#93c5fd] rounded-[6px] p-2 flex flex-col gap-1">
-              <span className="text-[10px] font-bold text-[#1e3a5f] uppercase">
+            <div className="bg-[#071122] border border-[#2c537e] rounded-[6px] p-2 flex flex-col gap-1">
+              <span className="text-[10px] font-bold text-[#96b7d8] uppercase">
                 Lv.1 → Lv.2 Base Amount
               </span>
               <div className="flex items-center gap-1">
@@ -761,7 +812,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                       baseAmount: Math.max(1, prev.baseAmount - 10),
                     }))
                   }
-                  className="px-2 py-1 rounded-[4px] bg-white border border-[#6495c2] text-[10px] font-bold cursor-pointer hover:bg-[#e0f2fe]"
+                  className="px-2 py-1 rounded-[4px] bg-[#0e1e38] border border-[#36628f] text-[#ecf6ff] text-[10px] font-bold cursor-pointer hover:border-[#38bdf8]"
                 >
                   -10
                 </button>
@@ -777,7 +828,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                       baseAmount: Math.max(1, Number(e.target.value) || 1),
                     }))
                   }
-                  className="w-full px-2 py-1 rounded-[4px] bg-white border border-[#6495c2] text-xs font-mono-num font-bold text-center text-[#091e3a]"
+                  className="hud-input w-full px-2 py-1 text-xs font-mono-num font-bold text-center"
                 />
                 <button
                   type="button"
@@ -787,7 +838,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                       baseAmount: Math.min(1000000, prev.baseAmount + 10),
                     }))
                   }
-                  className="px-2 py-1 rounded-[4px] bg-white border border-[#6495c2] text-[10px] font-bold cursor-pointer hover:bg-[#e0f2fe]"
+                  className="px-2 py-1 rounded-[4px] bg-[#0e1e38] border border-[#36628f] text-[#ecf6ff] text-[10px] font-bold cursor-pointer hover:border-[#38bdf8]"
                 >
                   +10
                 </button>
@@ -795,8 +846,8 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
             </div>
 
             {/* Level-to-Level Increment */}
-            <div className="bg-[#f0f7ff] border border-[#93c5fd] rounded-[6px] p-2 flex flex-col gap-1">
-              <span className="text-[10px] font-bold text-[#1e3a5f] uppercase">
+            <div className="bg-[#071122] border border-[#2c537e] rounded-[6px] p-2 flex flex-col gap-1">
+              <span className="text-[10px] font-bold text-[#96b7d8] uppercase">
                 Level-to-Level Step (+Amt)
               </span>
               <div className="flex items-center gap-1">
@@ -808,7 +859,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                       levelStepAmount: Math.max(0, prev.levelStepAmount - 5),
                     }))
                   }
-                  className="px-2 py-1 rounded-[4px] bg-white border border-[#6495c2] text-[10px] font-bold cursor-pointer hover:bg-[#e0f2fe]"
+                  className="px-2 py-1 rounded-[4px] bg-[#0e1e38] border border-[#36628f] text-[#ecf6ff] text-[10px] font-bold cursor-pointer hover:border-[#38bdf8]"
                 >
                   -5
                 </button>
@@ -824,7 +875,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                       levelStepAmount: Math.max(0, Number(e.target.value) || 0),
                     }))
                   }
-                  className="w-full px-2 py-1 rounded-[4px] bg-white border border-[#6495c2] text-xs font-mono-num font-bold text-center text-[#091e3a]"
+                  className="hud-input w-full px-2 py-1 text-xs font-mono-num font-bold text-center"
                 />
                 <button
                   type="button"
@@ -834,7 +885,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                       levelStepAmount: Math.min(500000, prev.levelStepAmount + 5),
                     }))
                   }
-                  className="px-2 py-1 rounded-[4px] bg-white border border-[#6495c2] text-[10px] font-bold cursor-pointer hover:bg-[#e0f2fe]"
+                  className="px-2 py-1 rounded-[4px] bg-[#0e1e38] border border-[#36628f] text-[#ecf6ff] text-[10px] font-bold cursor-pointer hover:border-[#38bdf8]"
                 >
                   +5
                 </button>
@@ -842,8 +893,8 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
             </div>
 
             {/* Growth Factor Multiplier */}
-            <div className="bg-[#f0f7ff] border border-[#93c5fd] rounded-[6px] p-2 flex flex-col gap-1">
-              <span className="text-[10px] font-bold text-[#1e3a5f] uppercase">
+            <div className="bg-[#071122] border border-[#2c537e] rounded-[6px] p-2 flex flex-col gap-1">
+              <span className="text-[10px] font-bold text-[#96b7d8] uppercase">
                 Range Scale Multiplier
               </span>
               <div className="flex items-center gap-1">
@@ -860,14 +911,14 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                       growthFactor: Math.max(0.1, Math.min(10, Number(e.target.value) || 1)),
                     }))
                   }
-                  className="w-full px-2 py-1 rounded-[4px] bg-white border border-[#6495c2] text-xs font-mono-num font-bold text-center text-[#091e3a]"
+                  className="hud-input w-full px-2 py-1 text-xs font-mono-num font-bold text-center"
                 />
               </div>
             </div>
 
             {/* Max Level Cap */}
-            <div className="bg-[#f0f7ff] border border-[#93c5fd] rounded-[6px] p-2 flex flex-col gap-1">
-              <span className="text-[10px] font-bold text-[#1e3a5f] uppercase">
+            <div className="bg-[#071122] border border-[#2c537e] rounded-[6px] p-2 flex flex-col gap-1">
+              <span className="text-[10px] font-bold text-[#96b7d8] uppercase">
                 Max Progression Level
               </span>
               <input
@@ -882,19 +933,19 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                     maxLevel: Math.max(5, Math.min(500, Number(e.target.value) || 50)),
                   }))
                 }
-                className="w-full px-2 py-1 rounded-[4px] bg-white border border-[#6495c2] text-xs font-mono-num font-bold text-center text-[#091e3a]"
+                className="hud-input w-full px-2 py-1 text-xs font-mono-num font-bold text-center"
               />
             </div>
           </div>
         </div>
 
         {/* Section 2: Bulk Range Modification Tool */}
-        <div className="bg-white/95 border-2 border-[#6495c2] rounded-[8px] p-3 flex flex-col gap-2 shrink-0">
-          <span className="text-xs font-bold uppercase tracking-wider text-[#091e3a]">
+        <div className="bg-[#0e1c36]/92 border border-[#2c537e] rounded-[8px] p-3 flex flex-col gap-2 shrink-0">
+          <span className="text-xs font-bold uppercase tracking-wider text-[#ecf6ff]">
             2. Bulk Progression Range Editor (Apply Across Level Span)
           </span>
           <div className="flex flex-wrap items-end gap-2">
-            <label className="flex flex-col gap-0.5 text-[10px] font-bold text-[#1e3a5f]">
+            <label className="flex flex-col gap-0.5 text-[10px] font-bold text-[#cbdcf0]">
               <span>From Level</span>
               <input
                 type="number"
@@ -902,10 +953,10 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                 max={activeCurve.maxLevel}
                 value={rangeStart}
                 onChange={(e) => setRangeStart(Number(e.target.value) || 1)}
-                className="w-20 px-2 py-1 rounded-[5px] bg-[#f0f7ff] border border-[#6495c2] text-xs font-mono-num font-bold"
+                className="hud-input w-20 px-2 py-1 text-xs font-mono-num font-bold"
               />
             </label>
-            <label className="flex flex-col gap-0.5 text-[10px] font-bold text-[#1e3a5f]">
+            <label className="flex flex-col gap-0.5 text-[10px] font-bold text-[#cbdcf0]">
               <span>To Level</span>
               <input
                 type="number"
@@ -913,24 +964,24 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                 max={activeCurve.maxLevel}
                 value={rangeEnd}
                 onChange={(e) => setRangeEnd(Number(e.target.value) || activeCurve.maxLevel)}
-                className="w-20 px-2 py-1 rounded-[5px] bg-[#f0f7ff] border border-[#6495c2] text-xs font-mono-num font-bold"
+                className="hud-input w-20 px-2 py-1 text-xs font-mono-num font-bold"
               />
             </label>
-            <label className="flex flex-col gap-0.5 text-[10px] font-bold text-[#1e3a5f]">
+            <label className="flex flex-col gap-0.5 text-[10px] font-bold text-[#cbdcf0]">
               <span>Amount / Delta ({activeCurve.unitLabel})</span>
               <input
                 type="number"
                 data-testid="dataset-range-delta-input"
                 value={rangeDelta}
                 onChange={(e) => setRangeDelta(Number(e.target.value) || 0)}
-                className="w-28 px-2 py-1 rounded-[5px] bg-[#f0f7ff] border border-[#6495c2] text-xs font-mono-num font-bold"
+                className="hud-input w-28 px-2 py-1 text-xs font-mono-num font-bold"
               />
             </label>
             <button
               type="button"
               data-testid="dataset-range-add-btn"
               onClick={() => applyBulkRangeDelta('add')}
-              className="px-2.5 py-1.5 rounded-[5px] bg-[#0284c7] text-white text-[10px] font-bold uppercase cursor-pointer hover:bg-[#0369a1]"
+              className="px-2.5 py-1.5 rounded-[5px] bg-[#0284c7] text-white border border-[#7dd3fc]/60 text-[10px] font-bold uppercase cursor-pointer hover:bg-[#0369a1]"
             >
               Add Delta to Range
             </button>
@@ -938,7 +989,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
               type="button"
               data-testid="dataset-range-set-btn"
               onClick={() => applyBulkRangeDelta('set')}
-              className="px-2.5 py-1.5 rounded-[5px] bg-[#0d9488] text-white text-[10px] font-bold uppercase cursor-pointer hover:bg-[#0f766e]"
+              className="px-2.5 py-1.5 rounded-[5px] bg-[#0d9488] text-white border border-[#5eead4]/60 text-[10px] font-bold uppercase cursor-pointer hover:bg-[#0f766e]"
             >
               Set Fixed Value on Range
             </button>
@@ -946,7 +997,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
               type="button"
               data-testid="dataset-range-clear-btn"
               onClick={() => applyBulkRangeDelta('clear')}
-              className="px-2.5 py-1.5 rounded-[5px] bg-white text-[#475569] border border-[#6495c2] text-[10px] font-bold uppercase cursor-pointer hover:bg-[#f1f5f9]"
+              className="px-2.5 py-1.5 rounded-[5px] bg-[#081223] text-[#cbdcf0] border border-[#36628f] text-[10px] font-bold uppercase cursor-pointer hover:border-[#38bdf8]"
             >
               Restore Formula on Range
             </button>
@@ -955,8 +1006,8 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
 
         {/* Section 2B: Unlock Milestone Thresholds (for Crop Mastery & Farmablock Mastery) */}
         {activeCurve.id === 'cropMastery' && (
-          <div className="bg-white/95 border-2 border-[#16a34a] rounded-[8px] p-3 flex flex-col gap-2 shrink-0">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#15803d]">
+          <div className="bg-[#0e1c36]/92 border border-[#34d399]/60 rounded-[8px] p-3 flex flex-col gap-2 shrink-0">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#6ee7b7]">
               Crop Tier Mastery Level Unlock Requirements
             </span>
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
@@ -966,13 +1017,13 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                 return (
                   <label
                     key={crop.seedId}
-                    className="bg-[#f0fdf4] border border-[#86efac] rounded-[6px] p-2 flex flex-col gap-1 text-[10px]"
+                    className="bg-[#052e16]/75 border border-[#34d399]/50 rounded-[6px] p-2 flex flex-col gap-1 text-[10px]"
                   >
-                    <span className="font-bold text-[#14532d] truncate">
+                    <span className="font-bold text-[#ecfdf5] truncate">
                       {seedDef?.name ?? `Crop #${crop.seedId}`}
                     </span>
                     <div className="flex items-center gap-1">
-                      <span className="text-[#15803d] font-semibold">Req Lv.</span>
+                      <span className="text-[#6ee7b7] font-semibold">Req Lv.</span>
                       <input
                         type="number"
                         min={1}
@@ -988,7 +1039,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                             },
                           }));
                         }}
-                        className="w-full px-1.5 py-0.5 rounded-[4px] bg-white border border-[#16a34a] font-mono-num font-bold text-xs text-[#091e3a]"
+                        className="hud-input w-full px-1.5 py-0.5 font-mono-num font-bold text-xs"
                       />
                     </div>
                   </label>
@@ -999,8 +1050,8 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
         )}
 
         {activeCurve.id === 'farmablockMastery' && (
-          <div className="bg-white/95 border-2 border-[#d97706] rounded-[8px] p-3 flex flex-col gap-2 shrink-0">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#b45309]">
+          <div className="bg-[#0e1c36]/92 border border-[#f5b942]/60 rounded-[8px] p-3 flex flex-col gap-2 shrink-0">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#fde68a]">
               Farmablock Tier 1–8 Mastery Level Unlock Requirements
             </span>
             <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-2">
@@ -1009,11 +1060,11 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                 return (
                   <label
                     key={tier}
-                    className="bg-[#fffbeb] border border-[#fcd34d] rounded-[6px] p-2 flex flex-col gap-1 text-[10px]"
+                    className="bg-[#3b2506]/70 border border-[#f5b942]/50 rounded-[6px] p-2 flex flex-col gap-1 text-[10px]"
                   >
-                    <span className="font-bold text-[#92400e]">Tier {tier} Blocks</span>
+                    <span className="font-bold text-[#fef3c7]">Tier {tier} Blocks</span>
                     <div className="flex items-center gap-1">
-                      <span className="text-[#b45309] font-semibold">Lv.</span>
+                      <span className="text-[#fde68a] font-semibold">Lv.</span>
                       <input
                         type="number"
                         min={1}
@@ -1029,7 +1080,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                             },
                           }));
                         }}
-                        className="w-full px-1.5 py-0.5 rounded-[4px] bg-white border border-[#d97706] font-mono-num font-bold text-xs text-[#091e3a]"
+                        className="hud-input w-full px-1.5 py-0.5 font-mono-num font-bold text-xs"
                       />
                     </div>
                   </label>
@@ -1040,13 +1091,13 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
         )}
 
         {/* Section 3: Interactive Level-to-Level Advancement Table */}
-        <div className="bg-white/95 border-2 border-[#6495c2] rounded-[8px] p-3 flex flex-col gap-2.5 shrink-0">
+        <div className="bg-[#0e1c36]/92 border border-[#2c537e] rounded-[8px] p-3 flex flex-col gap-2.5 shrink-0">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[#091e3a]">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#ecf6ff]">
                 3. Level-to-Level Advancement Requirement Table (Lv.1 → Lv.{activeCurve.maxLevel})
               </h3>
-              <p className="text-[11px] text-[#335880]">
+              <p className="text-[11px] text-[#96b7d8]">
                 Edit any individual level transition directly to set custom advancement requirements.
               </p>
             </div>
@@ -1055,36 +1106,36 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
               placeholder="Filter level #..."
               value={levelSearch}
               onChange={(e) => setLevelSearch(e.target.value)}
-              className="w-36 px-2.5 py-1 rounded-[5px] bg-[#f0f7ff] border border-[#6495c2] text-xs"
+              className="hud-input w-36 px-2.5 py-1 text-xs"
             />
           </div>
 
-          <div className="max-h-72 overflow-y-auto border border-[#cbd5e1] rounded-[6px] divide-y divide-[#e2e8f0]">
+          <div className="max-h-72 overflow-y-auto border border-[#2c537e] rounded-[6px] divide-y divide-[#1b3556]">
             {levelRows.map((row) => (
               <div
                 key={row.level}
                 data-testid={`dataset-level-row-${row.level}`}
                 className={`px-3 py-1.5 flex items-center justify-between gap-2 text-xs ${
-                  row.isOverridden ? 'bg-[#fef9c3]/55' : 'bg-white hover:bg-[#f8fafc]'
+                  row.isOverridden ? 'bg-[#3b2506]/65' : 'bg-[#071122] hover:bg-[#0c1d36]'
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="px-2 py-0.5 rounded-[4px] bg-[#e0f2fe] border border-[#7dd3fc] font-mono-num font-bold text-[10px] text-[#0369a1] shrink-0">
+                  <span className="px-2 py-0.5 rounded-[4px] bg-[#0a2544] border border-[#38bdf8]/55 font-mono-num font-bold text-[10px] text-[#7dd3fc] shrink-0">
                     Lv.{row.level} → Lv.{row.level + 1}
                   </span>
                   {row.isOverridden ? (
-                    <span className="px-1.5 py-0.5 rounded-[4px] bg-[#fde047] text-[#854d0e] font-bold text-[9px] uppercase">
+                    <span className="px-1.5 py-0.5 rounded-[4px] bg-[#f5b942]/25 border border-[#f5b942]/60 text-[#fde68a] font-bold text-[9px] uppercase">
                       Custom Override (Formula: {formatHudNumber(row.formulaAmount)})
                     </span>
                   ) : (
-                    <span className="text-[10px] text-[#64748b] font-mono-num">
+                    <span className="text-[10px] text-[#96b7d8] font-mono-num">
                       Formula Default
                     </span>
                   )}
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="text-[10px] text-[#475569] font-mono-num hidden sm:inline mr-2">
+                  <span className="text-[10px] text-[#96b7d8] font-mono-num hidden sm:inline mr-2">
                     Cumulative: {formatHudNumber(row.cumulativeAfter)} {activeCurve.unitLabel}
                   </span>
                   <button
@@ -1098,7 +1149,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                         },
                       }))
                     }
-                    className="px-1.5 py-0.5 rounded-[4px] bg-[#f1f5f9] border border-[#94a3b8] text-[10px] font-bold cursor-pointer hover:bg-[#e2e8f0]"
+                    className="px-1.5 py-0.5 rounded-[4px] bg-[#0e1e38] border border-[#36628f] text-[#ecf6ff] text-[10px] font-bold cursor-pointer hover:border-[#38bdf8]"
                   >
                     -10
                   </button>
@@ -1118,7 +1169,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                         },
                       }));
                     }}
-                    className="w-24 px-2 py-0.5 rounded-[4px] bg-white border border-[#6495c2] font-mono-num font-bold text-xs text-center text-[#091e3a]"
+                    className="hud-input w-24 px-2 py-0.5 font-mono-num font-bold text-xs text-center"
                   />
                   <button
                     type="button"
@@ -1131,7 +1182,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                         },
                       }))
                     }
-                    className="px-1.5 py-0.5 rounded-[4px] bg-[#f1f5f9] border border-[#94a3b8] text-[10px] font-bold cursor-pointer hover:bg-[#e2e8f0]"
+                    className="px-1.5 py-0.5 rounded-[4px] bg-[#0e1e38] border border-[#36628f] text-[#ecf6ff] text-[10px] font-bold cursor-pointer hover:border-[#38bdf8]"
                   >
                     +10
                   </button>
@@ -1148,7 +1199,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
                           };
                         })
                       }
-                      className="px-1.5 py-0.5 rounded-[4px] bg-[#fee2e2] text-[#991b1b] border border-[#f87171] text-[9px] font-bold uppercase cursor-pointer"
+                      className="px-1.5 py-0.5 rounded-[4px] bg-[#450a0a]/85 text-[#fecaca] border border-[#f87171]/60 text-[9px] font-bold uppercase cursor-pointer hover:bg-[#7f1d1d]"
                     >
                       Clear
                     </button>

@@ -1551,6 +1551,179 @@ export function drawCatalogItemRaw30(
       return true;
     }
 
+    case 411: {
+      // Angel Wings (30-bit) — Paired celestial seraphim wings with alabaster feather tiers & gilded halo shoulder mounts
+      const palette: Record<string, string> = {
+        K: '#151b26', // Crisp dark pixel outline
+        G: '#fef08a', // Halo gold highlight
+        M: '#eab308', // Halo gold midtone
+        D: '#a16207', // Halo gold deep shadow
+        J: '#38bdf8', // Celestial sapphire shoulder gem
+        W: '#ffffff', // Pure alabaster primary feather
+        I: '#fffbeb', // Warm ivory covert feather
+        P: '#e0f2fe', // Celestial pearl mid-tier feather
+        S: '#bae6fd', // Soft sky-blue feather shadow
+        T: '#fde047', // Golden feather tip accent
+      };
+      const leftWingRows = [
+        '.......KKKK...', // y=2:  halo shoulder crown top
+        '......KGGMMK..', // y=3:  gilded halo shoulder mount
+        '.....KGMJMDK..', // y=4:  sapphire gem + gold socket
+        '....KWWIIWWK..', // y=5:  upper covert seraph arch
+        '...KWWWWIIPPK.', // y=6:  sweeping upper primary ridge
+        '..KWWIIKWWIPPK', // y=7:  layered covert & secondary tiers
+        '.KWWIIKWWIIPSK', // y=8:  upper-mid angelic plumage
+        '.KWIIKWWIIPPSS', // y=9:  sculpted feather shafts
+        '.KWWKWWIIPPSSK', // y=10: full-span seraphim wings
+        'KKWWKWIIPPSSWK', // y=11: cascading feather tiers
+        'KWWIKWIKPSSWWK', // y=12: primary & secondary separation
+        'KWIKWK.KPSSWIK', // y=13: outer primary feather step
+        'KISK...KPSWWIK', // y=14: scalloped lower feather bays
+        'KSK....KSWWIKK', // y=15: mid feather tier closing
+        'KTK....KWWIK..', // y=16: golden-tipped outer primary
+        '.K.....KWIKKWK', // y=17: descending lower angel plumes
+        '.......KWIKWIK', // y=18: twin lower seraph plumes
+        '.......KISKISK', // y=19: pearl-shaded plume shafts
+        '.......KTKKISK', // y=20: outer-mid golden plume tip
+        '........K.KTK.', // y=21: inner-mid golden plume tip
+        '..........KWK.', // y=22: longest trailing angel feather
+        '..........KIK.', // y=23: trailing ivory feather shaft
+        '..........KTK.', // y=24: trailing golden feather tip
+        '...........K..', // y=25: lower feather apex
+      ];
+      for (let ry = 0; ry < leftWingRows.length; ry++) {
+        const row = leftWingRows[ry];
+        const y = 2 + ry;
+        for (let lx = 0; lx < row.length; lx++) {
+          const ch = row[lx];
+          if (ch === '.') continue;
+          const color = palette[ch];
+          if (!color) continue;
+          px(ctx, lx, y, color);
+          const mirrorColor =
+            ch === 'W' && lx >= 8 ? '#fffbeb' : ch === 'S' && lx <= 4 ? '#e0f2fe' : color;
+          px(ctx, 29 - lx, y, mirrorColor);
+        }
+      }
+      return true;
+    }
+
+    case 412: {
+      // Demonic Wings (30-bit) — Paired abyssal archfiend bat wings with horned obsidian struts & magma-veined crimson membranes
+      const palette: Record<string, string> = {
+        K: '#151b26', // Crisp dark pixel outline
+        O: '#4c3d5e', // Lit obsidian-iron horn & bone strut
+        B: '#272030', // Deep charred obsidian strut
+        C: '#1a1423', // Abyssal joint crevice
+        F: '#fde047', // Hellfire molten core highlight
+        L: '#f97316', // Glowing magma vein / horn ember
+        V: '#ef4444', // Crimson lava vein
+        '1': '#450a0a', // Deep abyssal blood-membrane shadow
+        '2': '#7f1d1d', // Dark crimson leathery membrane
+        '3': '#991b1b', // Mid crimson bat membrane
+        '4': '#dc2626', // Lit scarlet membrane rim
+      };
+      const leftWingRows = [
+        '....KK.KKKK...', // y=2:  twin devil horn spikes + shoulder top
+        '...KFLKOOBBK..', // y=3:  glowing ember horn + obsidian ball joint
+        '..KKLVKOOBBCK.', // y=4:  curved archfiend thumb horn + upper arm
+        '..KOOBKOOBFCK.', // y=5:  upper bat ridge + molten core socket
+        '.KOOB1KOBBVLK.', // y=6:  splayed obsidian phalanges + magma vein
+        '.KOOB12KOB1KVK', // y=7:  outer bat bay 1 + mid struts
+        'KKOBC23KOV2K1K', // y=8:  knuckle crest + crimson webbing bays
+        'KOB233KOB23KVK', // y=9:  wide demonic membrane span
+        'KOB23VKO233K2K', // y=10: lava-veined bat membrane
+        'KB234KOB33VK3K', // y=11: jagged crimson membrane bays
+        'KB34KKB344K34K', // y=12: scalloped bat-wing lower arches
+        'KBVK..KB44K4KK', // y=13: outer wing claw + jagged bay rim
+        'KLK...KB4KOBK.', // y=14: ember wingtip + mid obsidian phalange
+        'KVK...KBKKOBK.', // y=15: hooked outer talon + inner strut
+        '.K....KOLKKOLK', // y=16: twin lower demon wing knuckles
+        '......KOBKKOBK', // y=17: spiked lower phalange shafts
+        '......KBCKKBCK', // y=18: charred bone claw shafts
+        '.....KOVK.KOVK', // y=19: blood-tipped lower wing talons
+        '.....KLK..KOBK', // y=20: outer-mid ember claw point
+        '......K...KVK.', // y=21: inner-mid crimson talon hook
+        '..........KOBK', // y=22: longest lower demon claw shaft
+        '..........KVK.', // y=23: crimson claw taper
+        '..........KLK.', // y=24: molten claw tip
+        '...........K..', // y=25: lower talon apex
+      ];
+      for (let ry = 0; ry < leftWingRows.length; ry++) {
+        const row = leftWingRows[ry];
+        const y = 2 + ry;
+        for (let lx = 0; lx < row.length; lx++) {
+          const ch = row[lx];
+          if (ch === '.') continue;
+          const color = palette[ch];
+          if (!color) continue;
+          px(ctx, lx, y, color);
+          const mirrorColor =
+            ch === 'O' && lx >= 8 ? '#272030' : ch === 'B' && lx <= 4 ? '#4c3d5e' : color;
+          px(ctx, 29 - lx, y, mirrorColor);
+        }
+      }
+      return true;
+    }
+
+    case 413: {
+      // Legendary Stellar Wings (30-bit) — Paired cosmic constellation wings with astral gold filigree, nebula plasma & starlight prisms
+      const palette: Record<string, string> = {
+        K: '#151b26', // Crisp dark pixel outline
+        W: '#ffffff', // Brilliant star-core white
+        G: '#fef08a', // Astral starlight gold highlight
+        A: '#f59e0b', // Gilded astrolabe frame
+        C: '#67e8f9', // Luminous cyan pulsar prism
+        T: '#06b6d4', // Deep cyan stellar edge
+        '1': '#1e1b4b', // Deep cosmic void indigo
+        '2': '#312e81', // Dark nebula indigo
+        '3': '#7e22ce', // Vibrant cosmic violet plasma
+        '4': '#c084fc', // Radiant lavender-magenta starlight
+        '5': '#e879f9', // Neon supercluster rim
+      };
+      const leftWingRows = [
+        '.......KKKK...', // y=2:  astral astrolabe shoulder crown
+        '......KGGAACK.', // y=3:  golden astrolabe + cyan pulsar rim
+        '.....KGAWCWAK.', // y=4:  blazing star-core shoulder socket
+        '....KGGAA12GAK', // y=5:  gilded cosmic wing arch + void bay
+        '...KWCCT1KGA1K', // y=6:  crystalline starlight leading pinion
+        '..KWCT12KGA1WK', // y=7:  constellation star node W in indigo nebula
+        '.KCT123KCA233K', // y=8:  multi-tier cosmic plasma pinions
+        '.KCT23WKT234GK', // y=9:  embedded golden & white star nodes
+        'KKT2344KT3445K', // y=10: full nebula plasma wing span
+        'KT345KCT34W5CK', // y=11: shimmering pulsar crystal ribs
+        'KC45KKC4455CKK', // y=12: radiant magenta-cyan energy bays
+        'KCWK..KC455KCK', // y=13: outer starlight prism tip
+        'KGK...KC55KWCK', // y=14: golden star flare + mid crystal pinion
+        'KWK...KCKKWGK.', // y=15: detached constellation starlight spurs
+        '.K....KWGKKWCK', // y=16: twin lower astral crystal nodes
+        '......KCTKKCTK', // y=17: prismatic cyan tail pinions
+        '......KT3KKT4K', // y=18: violet-cyan plasma streamers
+        '.....KWC4KKWGK', // y=19: glowing constellation nodes
+        '.....KG5K.KCTK', // y=20: outer-mid starlight streamer tip
+        '......KK..KWCK', // y=21: inner-mid pulsar crystal tail
+        '..........KCTK', // y=22: longest stellar prism tail
+        '..........KWGK', // y=23: golden star flare node
+        '..........KGK.', // y=24: trailing golden star spark
+        '...........K..', // y=25: lower stellar apex
+      ];
+      for (let ry = 0; ry < leftWingRows.length; ry++) {
+        const row = leftWingRows[ry];
+        const y = 2 + ry;
+        for (let lx = 0; lx < row.length; lx++) {
+          const ch = row[lx];
+          if (ch === '.') continue;
+          const color = palette[ch];
+          if (!color) continue;
+          px(ctx, lx, y, color);
+          const mirrorColor =
+            ch === 'G' && lx >= 8 ? '#f59e0b' : ch === 'A' && lx <= 4 ? '#fef08a' : color;
+          px(ctx, 29 - lx, y, mirrorColor);
+        }
+      }
+      return true;
+    }
+
     // =========================================================================
     // 6. GROWPIXEL CLASSIC TERRAIN, ARCHITECTURE, FLORA & PROPS (500..541)
     // =========================================================================

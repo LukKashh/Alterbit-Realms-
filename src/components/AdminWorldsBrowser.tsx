@@ -1,17 +1,15 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import type { WorldSummary, AdminPlayerProfile } from '../game/network.ts';
+import type { DeviceOrientation } from '../game/orientation.ts';
 import { isOpeningFrameTickLocked, openingFrameTick } from '../game/openingFrameTick.ts';
 import {
   Globe,
   User,
-  ChevronDown,
-  ChevronUp,
   Zap,
   RefreshCw,
   Search,
   Lock,
   Unlock,
-  Shield,
   Layers,
   Sparkles,
   Trophy,
@@ -25,6 +23,7 @@ import {
   CheckCircle2,
   AlertCircle,
 } from 'lucide-react';
+import { WindowCloseButton } from './WindowCloseButton.tsx';
 
 export interface AdminWorldsBrowserProps {
   worlds?: WorldSummary[];
@@ -32,6 +31,7 @@ export interface AdminWorldsBrowserProps {
   onWarpWorld?: (worldName: string) => void;
   onBackToMenu?: () => void;
   onSwitchToCatalog?: () => void;
+  orientation?: DeviceOrientation;
   onClose?: () => void;
 }
 
@@ -77,15 +77,18 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
   onWarpWorld,
   onBackToMenu,
   onSwitchToCatalog,
+  orientation = 'landscape',
   onClose,
 }) => {
+  const isPortrait = orientation === 'portrait';
   const [localWorlds, setLocalWorlds] = useState<WorldSummary[]>(worlds);
   const [loadingWorlds, setLoadingWorlds] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterTab, setFilterTab] = useState<'all' | 'owned' | 'system' | 'personal'>('all');
+  // Step 2: Selected World for full-screen inspection
   const [expandedWorldName, setExpandedWorldName] = useState<string | null>(null);
 
-  // Player View state
+  // Step 3: Player View state
   const [inspectingPlayerTarget, setInspectingPlayerTarget] = useState<{
     id?: string | null;
     name?: string | null;
@@ -221,17 +224,27 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
     };
   }, [cleanWorlds]);
 
+  const selectedWorld = useMemo(
+    () => cleanWorlds.find((w) => w.name === expandedWorldName) ?? null,
+    [cleanWorlds, expandedWorldName]
+  );
+
   // ==========================================================================
-  // VIEW: DETAILED PLAYER INFORMATION PANEL (Owner View)
+  // STEP 3: DETAILED PLAYER INFORMATION PANEL (Owner View)
   // ==========================================================================
   if (inspectingPlayerTarget) {
     return (
-      <div className="flex flex-col h-full w-full bg-[#eef7ff] text-[#091e3a] select-none overflow-hidden rounded-[8px]">
+      <div
+        data-testid="admin-owner-profile-view"
+        data-orientation={orientation}
+        className="flex flex-col h-full w-full bg-[#091326] text-[#ecf6ff] select-none overflow-hidden rounded-[8px]"
+      >
         {/* Header Bar */}
-        <div className="px-3 py-2 bg-[#c4e0f8]/80 border-b-2 border-[#2c5885] flex items-center justify-between gap-2 shrink-0">
+        <div className="px-3 py-2 bg-[#0c182f]/95 border-b border-[#2c537e] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2">
             <button
               type="button"
+              data-testid="admin-owner-back-btn"
               onClick={() => {
                 if (isOpeningFrameTickLocked()) return;
                 openingFrameTick();
@@ -239,13 +252,13 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
                 setOwnerProfile(null);
                 setProfileError(null);
               }}
-              className="px-2 py-1 rounded-[6px] text-[11px] font-bold uppercase tracking-wider bg-white/90 text-[#1e40af] border border-[#3b82f6] hover:bg-white flex items-center gap-1 cursor-pointer transition-colors shadow-xs"
+              className="px-2.5 py-1 rounded-[6px] text-[11px] font-bold uppercase tracking-wider bg-[#38bdf8]/20 text-[#7dd3fc] border border-[#38bdf8]/60 hover:bg-[#38bdf8]/30 flex items-center gap-1 cursor-pointer transition-colors"
             >
               <ArrowLeft size={13} />
-              Worlds List
+              {selectedWorld ? `Back to ${selectedWorld.name}` : 'Worlds List'}
             </button>
-            <span className="text-xs font-bold uppercase tracking-wider text-[#091e3a] flex items-center gap-1.5">
-              <User size={15} className="text-[#2563eb]" />
+            <span className="text-xs font-bold uppercase tracking-wider text-[#ecf6ff] flex items-center gap-1.5">
+              <User size={15} className="text-[#38bdf8]" />
               Owner Player View
             </span>
           </div>
@@ -255,31 +268,32 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
               <button
                 type="button"
                 onClick={() => handleAdminEnter(ownerProfile.ownedWorldName!)}
-                className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#fef3c7] text-[#92400e] border border-[#b45309] hover:bg-[#fde68a] flex items-center gap-1 cursor-pointer shadow-xs"
+                className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#f5b942]/20 text-[#fde68a] border border-[#f5b942]/60 hover:bg-[#f5b942]/30 flex items-center gap-1 cursor-pointer"
                 title="Warp to this player's primary realm"
               >
-                <Zap size={11} className="text-[#d97706]" />
+                <Zap size={11} className="text-[#f5b942]" />
                 AdminEnter Realm ({ownerProfile.ownedWorldName})
               </button>
             )}
             {onClose && (
-              <button
-                type="button"
+              <WindowCloseButton
+                size="sm"
+                ariaLabel="Close Owner Profile"
                 onClick={onClose}
-                className="p-1 text-[#23476d] hover:text-[#091e3a] rounded-[6px] cursor-pointer"
-                title="Close"
-              >
-                <X size={16} />
-              </button>
+              />
             )}
           </div>
         </div>
 
         {/* Action Notice */}
         {actionNotice && (
-          <div className="px-3 py-1.5 bg-[#fef08a] border-b border-[#ca8a04] text-[#854d0e] text-[11px] font-medium flex items-center justify-between shrink-0">
+          <div className="px-3 py-1.5 bg-[#f5b942]/18 border-b border-[#f5b942]/50 text-[#fde68a] text-[11px] font-medium flex items-center justify-between shrink-0">
             <span>{actionNotice}</span>
-            <button type="button" onClick={() => setActionNotice(null)}>
+            <button
+              type="button"
+              onClick={() => setActionNotice(null)}
+              className="text-[#fde68a]/80 hover:text-[#ecf6ff] cursor-pointer"
+            >
               <X size={12} />
             </button>
           </div>
@@ -288,23 +302,23 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
         {/* Body Container */}
         <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-3">
           {loadingProfile ? (
-            <div className="flex-1 flex flex-col items-center justify-center p-8 gap-2 text-[#475569]">
-              <RefreshCw size={24} className="animate-spin text-[#2563eb]" />
+            <div className="flex-1 flex flex-col items-center justify-center p-8 gap-2 text-[#96b7d8]">
+              <RefreshCw size={24} className="animate-spin text-[#38bdf8]" />
               <p className="text-xs font-semibold">Loading owner profile and statistical data...</p>
             </div>
           ) : profileError ? (
-            <div className="p-4 bg-[#fee2e2] border-2 border-[#ef4444] rounded-[8px] flex flex-col gap-2">
-              <div className="flex items-center gap-1.5 text-[#b91c1c] text-xs font-bold">
+            <div className="p-4 bg-[#f87171]/14 border border-[#f87171]/55 rounded-[8px] flex flex-col gap-2">
+              <div className="flex items-center gap-1.5 text-[#fca5a5] text-xs font-bold">
                 <AlertCircle size={16} />
                 <span>Unable to load player statistics</span>
               </div>
-              <p className="text-[11px] text-[#7f1d1d]">{profileError}</p>
+              <p className="text-[11px] text-[#fecaca]">{profileError}</p>
               <button
                 type="button"
                 onClick={() =>
                   handleInspectOwner(inspectingPlayerTarget.id, inspectingPlayerTarget.name)
                 }
-                className="self-start px-2.5 py-1 text-[11px] font-bold bg-white text-[#b91c1c] border border-[#ef4444] rounded-[6px] hover:bg-[#fef2f2] cursor-pointer"
+                className="self-start px-2.5 py-1 text-[11px] font-bold bg-[#0f1d38] text-[#fca5a5] border border-[#f87171]/60 rounded-[6px] hover:bg-[#f87171]/20 cursor-pointer"
               >
                 Retry Fetch
               </button>
@@ -312,86 +326,85 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
           ) : ownerProfile ? (
             <>
               {/* Primary Profile Identity Header Card */}
-              <div className="p-3 bg-white border-2 border-[#93c5fd] rounded-[8px] shadow-xs flex flex-wrap items-center justify-between gap-3">
+              <div className="p-3 bg-[#101f3d]/90 border border-[#38bdf8]/45 rounded-[8px] flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-[10px] bg-gradient-to-br from-[#3b82f6] to-[#1d4ed8] border-2 border-[#1e3a8a] flex items-center justify-center text-white shadow-sm">
+                  <div className="w-12 h-12 rounded-[10px] bg-gradient-to-br from-[#0284c7] to-[#1d4ed8] border border-[#7dd3fc]/60 flex items-center justify-center text-white shadow-sm">
                     <User size={24} />
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-sm font-bold text-[#0f172a] tracking-wide">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-sm font-bold text-[#ecf6ff] tracking-wide">
                         {ownerProfile.name}
                       </h3>
                       <span
                         className={`px-1.5 py-0.5 rounded-[5px] text-[9px] font-bold uppercase tracking-wider ${
                           ownerProfile.role === 'admin'
-                            ? 'bg-[#fed7aa] text-[#9a3412] border border-[#ea580c]'
-                            : 'bg-[#e2e8f0] text-[#334155] border border-[#94a3b8]'
+                            ? 'bg-[#f5b942]/20 text-[#fde68a] border border-[#f5b942]/55'
+                            : 'bg-[#132548] text-[#b4d0ec] border border-[#2c537e]'
                         }`}
                       >
                         {ownerProfile.role}
                       </span>
                       {ownerProfile.isOnline ? (
-                        <span className="px-1.5 py-0.5 rounded-[5px] text-[9px] font-bold bg-[#dcfce7] text-[#15803d] border border-[#22c55e] flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#22c55e] animate-pulse" />
+                        <span className="px-1.5 py-0.5 rounded-[5px] text-[9px] font-bold bg-[#34d399]/18 text-[#6ee7b7] border border-[#34d399]/55">
                           Online ({ownerProfile.currentWorldName ?? 'World'})
                         </span>
                       ) : (
-                        <span className="px-1.5 py-0.5 rounded-[5px] text-[9px] font-medium bg-[#f1f5f9] text-[#64748b] border border-[#cbd5e1]">
+                        <span className="px-1.5 py-0.5 rounded-[5px] text-[9px] font-medium bg-[#0e1c36] text-[#96b7d8] border border-[#2c537e]">
                           Offline
                         </span>
                       )}
                     </div>
-                    <p className="text-[10px] font-mono text-[#64748b]">ID: {ownerProfile.id}</p>
-                    <p className="text-[10px] text-[#475569]">{ownerProfile.email}</p>
+                    <p className="text-[10px] font-mono text-[#7c9fc4]">ID: {ownerProfile.id}</p>
+                    <p className="text-[10px] text-[#96b7d8]">{ownerProfile.email}</p>
                   </div>
                 </div>
 
-                <div className="flex flex-col items-end gap-1 text-[10px] text-[#475569]">
+                <div className="flex flex-col items-end gap-1 text-[10px] text-[#96b7d8]">
                   <span className="flex items-center gap-1">
-                    <Calendar size={12} className="text-[#64748b]" />
+                    <Calendar size={12} className="text-[#7c9fc4]" />
                     Registered: {formatExactDate(ownerProfile.createdAt)}
                   </span>
                   <span className="flex items-center gap-1">
-                    <Clock size={12} className="text-[#64748b]" />
+                    <Clock size={12} className="text-[#7c9fc4]" />
                     Last Active: {formatRelativeTime(ownerProfile.lastSeenAt ?? undefined)}
                   </span>
                 </div>
               </div>
 
               {/* Grid Section 1: Currencies & Economy */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <div className="p-2.5 bg-gradient-to-br from-[#fef3c7] to-[#fde68a] border border-[#d97706] rounded-[7px] flex items-center gap-2.5 shadow-2xs">
-                  <Coins size={20} className="text-[#b45309]" />
+              <div className={`grid gap-2 ${isPortrait ? 'grid-cols-1' : 'grid-cols-3'}`}>
+                <div className="p-2.5 bg-[#f5b942]/14 border border-[#f5b942]/45 rounded-[7px] flex items-center gap-2.5">
+                  <Coins size={20} className="text-[#f5b942]" />
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#92400e]">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#fde68a]">
                       Gems
                     </span>
-                    <p className="text-sm font-bold font-mono-num text-[#78350f]">
+                    <p className="text-sm font-bold font-mono-num text-[#ecf6ff]">
                       {ownerProfile.gems.toLocaleString()}
                     </p>
                   </div>
                 </div>
 
-                <div className="p-2.5 bg-gradient-to-br from-[#cffafe] to-[#a5f3fc] border border-[#0891b2] rounded-[7px] flex items-center gap-2.5 shadow-2xs">
-                  <Sparkles size={20} className="text-[#0e7490]" />
+                <div className="p-2.5 bg-[#2dd4bf]/14 border border-[#2dd4bf]/45 rounded-[7px] flex items-center gap-2.5">
+                  <Sparkles size={20} className="text-[#2dd4bf]" />
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#155e75]">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#99f6e4]">
                       Digibits / Alterbits
                     </span>
-                    <p className="text-sm font-bold font-mono-num text-[#164e63]">
+                    <p className="text-sm font-bold font-mono-num text-[#ecf6ff]">
                       {ownerProfile.alterbits.toLocaleString()}
                     </p>
                   </div>
                 </div>
 
-                <div className="p-2.5 bg-gradient-to-br from-[#f3e8ff] to-[#e9d5ff] border border-[#9333ea] rounded-[7px] flex items-center gap-2.5 shadow-2xs">
-                  <Lock size={20} className="text-[#7e22ce]" />
+                <div className="p-2.5 bg-[#a78bfa]/14 border border-[#a78bfa]/45 rounded-[7px] flex items-center gap-2.5">
+                  <Lock size={20} className="text-[#c4b5fd]" />
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#6b21a8]">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#ddd6fe]">
                       Unclaimed WL
                     </span>
-                    <p className="text-sm font-bold font-mono-num text-[#581c87]">
+                    <p className="text-sm font-bold font-mono-num text-[#ecf6ff]">
                       {ownerProfile.unclaimedWl}
                     </p>
                   </div>
@@ -399,90 +412,90 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
               </div>
 
               {/* Grid Section 2: Progression & Masteries */}
-              <div className="p-3 bg-white border border-[#cbd5e1] rounded-[8px] shadow-xs flex flex-col gap-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-[#334155] flex items-center gap-1.5 border-b border-[#e2e8f0] pb-1.5">
-                  <Trophy size={14} className="text-[#eab308]" />
+              <div className="p-3 bg-[#101f3d]/90 border border-[#2c537e] rounded-[8px] flex flex-col gap-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[#d4e8fb] flex items-center gap-1.5 border-b border-[#25446b] pb-1.5">
+                  <Trophy size={14} className="text-[#f5b942]" />
                   Level Progression & Masteries
                 </h4>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                  <div className="p-2 bg-[#f8fafc] rounded-[6px] border border-[#e2e8f0]">
-                    <span className="text-[9px] font-bold uppercase text-[#64748b]">
+                <div className={`grid gap-2 pt-1 ${isPortrait ? 'grid-cols-2' : 'grid-cols-4'}`}>
+                  <div className="p-2 bg-[#071122] rounded-[6px] border border-[#25446b]">
+                    <span className="text-[9px] font-bold uppercase text-[#96b7d8]">
                       Player Level
                     </span>
-                    <p className="text-xs font-bold text-[#0f172a]">Level {ownerProfile.level}</p>
-                    <span className="text-[9px] text-[#475569]">{ownerProfile.xp} Total XP</span>
+                    <p className="text-xs font-bold text-[#ecf6ff]">Level {ownerProfile.level}</p>
+                    <span className="text-[9px] text-[#7c9fc4]">{ownerProfile.xp} Total XP</span>
                   </div>
 
-                  <div className="p-2 bg-[#f8fafc] rounded-[6px] border border-[#e2e8f0]">
-                    <span className="text-[9px] font-bold uppercase text-[#15803d]">
+                  <div className="p-2 bg-[#071122] rounded-[6px] border border-[#34d399]/35">
+                    <span className="text-[9px] font-bold uppercase text-[#6ee7b7]">
                       Crop Mastery
                     </span>
-                    <p className="text-xs font-bold text-[#14532d]">
+                    <p className="text-xs font-bold text-[#ecf6ff]">
                       Level {ownerProfile.cropMasteryLevel}
                     </p>
-                    <span className="text-[9px] text-[#166534]">
+                    <span className="text-[9px] text-[#6ee7b7]/80">
                       {ownerProfile.cropMasteryXp} XP
                     </span>
                   </div>
 
-                  <div className="p-2 bg-[#f8fafc] rounded-[6px] border border-[#e2e8f0]">
-                    <span className="text-[9px] font-bold uppercase text-[#b45309]">
+                  <div className="p-2 bg-[#071122] rounded-[6px] border border-[#f5b942]/35">
+                    <span className="text-[9px] font-bold uppercase text-[#fde68a]">
                       Farmablock Mastery
                     </span>
-                    <p className="text-xs font-bold text-[#78350f]">
+                    <p className="text-xs font-bold text-[#ecf6ff]">
                       Level {ownerProfile.farmablockMasteryLevel}
                     </p>
-                    <span className="text-[9px] text-[#92400e]">
+                    <span className="text-[9px] text-[#fde68a]/80">
                       {ownerProfile.farmablockMasteryXp} XP
                     </span>
                   </div>
 
-                  <div className="p-2 bg-[#f8fafc] rounded-[6px] border border-[#e2e8f0]">
-                    <span className="text-[9px] font-bold uppercase text-[#2563eb]">
+                  <div className="p-2 bg-[#071122] rounded-[6px] border border-[#38bdf8]/35">
+                    <span className="text-[9px] font-bold uppercase text-[#7dd3fc]">
                       Achievements
                     </span>
-                    <p className="text-xs font-bold text-[#1e40af]">
+                    <p className="text-xs font-bold text-[#ecf6ff]">
                       {ownerProfile.claimedAchievementsCount} /{' '}
                       {ownerProfile.totalAchievementsCount}
                     </p>
-                    <span className="text-[9px] text-[#3b82f6]">Completed</span>
+                    <span className="text-[9px] text-[#7dd3fc]/80">Completed</span>
                   </div>
                 </div>
               </div>
 
               {/* Grid Section 3: Gameplay Statistics */}
-              <div className="p-3 bg-white border border-[#cbd5e1] rounded-[8px] shadow-xs flex flex-col gap-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-[#334155] flex items-center gap-1.5 border-b border-[#e2e8f0] pb-1.5">
-                  <Layers size={14} className="text-[#3b82f6]" />
+              <div className="p-3 bg-[#101f3d]/90 border border-[#2c537e] rounded-[8px] flex flex-col gap-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[#d4e8fb] flex items-center gap-1.5 border-b border-[#25446b] pb-1.5">
+                  <Layers size={14} className="text-[#38bdf8]" />
                   Gameplay Statistics & Activity Metrics
                 </h4>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-[11px]">
-                  <div className="flex flex-col">
-                    <span className="text-[9px] text-[#64748b] uppercase">Blocks Broken</span>
-                    <span className="font-bold font-mono-num text-[#0f172a]">
+                <div className={`grid gap-2 pt-1 text-[11px] ${isPortrait ? 'grid-cols-2' : 'grid-cols-4'}`}>
+                  <div className="flex flex-col p-2 rounded-[6px] bg-[#071122] border border-[#25446b]">
+                    <span className="text-[9px] text-[#96b7d8] uppercase">Blocks Broken</span>
+                    <span className="font-bold font-mono-num text-[#ecf6ff]">
                       {(ownerProfile.stats?.blocksBroken ?? 0).toLocaleString()}
                     </span>
                   </div>
 
-                  <div className="flex flex-col">
-                    <span className="text-[9px] text-[#64748b] uppercase">Blocks Placed</span>
-                    <span className="font-bold font-mono-num text-[#0f172a]">
+                  <div className="flex flex-col p-2 rounded-[6px] bg-[#071122] border border-[#25446b]">
+                    <span className="text-[9px] text-[#96b7d8] uppercase">Blocks Placed</span>
+                    <span className="font-bold font-mono-num text-[#ecf6ff]">
                       {(ownerProfile.stats?.blocksPlaced ?? 0).toLocaleString()}
                     </span>
                   </div>
 
-                  <div className="flex flex-col">
-                    <span className="text-[9px] text-[#64748b] uppercase">Fish Caught</span>
-                    <span className="font-bold font-mono-num text-[#0f172a]">
+                  <div className="flex flex-col p-2 rounded-[6px] bg-[#071122] border border-[#25446b]">
+                    <span className="text-[9px] text-[#96b7d8] uppercase">Fish Caught</span>
+                    <span className="font-bold font-mono-num text-[#ecf6ff]">
                       {(ownerProfile.stats?.fishCaught ?? 0).toLocaleString()}
                     </span>
                   </div>
 
-                  <div className="flex flex-col">
-                    <span className="text-[9px] text-[#64748b] uppercase">Seeds Planted</span>
-                    <span className="font-bold font-mono-num text-[#0f172a]">
+                  <div className="flex flex-col p-2 rounded-[6px] bg-[#071122] border border-[#25446b]">
+                    <span className="text-[9px] text-[#96b7d8] uppercase">Seeds Planted</span>
+                    <span className="font-bold font-mono-num text-[#ecf6ff]">
                       {(ownerProfile.stats?.seedsPlanted ?? 0).toLocaleString()}
                     </span>
                   </div>
@@ -490,26 +503,26 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
               </div>
 
               {/* Grid Section 4: Realm Ownership & Inventory Storage */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <div className="p-3 bg-white border border-[#cbd5e1] rounded-[8px] shadow-xs flex flex-col gap-1.5">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#334155] flex items-center gap-1.5 border-b border-[#e2e8f0] pb-1">
-                    <Compass size={14} className="text-[#059669]" />
+              <div className={`grid gap-2 ${isPortrait ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                <div className="p-3 bg-[#101f3d]/90 border border-[#2c537e] rounded-[8px] flex flex-col gap-1.5">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#d4e8fb] flex items-center gap-1.5 border-b border-[#25446b] pb-1">
+                    <Compass size={14} className="text-[#34d399]" />
                     Realms & Navigation
                   </h4>
-                  <div className="text-[11px] flex flex-col gap-1 text-[#334155]">
+                  <div className="text-[11px] flex flex-col gap-1 text-[#d4e8fb]">
                     <div className="flex justify-between items-center">
-                      <span className="text-[#64748b]">Primary Realm:</span>
-                      <span className="font-bold font-mono">
+                      <span className="text-[#96b7d8]">Primary Realm:</span>
+                      <span className="font-bold font-mono text-[#ecf6ff]">
                         {ownerProfile.ownedWorldName ?? 'None registered'}
                       </span>
                     </div>
                     <div className="flex justify-between items-center">
-                      <span className="text-[#64748b]">Favorite Realms:</span>
-                      <span className="font-bold">{ownerProfile.favoriteWorlds?.length ?? 0}</span>
+                      <span className="text-[#96b7d8]">Favorite Realms:</span>
+                      <span className="font-bold text-[#ecf6ff]">{ownerProfile.favoriteWorlds?.length ?? 0}</span>
                     </div>
                     <div>
-                      <span className="text-[#64748b]">Recent Realms:</span>
-                      <p className="font-mono text-[10px] text-[#475569] truncate">
+                      <span className="text-[#96b7d8]">Recent Realms:</span>
+                      <p className="font-mono text-[10px] text-[#7dd3fc] truncate">
                         {ownerProfile.recentWorlds?.length
                           ? ownerProfile.recentWorlds.join(', ')
                           : 'None'}
@@ -518,27 +531,27 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
                   </div>
                 </div>
 
-                <div className="p-3 bg-white border border-[#cbd5e1] rounded-[8px] shadow-xs flex flex-col gap-1.5">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#334155] flex items-center gap-1.5 border-b border-[#e2e8f0] pb-1">
-                    <Briefcase size={14} className="text-[#d97706]" />
+                <div className="p-3 bg-[#101f3d]/90 border border-[#2c537e] rounded-[8px] flex flex-col gap-1.5">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#d4e8fb] flex items-center gap-1.5 border-b border-[#25446b] pb-1">
+                    <Briefcase size={14} className="text-[#f5b942]" />
                     Backpack Storage
                   </h4>
-                  <div className="text-[11px] flex flex-col gap-1 text-[#334155]">
+                  <div className="text-[11px] flex flex-col gap-1 text-[#d4e8fb]">
                     <div className="flex justify-between items-center">
-                      <span className="text-[#64748b]">Backpack Capacity:</span>
-                      <span className="font-bold">
+                      <span className="text-[#96b7d8]">Backpack Capacity:</span>
+                      <span className="font-bold text-[#ecf6ff]">
                         {ownerProfile.inventoryCount} / {ownerProfile.inventorySlots} slots utilized
                       </span>
                     </div>
                     <div className="flex justify-between items-center">
-                      <span className="text-[#64748b]">Equipped Head:</span>
-                      <span className="font-mono text-[10px]">
+                      <span className="text-[#96b7d8]">Equipped Head:</span>
+                      <span className="font-mono text-[10px] text-[#ecf6ff]">
                         {ownerProfile.equipped?.head ? `Item #${ownerProfile.equipped.head}` : 'None'}
                       </span>
                     </div>
                     <div className="flex justify-between items-center">
-                      <span className="text-[#64748b]">Equipped Back:</span>
-                      <span className="font-mono text-[10px]">
+                      <span className="text-[#96b7d8]">Equipped Back:</span>
+                      <span className="font-mono text-[10px] text-[#ecf6ff]">
                         {ownerProfile.equipped?.back ? `Item #${ownerProfile.equipped.back}` : 'None'}
                       </span>
                     </div>
@@ -553,21 +566,224 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
   }
 
   // ==========================================================================
-  // VIEW: MAIN SERVER WORLDS BROWSER LIST
+  // STEP 2: FULL-SCREEN WORLD INSPECTION SUB-VIEW
+  // ==========================================================================
+  if (selectedWorld) {
+    const isSystem = !selectedWorld.ownerName && !selectedWorld.isPersonalRealm;
+    return (
+      <div
+        data-testid="admin-worlds-browser"
+        data-orientation={orientation}
+        className="flex flex-col h-full w-full bg-[#091326] text-[#ecf6ff] select-none overflow-hidden rounded-[8px]"
+      >
+        <div className="px-3 py-2 bg-[#0c182f]/95 border-b border-[#2c537e] flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="admin-world-back-to-list"
+              onClick={() => {
+                if (isOpeningFrameTickLocked()) return;
+                openingFrameTick();
+                setExpandedWorldName(null);
+              }}
+              className="px-2.5 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#38bdf8]/20 text-[#7dd3fc] border border-[#38bdf8]/60 hover:bg-[#38bdf8]/30 flex items-center gap-1 cursor-pointer transition-colors"
+            >
+              <ArrowLeft size={12} />
+              Back to Worlds List
+            </button>
+            <Globe size={15} className="text-[#38bdf8]" />
+            <span className="text-xs font-bold uppercase tracking-wider text-[#ecf6ff]">
+              World Inspector · {selectedWorld.name}
+            </span>
+          </div>
+
+          {onClose && (
+            <WindowCloseButton
+              size="sm"
+              ariaLabel="Close World Inspector"
+              onClick={onClose}
+            />
+          )}
+        </div>
+
+        {actionNotice && (
+          <div className="px-3 py-1.5 bg-[#f5b942]/18 border-b border-[#f5b942]/50 text-[#fde68a] text-[11px] font-medium flex items-center justify-between shrink-0">
+            <span>{actionNotice}</span>
+            <button
+              type="button"
+              onClick={() => setActionNotice(null)}
+              className="text-[#fde68a]/80 hover:text-[#ecf6ff] cursor-pointer"
+            >
+              <X size={12} />
+            </button>
+          </div>
+        )}
+
+        <div
+          data-testid={`admin-world-expanded-${selectedWorld.name}`}
+          className="flex-1 overflow-y-auto p-3 flex flex-col gap-3"
+        >
+          {/* Primary World Banner */}
+          <div className="p-3.5 bg-[#101f3d]/90 border border-[#38bdf8]/55 rounded-[9px] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div
+                className={`w-11 h-11 rounded-[8px] flex items-center justify-center shrink-0 border ${
+                  isSystem
+                    ? 'bg-[#38bdf8]/16 text-[#7dd3fc] border-[#38bdf8]/55'
+                    : selectedWorld.isPersonalRealm
+                    ? 'bg-[#34d399]/16 text-[#6ee7b7] border-[#34d399]/55'
+                    : 'bg-[#f5b942]/16 text-[#fde68a] border-[#f5b942]/55'
+                }`}
+              >
+                <Globe size={22} />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-bold text-base text-[#ecf6ff] tracking-wide">
+                    {selectedWorld.name}
+                  </span>
+                  {isSystem ? (
+                    <span className="px-2 py-0.5 rounded-[4px] text-[10px] font-bold uppercase bg-[#38bdf8]/18 text-[#7dd3fc] border border-[#38bdf8]/45">
+                      System Hub
+                    </span>
+                  ) : selectedWorld.isPersonalRealm ? (
+                    <span className="px-2 py-0.5 rounded-[4px] text-[10px] font-bold uppercase bg-[#34d399]/18 text-[#6ee7b7] border border-[#34d399]/45">
+                      Personal Realm
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded-[4px] text-[10px] font-bold uppercase bg-[#f5b942]/18 text-[#fde68a] border border-[#f5b942]/45">
+                      Custom World
+                    </span>
+                  )}
+                  {selectedWorld.publicAccess ? (
+                    <span className="px-1.5 py-0.5 rounded-[4px] text-[10px] font-semibold bg-[#132548] text-[#b4d0ec] border border-[#2c537e] flex items-center gap-1">
+                      <Unlock size={10} className="text-[#34d399]" />
+                      Public Access
+                    </span>
+                  ) : (
+                    <span className="px-1.5 py-0.5 rounded-[4px] text-[10px] font-semibold bg-[#f87171]/18 text-[#fca5a5] border border-[#f87171]/50 flex items-center gap-1">
+                      <Lock size={10} className="text-[#f87171]" />
+                      Locked Realm
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 text-xs text-[#96b7d8] mt-1 flex-wrap">
+                  <span className="flex items-center gap-1 text-[#d4e8fb] font-semibold">
+                    <User size={12} className="text-[#7c9fc4]" />
+                    Owner: {selectedWorld.ownerName || 'None (System)'}
+                  </span>
+                  <span>·</span>
+                  <span className="flex items-center gap-1">
+                    <Clock size={12} className="text-[#7c9fc4]" />
+                    Last Seen: {formatRelativeTime(selectedWorld.lastSeen)}
+                  </span>
+                  <span>·</span>
+                  <span className="font-mono-num font-bold text-[#7dd3fc]">
+                    👥 {selectedWorld.playerCount} online
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* World Details Matrix */}
+          <div
+            className={`grid gap-2.5 text-xs bg-[#101f3d]/90 p-3 rounded-[8px] border border-[#2c537e] ${
+              isPortrait ? 'grid-cols-2' : 'grid-cols-4'
+            }`}
+          >
+            <div className="p-2 rounded-[6px] bg-[#071122] border border-[#25446b]">
+              <span className="text-[#96b7d8] text-[10px] uppercase block font-bold">Dimensions</span>
+              <span className="font-bold text-[#ecf6ff] font-mono">
+                {selectedWorld.width ?? 100} × {selectedWorld.height ?? 60} tiles
+              </span>
+            </div>
+
+            <div className="p-2 rounded-[6px] bg-[#071122] border border-[#25446b]">
+              <span className="text-[#96b7d8] text-[10px] uppercase block font-bold">World Level</span>
+              <span className="font-bold text-[#ecf6ff]">Level {selectedWorld.worldLevel ?? 1}</span>
+            </div>
+
+            <div className="p-2 rounded-[6px] bg-[#071122] border border-[#25446b]">
+              <span className="text-[#96b7d8] text-[10px] uppercase block font-bold">Lock Authority</span>
+              <span className="font-bold text-[#ecf6ff]">
+                {selectedWorld.ownerName ? `Owned by ${selectedWorld.ownerName}` : 'Unclaimed / System'}
+              </span>
+            </div>
+
+            <div className="p-2 rounded-[6px] bg-[#071122] border border-[#25446b]">
+              <span className="text-[#96b7d8] text-[10px] uppercase block font-bold">Database Record</span>
+              <span className="font-bold text-[#6ee7b7] flex items-center gap-1">
+                <CheckCircle2 size={12} />
+                Active Persistent
+              </span>
+            </div>
+          </div>
+
+          {/* Action Buttons Frame: AdminEnter & Player View */}
+          <div className="p-3 bg-[#101f3d]/90 rounded-[8px] border border-[#2c537e] flex flex-col gap-2.5">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#d4e8fb]">
+              Administrator Realm Actions
+            </span>
+            <div className={`grid gap-2.5 ${isPortrait ? 'grid-cols-1' : 'grid-cols-2'}`}>
+              {/* OPTION 1: AdminEnter (Bypasses Owner Approval) */}
+              <button
+                type="button"
+                data-testid={`admin-enter-btn-${selectedWorld.name}`}
+                onClick={() => handleAdminEnter(selectedWorld.name)}
+                className="px-4 py-2.5 rounded-[8px] text-xs font-bold uppercase tracking-wider bg-gradient-to-r from-[#d97706] to-[#b45309] text-white hover:from-[#f59e0b] hover:to-[#d97706] border border-[#f5b942] flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
+                title="Instantly enter this world. Admin privileges bypass owner approvals and lock restrictions."
+              >
+                <Zap size={14} className="text-[#fef08a]" />
+                <span>AdminEnter (Bypass Lock)</span>
+              </button>
+
+              {/* OPTION 2: Player View (Detailed Owner Information Panel) */}
+              {selectedWorld.ownerName ? (
+                <button
+                  type="button"
+                  data-testid={`admin-player-view-btn-${selectedWorld.name}`}
+                  onClick={() => handleInspectOwner(selectedWorld.ownerId, selectedWorld.ownerName)}
+                  className="px-4 py-2.5 rounded-[8px] text-xs font-bold uppercase tracking-wider bg-[#38bdf8]/18 text-[#7dd3fc] border border-[#38bdf8]/60 hover:bg-[#38bdf8]/28 flex items-center justify-center gap-2 cursor-pointer transition-all"
+                  title="View detailed owner statistical data and values relating to user of the world"
+                >
+                  <User size={14} className="text-[#38bdf8]" />
+                  <span>Player View ({selectedWorld.ownerName}) →</span>
+                </button>
+              ) : (
+                <div className="px-3 py-2 rounded-[8px] bg-[#071122] border border-[#25446b] flex items-center justify-center text-xs italic text-[#96b7d8]">
+                  System Hub (No player owner)
+                </div>
+              )}
+            </div>
+
+            <p className="text-[10px] text-[#96b7d8]">
+              * AdminEnter instantly warps into the world, bypassing world owner approval, lock
+              permissions, and visitor caps.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ==========================================================================
+  // STEP 1: MAIN SERVER WORLDS BROWSER LIST
   // ==========================================================================
   return (
     <div
       data-testid="admin-worlds-browser"
-      className="flex flex-col h-full w-full bg-[#eef7ff] text-[#091e3a] select-none overflow-hidden rounded-[8px]"
+      data-orientation={orientation}
+      className="flex flex-col h-full w-full bg-[#091326] text-[#ecf6ff] select-none overflow-hidden rounded-[8px]"
     >
       {/* Top Header Bar: Switchers + Controls */}
-      <div className="px-3 py-2 bg-[#c4e0f8]/80 border-b-2 border-[#2c5885] flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <div className="px-3 py-2 bg-[#0c182f]/95 border-b border-[#2c537e] flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2">
           {onBackToMenu && (
             <button
               type="button"
               onClick={onBackToMenu}
-              className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-white/90 text-[#1e40af] border border-[#3b82f6] hover:bg-white flex items-center gap-1 cursor-pointer transition-colors"
+              className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#132548] text-[#7dd3fc] border border-[#38bdf8]/45 hover:bg-[#1a3360] flex items-center gap-1 cursor-pointer transition-colors"
               title="Return to Admin Tools Selection Menu"
             >
               <ArrowLeft size={12} />
@@ -576,11 +792,11 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
           )}
 
           <div className="flex items-center gap-1.5">
-            <Globe size={16} className="text-[#2563eb]" />
-            <span className="text-xs font-bold uppercase tracking-wider text-[#091e3a]">
+            <Globe size={16} className="text-[#38bdf8]" />
+            <span className="text-xs font-bold uppercase tracking-wider text-[#ecf6ff]">
               Server Worlds Browser
             </span>
-            <span className="text-[10px] font-mono text-[#23476d]">
+            <span className="text-[10px] font-mono text-[#96b7d8]">
               ({filteredWorlds.length}/{localWorlds.length})
             </span>
           </div>
@@ -591,7 +807,7 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
             <button
               type="button"
               onClick={onSwitchToCatalog}
-              className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-white/90 text-[#0f766e] border border-[#0d9488] hover:bg-[#ccfbf1] flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
+              className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#2dd4bf]/16 text-[#99f6e4] border border-[#2dd4bf]/50 hover:bg-[#2dd4bf]/26 flex items-center gap-1 cursor-pointer transition-colors"
               title="Switch to Game Item Catalogue"
             >
               <Layers size={11} />
@@ -603,7 +819,7 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
             type="button"
             onClick={fetchWorldsFromServer}
             disabled={loadingWorlds}
-            className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-white/90 text-[#1e40af] border border-[#3b82f6] hover:bg-[#dbeafe] flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50"
+            className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#38bdf8]/16 text-[#7dd3fc] border border-[#38bdf8]/50 hover:bg-[#38bdf8]/26 flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50"
             title="Refresh Server Worlds"
           >
             <RefreshCw size={11} className={loadingWorlds ? 'animate-spin' : ''} />
@@ -611,44 +827,45 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
           </button>
 
           {onClose && (
-            <button
-              type="button"
+            <WindowCloseButton
+              size="sm"
+              ariaLabel="Close Server Worlds Browser"
               onClick={onClose}
-              className="p-1 text-[#23476d] hover:text-[#091e3a] rounded-[6px] cursor-pointer"
-              title="Close Panel"
-            >
-              <X size={16} />
-            </button>
+            />
           )}
         </div>
       </div>
 
       {/* Action Notice */}
       {actionNotice && (
-        <div className="px-3 py-1.5 bg-[#fef08a] border-b border-[#ca8a04] text-[#854d0e] text-[11px] font-medium flex items-center justify-between shrink-0">
+        <div className="px-3 py-1.5 bg-[#f5b942]/18 border-b border-[#f5b942]/50 text-[#fde68a] text-[11px] font-medium flex items-center justify-between shrink-0">
           <span>{actionNotice}</span>
-          <button type="button" onClick={() => setActionNotice(null)}>
+          <button
+            type="button"
+            onClick={() => setActionNotice(null)}
+            className="text-[#fde68a]/80 hover:text-[#ecf6ff] cursor-pointer"
+          >
             <X size={12} />
           </button>
         </div>
       )}
 
       {/* Search & Filter Bar */}
-      <div className="p-2 bg-[#d7eafd]/70 border-b border-[#93c5fd] flex flex-col gap-2 shrink-0">
+      <div className="p-2 bg-[#0e1c36]/92 border-b border-[#2c537e] flex flex-col gap-2 shrink-0">
         <div className="relative">
-          <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#475569]" />
+          <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#7c9fc4]" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search server worlds by name or owner..."
-            className="w-full pl-8 pr-3 py-1 text-xs bg-white border border-[#94a3b8] rounded-[6px] focus:outline-none focus:border-[#2563eb] text-[#0f172a]"
+            className="hud-input w-full pl-8 pr-7 py-1 text-xs"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-[#94a3b8] hover:text-[#0f172a]"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-[#7c9fc4] hover:text-[#ecf6ff] cursor-pointer"
             >
               <X size={13} />
             </button>
@@ -660,10 +877,10 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
           <button
             type="button"
             onClick={() => setFilterTab('all')}
-            className={`px-2 py-0.5 rounded-[5px] font-bold uppercase transition-colors cursor-pointer shrink-0 ${
+            className={`px-2 py-0.5 rounded-[5px] font-bold uppercase transition-colors cursor-pointer shrink-0 border ${
               filterTab === 'all'
-                ? 'bg-[#2563eb] text-white'
-                : 'bg-white/80 text-[#334155] hover:bg-white'
+                ? 'bg-[#38bdf8]/25 text-[#ecf6ff] border-[#38bdf8]'
+                : 'bg-[#101f3d] text-[#96b7d8] border-[#2c537e] hover:text-[#ecf6ff]'
             }`}
           >
             All ({counts.all})
@@ -672,10 +889,10 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
           <button
             type="button"
             onClick={() => setFilterTab('owned')}
-            className={`px-2 py-0.5 rounded-[5px] font-bold uppercase transition-colors cursor-pointer shrink-0 ${
+            className={`px-2 py-0.5 rounded-[5px] font-bold uppercase transition-colors cursor-pointer shrink-0 border ${
               filterTab === 'owned'
-                ? 'bg-[#2563eb] text-white'
-                : 'bg-white/80 text-[#334155] hover:bg-white'
+                ? 'bg-[#38bdf8]/25 text-[#ecf6ff] border-[#38bdf8]'
+                : 'bg-[#101f3d] text-[#96b7d8] border-[#2c537e] hover:text-[#ecf6ff]'
             }`}
           >
             Player Owned ({counts.owned})
@@ -684,10 +901,10 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
           <button
             type="button"
             onClick={() => setFilterTab('personal')}
-            className={`px-2 py-0.5 rounded-[5px] font-bold uppercase transition-colors cursor-pointer shrink-0 ${
+            className={`px-2 py-0.5 rounded-[5px] font-bold uppercase transition-colors cursor-pointer shrink-0 border ${
               filterTab === 'personal'
-                ? 'bg-[#2563eb] text-white'
-                : 'bg-white/80 text-[#334155] hover:bg-white'
+                ? 'bg-[#38bdf8]/25 text-[#ecf6ff] border-[#38bdf8]'
+                : 'bg-[#101f3d] text-[#96b7d8] border-[#2c537e] hover:text-[#ecf6ff]'
             }`}
           >
             Personal Realms ({counts.personal})
@@ -696,10 +913,10 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
           <button
             type="button"
             onClick={() => setFilterTab('system')}
-            className={`px-2 py-0.5 rounded-[5px] font-bold uppercase transition-colors cursor-pointer shrink-0 ${
+            className={`px-2 py-0.5 rounded-[5px] font-bold uppercase transition-colors cursor-pointer shrink-0 border ${
               filterTab === 'system'
-                ? 'bg-[#2563eb] text-white'
-                : 'bg-white/80 text-[#334155] hover:bg-white'
+                ? 'bg-[#38bdf8]/25 text-[#ecf6ff] border-[#38bdf8]'
+                : 'bg-[#101f3d] text-[#96b7d8] border-[#2c537e] hover:text-[#ecf6ff]'
             }`}
           >
             System Hubs ({counts.system})
@@ -707,192 +924,110 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
         </div>
       </div>
 
-      {/* Worlds List Container */}
+      {/* Worlds List Container (Auto-Reflows 1 col in Portrait, 2 cols in Landscape) */}
       <div
         data-testid="admin-worlds-scroll-container"
-        className="flex-1 min-h-0 overflow-y-auto p-2.5 flex flex-col gap-2"
+        className="flex-1 min-h-0 overflow-y-auto p-2.5"
       >
         {filteredWorlds.length === 0 ? (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-[#64748b]">
-            <Globe size={32} className="text-[#94a3b8] mb-2" />
-            <p className="text-xs font-semibold">No server worlds match your filter.</p>
-            <p className="text-[11px] text-[#94a3b8]">Try searching a different name or clearing query.</p>
+          <div className="h-full flex flex-col items-center justify-center p-8 text-center text-[#96b7d8]">
+            <Globe size={32} className="text-[#5a84b0] mb-2" />
+            <p className="text-xs font-semibold text-[#ecf6ff]">No server worlds match your filter.</p>
+            <p className="text-[11px] text-[#7c9fc4]">Try searching a different name or clearing query.</p>
           </div>
         ) : (
-          filteredWorlds.map((w) => {
-            const isExpanded = expandedWorldName === w.name;
-            const isSystem = !w.ownerName && !w.isPersonalRealm;
+          <div
+            className={`grid gap-2 ${
+              isPortrait ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'
+            }`}
+          >
+            {filteredWorlds.map((w) => {
+              const isSystem = !w.ownerName && !w.isPersonalRealm;
 
-            return (
-              <div
-                key={w.name}
-                data-testid={`admin-world-card-${w.name}`}
-                className={`shrink-0 bg-white border-2 rounded-[8px] transition-all overflow-hidden ${
-                  isExpanded
-                    ? 'border-[#2563eb] shadow-md'
-                    : 'border-[#cbd5e1] hover:border-[#93c5fd] shadow-2xs'
-                }`}
-              >
-                {/* Main Card Header (Click to expand downwards) */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (isOpeningFrameTickLocked()) return;
-                    openingFrameTick();
-                    setExpandedWorldName(isExpanded ? null : w.name);
-                  }}
-                  className="w-full text-left p-2.5 flex items-center justify-between gap-2 cursor-pointer hover:bg-[#f8fafc] transition-colors"
+              return (
+                <div
+                  key={w.name}
+                  data-testid={`admin-world-card-${w.name}`}
+                  className="bg-[#101f3d]/90 border border-[#2c537e] hover:border-[#38bdf8]/75 rounded-[8px] transition-all overflow-hidden"
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div
-                      className={`w-8 h-8 rounded-[7px] flex items-center justify-center shrink-0 border ${
-                        isSystem
-                          ? 'bg-[#e0f2fe] text-[#0284c7] border-[#38bdf8]'
-                          : w.isPersonalRealm
-                          ? 'bg-[#ecfdf5] text-[#059669] border-[#34d399]'
-                          : 'bg-[#fef3c7] text-[#d97706] border-[#fbbf24]'
-                      }`}
-                    >
-                      <Globe size={16} />
-                    </div>
-
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-bold text-xs text-[#0f172a] tracking-wide">
-                          {w.name}
-                        </span>
-
-                        {isSystem ? (
-                          <span className="px-1.5 py-0.2 rounded-[4px] text-[9px] font-bold uppercase bg-[#e0f2fe] text-[#0369a1] border border-[#bae6fd]">
-                            System Hub
-                          </span>
-                        ) : w.isPersonalRealm ? (
-                          <span className="px-1.5 py-0.2 rounded-[4px] text-[9px] font-bold uppercase bg-[#d1fae5] text-[#065f46] border border-[#a7f3d0]">
-                            Personal Realm
-                          </span>
-                        ) : (
-                          <span className="px-1.5 py-0.2 rounded-[4px] text-[9px] font-bold uppercase bg-[#fef3c7] text-[#92400e] border border-[#fde68a]">
-                            Custom World
-                          </span>
-                        )}
-
-                        {w.publicAccess ? (
-                          <span className="px-1 py-0.2 rounded-[4px] text-[9px] font-semibold bg-[#f1f5f9] text-[#475569] flex items-center gap-0.5">
-                            <Unlock size={9} className="text-[#10b981]" />
-                            Public
-                          </span>
-                        ) : (
-                          <span className="px-1 py-0.2 rounded-[4px] text-[9px] font-semibold bg-[#fee2e2] text-[#991b1b] flex items-center gap-0.5">
-                            <Lock size={9} className="text-[#dc2626]" />
-                            Locked
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2 text-[10px] text-[#64748b] mt-0.5 flex-wrap">
-                        <span className="flex items-center gap-1 text-[#334155] font-medium">
-                          <User size={11} className="text-[#64748b]" />
-                          Owner: {w.ownerName || 'None (System)'}
-                        </span>
-                        <span>·</span>
-                        <span className="flex items-center gap-1">
-                          <Clock size={11} className="text-[#64748b]" />
-                          Last Seen: {formatRelativeTime(w.lastSeen)}
-                        </span>
-                        <span>·</span>
-                        <span className="font-mono-num font-semibold text-[#0369a1]">
-                          👥 {w.playerCount} online
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1 shrink-0 text-[#64748b]">
-                    <span className="text-[10px] font-semibold text-[#2563eb] hidden sm:inline">
-                      {isExpanded ? 'Collapse' : 'Inspect'}
-                    </span>
-                    {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                  </div>
-                </button>
-
-                {/* ACCORDION EXPANSION FRAME DOWNWARDS */}
-                {isExpanded && (
-                  <div
-                    data-testid={`admin-world-expanded-${w.name}`}
-                    className="p-3 bg-[#f8fafc] border-t border-[#cbd5e1] flex flex-col gap-2.5 animate-in fade-in slide-in-from-top-1 duration-150"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isOpeningFrameTickLocked()) return;
+                      openingFrameTick();
+                      setExpandedWorldName(w.name);
+                    }}
+                    className="w-full text-left p-2.5 flex items-center justify-between gap-2 cursor-pointer hover:bg-[#15294f]/80 transition-colors"
                   >
-                    {/* World Details Matrix */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] bg-white p-2.5 rounded-[6px] border border-[#e2e8f0]">
-                      <div>
-                        <span className="text-[#64748b] uppercase block">Dimensions</span>
-                        <span className="font-bold text-[#0f172a] font-mono">
-                          {w.width ?? 100} × {w.height ?? 60} tiles
-                        </span>
-                      </div>
-
-                      <div>
-                        <span className="text-[#64748b] uppercase block">World Level</span>
-                        <span className="font-bold text-[#0f172a]">Level {w.worldLevel ?? 1}</span>
-                      </div>
-
-                      <div>
-                        <span className="text-[#64748b] uppercase block">Lock Authority</span>
-                        <span className="font-bold text-[#0f172a]">
-                          {w.ownerName ? `Owned by ${w.ownerName}` : 'Unclaimed / System'}
-                        </span>
-                      </div>
-
-                      <div>
-                        <span className="text-[#64748b] uppercase block">Database Record</span>
-                        <span className="font-bold text-[#16a34a] flex items-center gap-1">
-                          <CheckCircle2 size={11} />
-                          Active Persistent
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Action Buttons Frame: AdminEnter & Player View */}
-                    <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#e2e8f0]">
-                      {/* OPTION 1: AdminEnter (Bypasses Owner Approval) */}
-                      <button
-                        type="button"
-                        data-testid={`admin-enter-btn-${w.name}`}
-                        onClick={() => handleAdminEnter(w.name)}
-                        className="flex-1 sm:flex-initial px-3 py-1.5 rounded-[7px] text-[11px] font-bold uppercase tracking-wider bg-gradient-to-r from-[#d97706] to-[#b45309] text-white hover:from-[#b45309] hover:to-[#92400e] border border-[#78350f] flex items-center justify-center gap-1.5 shadow-xs cursor-pointer transition-all active:scale-[0.98]"
-                        title="Instantly enter this world. Admin privileges bypass owner approvals and lock restrictions."
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className={`w-8 h-8 rounded-[7px] flex items-center justify-center shrink-0 border ${
+                          isSystem
+                            ? 'bg-[#38bdf8]/16 text-[#7dd3fc] border-[#38bdf8]/50'
+                            : w.isPersonalRealm
+                            ? 'bg-[#34d399]/16 text-[#6ee7b7] border-[#34d399]/50'
+                            : 'bg-[#f5b942]/16 text-[#fde68a] border-[#f5b942]/50'
+                        }`}
                       >
-                        <Zap size={13} className="text-[#fef08a]" />
-                        <span>AdminEnter (Bypass Lock)</span>
-                      </button>
+                        <Globe size={16} />
+                      </div>
 
-                      {/* OPTION 2: Player View (Detailed Owner Information Panel) */}
-                      {w.ownerName ? (
-                        <button
-                          type="button"
-                          data-testid={`admin-player-view-btn-${w.name}`}
-                          onClick={() => handleInspectOwner(w.ownerId, w.ownerName)}
-                          className="flex-1 sm:flex-initial px-3 py-1.5 rounded-[7px] text-[11px] font-bold uppercase tracking-wider bg-white text-[#1d4ed8] border-2 border-[#3b82f6] hover:bg-[#eff6ff] flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-all"
-                          title="View detailed owner statistical data and values relating to user of the world"
-                        >
-                          <User size={13} className="text-[#2563eb]" />
-                          <span>Player View ({w.ownerName})</span>
-                        </button>
-                      ) : (
-                        <span className="text-[10px] italic text-[#64748b] py-1 px-2">
-                          System Hub (No player owner)
-                        </span>
-                      )}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-xs text-[#ecf6ff] tracking-wide">
+                            {w.name}
+                          </span>
+
+                          {isSystem ? (
+                            <span className="px-1.5 py-0.2 rounded-[4px] text-[9px] font-bold uppercase bg-[#38bdf8]/18 text-[#7dd3fc] border border-[#38bdf8]/45">
+                              System Hub
+                            </span>
+                          ) : w.isPersonalRealm ? (
+                            <span className="px-1.5 py-0.2 rounded-[4px] text-[9px] font-bold uppercase bg-[#34d399]/18 text-[#6ee7b7] border border-[#34d399]/45">
+                              Personal Realm
+                            </span>
+                          ) : (
+                            <span className="px-1.5 py-0.2 rounded-[4px] text-[9px] font-bold uppercase bg-[#f5b942]/18 text-[#fde68a] border border-[#f5b942]/45">
+                              Custom World
+                            </span>
+                          )}
+
+                          {w.publicAccess ? (
+                            <span className="px-1 py-0.2 rounded-[4px] text-[9px] font-semibold bg-[#132548] text-[#b4d0ec] border border-[#2c537e] flex items-center gap-0.5">
+                              <Unlock size={9} className="text-[#34d399]" />
+                              Public
+                            </span>
+                          ) : (
+                            <span className="px-1 py-0.2 rounded-[4px] text-[9px] font-semibold bg-[#f87171]/18 text-[#fca5a5] border border-[#f87171]/45 flex items-center gap-0.5">
+                              <Lock size={9} className="text-[#f87171]" />
+                              Locked
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2 text-[10px] text-[#96b7d8] mt-0.5 flex-wrap">
+                          <span className="flex items-center gap-1 text-[#d4e8fb] font-medium">
+                            <User size={11} className="text-[#7c9fc4]" />
+                            {w.ownerName || 'System'}
+                          </span>
+                          <span>·</span>
+                          <span className="font-mono-num font-semibold text-[#7dd3fc]">
+                            👥 {w.playerCount}
+                          </span>
+                        </div>
+                      </div>
                     </div>
 
-                    <p className="text-[9px] text-[#64748b]">
-                      * AdminEnter instantly warps into the world, bypassing world owner approval,
-                      lock permissions, and visitor caps.
-                    </p>
-                  </div>
-                )}
-              </div>
-            );
-          })
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-[#38bdf8]/16 text-[#7dd3fc] border border-[#38bdf8]/50">
+                        Inspect →
+                      </span>
+                    </div>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
     </div>

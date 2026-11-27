@@ -1,21 +1,20 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   Backpack,
+  Compass,
   Eye,
-  Maximize2,
+  Globe,
   Menu,
   MessageSquare,
   Paintbrush,
   Shield,
-  Smartphone,
   Sparkles,
   Star,
   Timer,
   Trash2,
   Users,
-  Volume2,
-  VolumeX,
   Wallet,
+  Zap,
   ZoomIn,
 } from 'lucide-react';
 import {
@@ -62,17 +61,47 @@ import type {
   WorldSummary,
 } from '../game/network.ts';
 import type { GameConfig } from '../game/config.ts';
-import type { TileInspectInfo } from '../game/engine.ts';
+import type { SmartContextAction, TileInspectInfo } from '../game/engine.ts';
 import { NEXUS_DOOR_DESTINATIONS } from '../game/worldGen.ts';
 import { formatHudNumber } from '../game/format.ts';
-import { AdminPanel, type AdminActionPayload } from './AdminPanel.tsx';
+import type { AdminActionPayload } from './AdminPanel.tsx';
 import type { WorldEntitiesSnapshot } from './AdminEntityPanel.tsx';
-import { BytomergeTerminalModal } from './BytomergeTerminalModal.tsx';
 import { DigiBitsIcon } from './DigiBitsIcon.tsx';
-import { ExchangeModal } from './ExchangeModal.tsx';
-import { AtmPanel, BfgPanel, FurnacePanel, VaultboxPanel } from './MachinePanels.tsx';
 import { PixobyteIcon } from './PixobyteIcon.tsx';
 import { RedGemIcon } from './RedGemIcon.tsx';
+import { AnimatedCurrencyValue } from './AnimatedCurrencyValue.tsx';
+import { WindowCloseButton } from './WindowCloseButton.tsx';
+import { ChatDrawer } from './hud/ChatDrawer.tsx';
+import { PauseMenuModal } from './hud/PauseMenuModal.tsx';
+import type { SystemLogEntry } from '../App.tsx';
+
+const AdminPanel = lazy(() =>
+  import('./AdminPanel.tsx').then((m) => ({ default: m.AdminPanel }))
+);
+const BytomergeTerminalModal = lazy(() =>
+  import('./BytomergeTerminalModal.tsx').then((m) => ({ default: m.BytomergeTerminalModal }))
+);
+const ExchangeModal = lazy(() =>
+  import('./ExchangeModal.tsx').then((m) => ({ default: m.ExchangeModal }))
+);
+const AtmPanel = lazy(() =>
+  import('./MachinePanels.tsx').then((m) => ({ default: m.AtmPanel }))
+);
+const BfgPanel = lazy(() =>
+  import('./MachinePanels.tsx').then((m) => ({ default: m.BfgPanel }))
+);
+const FurnacePanel = lazy(() =>
+  import('./MachinePanels.tsx').then((m) => ({ default: m.FurnacePanel }))
+);
+const VaultboxPanel = lazy(() =>
+  import('./MachinePanels.tsx').then((m) => ({ default: m.VaultboxPanel }))
+);
+
+const HudLazyFallback: React.FC<{ label?: string }> = ({ label = 'Loading...' }) => (
+  <div className="pixel-box px-4 py-2.5 text-xs font-pixel text-[#96b7d8] text-center">
+    {label}
+  </div>
+);
 
 interface GameHudProps {
   mode: 'playing' | 'paused';
@@ -139,6 +168,8 @@ interface GameHudProps {
   onToggleFavoriteWorld: (worldName: string) => void;
   chatMessages: ChatMessage[];
   onSendChat: (text: string) => void;
+  systemLogs?: SystemLogEntry[];
+  onClearSystemLogs?: () => void;
   onSpliceSeeds?: (seedA: number, seedB: number) => void;
   onBuyGemStore: (listingId: string) => void;
   onEquipWearable: (itemId: number) => void;
@@ -250,6 +281,12 @@ interface GameHudProps {
   orientation?: DeviceOrientation;
   viewZoom?: number;
   onChangeViewZoom?: (scale: number) => void;
+  contextAction?: SmartContextAction | null;
+  onTriggerContextAction?: () => void;
+  showGhostPreview?: boolean;
+  showReachRing?: boolean;
+  onToggleGhostPreview?: () => void;
+  onToggleReachRing?: () => void;
 }
 
 type ActivePanel =
@@ -339,28 +376,28 @@ const PunchJoystick: React.FC<PunchJoystickProps> = ({ selectedItemId, isPortrai
       }}
       className={`relative ${
         isPortrait ? 'w-14 h-14' : 'w-[68px] h-[68px]'
-      } rounded-[12px] border-[2.5px] flex items-center justify-center touch-none select-none cursor-grab active:cursor-grabbing backdrop-blur-[4px] shadow-[0_3px_0_rgba(2,132,199,0.28)] transition-colors ${
+      } rounded-[12px] border-[2px] flex items-center justify-center touch-none select-none cursor-grab active:cursor-grabbing backdrop-blur-[8px] shadow-[0_4px_14px_rgba(3,7,18,0.45)] transition-colors ${
         active
-          ? 'bg-[#0ea5e9]/[0.28] border-[#0284c7]'
-          : 'bg-[#daecfc]/[0.22] border-[#0284c7]'
+          ? 'bg-[#0ea5e9]/[0.28] border-[#38bdf8]'
+          : 'bg-[#0a162b]/[0.72] border-[#38bdf8]/60'
       }`}
     >
       {/* Directional ring crosshair guides */}
-      <div className="pointer-events-none absolute inset-2 rounded-[9px] border border-dashed border-[#0284c7]/55" />
-      <span className="pointer-events-none absolute top-1 text-[8px] font-bold text-[#0284c7] leading-none">▲</span>
-      <span className="pointer-events-none absolute bottom-1 text-[8px] font-bold text-[#0284c7] leading-none">▼</span>
-      <span className="pointer-events-none absolute left-1.5 text-[8px] font-bold text-[#0284c7] leading-none">◀</span>
-      <span className="pointer-events-none absolute right-1.5 text-[8px] font-bold text-[#0284c7] leading-none">▶</span>
+      <div className="pointer-events-none absolute inset-2 rounded-[9px] border border-dashed border-[#38bdf8]/40" />
+      <span className="pointer-events-none absolute top-1 text-[8px] font-bold text-[#7dd3fc] leading-none">▲</span>
+      <span className="pointer-events-none absolute bottom-1 text-[8px] font-bold text-[#7dd3fc] leading-none">▼</span>
+      <span className="pointer-events-none absolute left-1.5 text-[8px] font-bold text-[#7dd3fc] leading-none">◀</span>
+      <span className="pointer-events-none absolute right-1.5 text-[8px] font-bold text-[#7dd3fc] leading-none">▶</span>
 
       {/* Movable thumb knob */}
       <div
         ref={knobElRef}
         className={`pointer-events-none ${
           isPortrait ? 'w-8 h-8' : 'w-10 h-10'
-        } rounded-xl border-2 flex flex-col items-center justify-center shadow-[0_2px_0_rgba(2,132,199,0.45)] will-change-transform ${
+        } rounded-xl border-2 flex flex-col items-center justify-center shadow-[0_2px_8px_rgba(2,132,199,0.5)] will-change-transform ${
           active
-            ? 'bg-[#0ea5e9] border-[#bae6fd]'
-            : 'bg-[#0284c7] border-[#075985]'
+            ? 'bg-[#0ea5e9] border-[#e0f2fe]'
+            : 'bg-[#0369a1] border-[#38bdf8]/80'
         }`}
         style={{
           transform: 'translate3d(0px, 0px, 0)',
@@ -538,6 +575,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   onToggleFavoriteWorld,
   chatMessages,
   onSendChat,
+  systemLogs = [],
+  onClearSystemLogs,
   onSpliceSeeds: _onSpliceSeeds,
   onBuyGemStore,
   onEquipWearable,
@@ -587,6 +626,12 @@ export const GameHud: React.FC<GameHudProps> = ({
   orientation,
   viewZoom = DEFAULT_VIEW_SCALE,
   onChangeViewZoom,
+  contextAction = null,
+  onTriggerContextAction,
+  showGhostPreview = true,
+  showReachRing = true,
+  onToggleGhostPreview,
+  onToggleReachRing,
 }) => {
   void _hasClaimedStarterLootbox;
   const trackedOrientation = useViewportOrientation();
@@ -600,7 +645,10 @@ export const GameHud: React.FC<GameHudProps> = ({
   const [newWorldName, setNewWorldName] = useState('');
   const [useTerraBlast, setUseTerraBlast] = useState(false);
   const [worldTab, setWorldTab] = useState<'public' | 'favorites' | 'recent'>('public');
-  const [chatInput, setChatInput] = useState('');
+  const [chatSubTab, setChatSubTab] = useState<'world' | 'system'>('world');
+  const [unreadSystemCount, setUnreadSystemCount] = useState<number>(0);
+  const [unreadSystemTone, setUnreadSystemTone] = useState<'info' | 'gold' | 'emerald' | 'ruby'>('info');
+  const lastSeenSystemSignatureRef = useRef<string>('');
   const [bagFilter, setBagFilter] = useState<'all' | 'farmable' | 'seed' | 'block' | 'misc'>('all');
   const [assignSlot, setAssignSlot] = useState<number>(1);
   const [storeCategory, setStoreCategory] = useState<StoreSection>('seeds');
@@ -609,6 +657,38 @@ export const GameHud: React.FC<GameHudProps> = ({
   const [friendInput, setFriendInput] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const isViewingSystemTab = activePanel === 'chat' && chatSubTab === 'system';
+
+  useEffect(() => {
+    if (systemLogs.length === 0) {
+      lastSeenSystemSignatureRef.current = '';
+      return;
+    }
+    const latest = systemLogs[systemLogs.length - 1];
+    const sig = `${latest.id}:${latest.count}:${systemLogs.length}`;
+    if (!lastSeenSystemSignatureRef.current) {
+      lastSeenSystemSignatureRef.current = sig;
+      if (!isViewingSystemTab) {
+        setUnreadSystemCount((c) => c + 1);
+        setUnreadSystemTone(latest.tone);
+      }
+      return;
+    }
+    if (sig !== lastSeenSystemSignatureRef.current) {
+      lastSeenSystemSignatureRef.current = sig;
+      if (!isViewingSystemTab) {
+        setUnreadSystemCount((c) => Math.min(99, c + 1));
+        setUnreadSystemTone(latest.tone);
+      }
+    }
+  }, [systemLogs, isViewingSystemTab]);
+
+  useEffect(() => {
+    if (isViewingSystemTab && unreadSystemCount > 0) {
+      setUnreadSystemCount(0);
+    }
+  }, [isViewingSystemTab, unreadSystemCount]);
 
   useEffect(() => {
     if (!zoomOpen) return;
@@ -713,9 +793,29 @@ export const GameHud: React.FC<GameHudProps> = ({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (mode !== 'playing') return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'Escape') {
+        if (mode === 'paused') {
+          return;
+        }
+        if (publicProfile && onDismissPublicProfile) {
+          e.preventDefault();
+          onDismissPublicProfile();
+          return;
+        }
+        if (inspectInfo) {
+          e.preventDefault();
+          onDismissInspect();
+          return;
+        }
+        if (activePanel !== 'none') {
+          e.preventDefault();
+          setActivePanel('none');
+          return;
+        }
+      }
+      if (mode !== 'playing') return;
       if (e.code === 'KeyB' || e.code === 'KeyI') {
         e.preventDefault();
         setActivePanel((cur) => (cur === 'backpack' ? 'none' : 'backpack'));
@@ -723,7 +823,7 @@ export const GameHud: React.FC<GameHudProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mode]);
+  }, [mode, publicProfile, onDismissPublicProfile, inspectInfo, onDismissInspect, activePanel]);
 
   const liveBuffs = activeBuffs.filter((b) => b.expiresAt > nowMs);
   const mineRemainingSec =
@@ -842,20 +942,20 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <div className="flex items-center gap-1.5 w-full px-0.5">
                   <div
                     data-testid="hud-profile-xp-bar"
-                    className={`flex-1 h-1.5 rounded-[5px] bg-white/75 border ${
-                      role === 'admin' ? 'border-[#9a3412]/75' : 'border-[#4172a3]/75'
+                    className={`flex-1 h-1.5 rounded-[5px] bg-[#060d1b] border ${
+                      role === 'admin' ? 'border-[#f5b942]/60' : 'border-[#2c537e]'
                     } overflow-hidden`}
                   >
                     <div
                       className={`h-full rounded-[4px] transition-[width] duration-150 ${
-                        role === 'admin' ? 'bg-[#d97706]' : 'bg-[#0284c7]'
+                        role === 'admin' ? 'bg-[#f5b942]' : 'bg-[#38bdf8]'
                       }`}
                       style={{ width: `${xpPct}%` }}
                     />
                   </div>
                   <span
                     className={`text-[10px] font-mono-num font-bold whitespace-nowrap leading-none ${
-                      role === 'admin' ? 'text-[#7c2d12]' : 'text-[#091e3a]'
+                      role === 'admin' ? 'text-[#fde68a]' : 'text-[#ecf6ff]'
                     }`}
                   >
                     Lv.{formatHudNumber(level)}
@@ -876,14 +976,16 @@ export const GameHud: React.FC<GameHudProps> = ({
                 }}
                 className={`pixel-box !rounded-[10px] w-fit shrink-0 px-2 py-1 flex items-center gap-1 transition-all whitespace-nowrap cursor-pointer ${
                   activePanel === 'store'
-                    ? '!border-[#0284c7] ring-2 ring-[#38bdf8]/45'
-                    : 'hover:brightness-[1.03]'
+                    ? '!border-[#38bdf8] ring-2 ring-[#38bdf8]/40'
+                    : 'hover:brightness-[1.08]'
                 }`}
               >
                 <RedGemIcon className="w-4 h-4 shrink-0" />
-                <span className="text-[11px] font-mono-num font-bold text-[#091e3a] leading-none">
-                  {formatHudNumber(gems)}
-                </span>
+                <AnimatedCurrencyValue
+                  value={gems}
+                  testId="hud-gem-ticker"
+                  className="text-[11px] font-mono-num font-bold text-[#ecf6ff] leading-none"
+                />
               </button>
             </div>
           )}
@@ -900,16 +1002,31 @@ export const GameHud: React.FC<GameHudProps> = ({
                 e.currentTarget.blur();
                 togglePanel('chat');
               }}
-              className={`pixel-btn !h-7 !px-2.5 gap-1 !text-[10px] !rounded-[8px] ${
+              className={`pixel-btn relative !h-7 !px-2.5 gap-1 !text-[10px] !rounded-[8px] ${
                 activePanel === 'chat' ? 'pixel-btn-primary' : ''
               }`}
             >
-              <MessageSquare
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  activePanel === 'chat' ? 'text-white' : 'text-[#091e3a]'
-                }`}
-              />
+              <MessageSquare className="w-3.5 h-3.5 shrink-0 text-[#ecf6ff]" />
               <span>Chat</span>
+              {unreadSystemCount > 0 && (
+                <span
+                  data-testid="hud-chat-system-unread-badge"
+                  className="inline-flex items-center gap-1 ml-0.5 px-1 py-0.2 rounded-[5px] bg-[#060d1b] border border-[#38bdf8]/60 text-[8px] font-mono-num font-bold text-[#ecf6ff]"
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      unreadSystemTone === 'gold'
+                        ? 'bg-[#facc15]'
+                        : unreadSystemTone === 'emerald'
+                        ? 'bg-[#34d399]'
+                        : unreadSystemTone === 'ruby'
+                        ? 'bg-[#fb7185]'
+                        : 'bg-[#38bdf8]'
+                    }`}
+                  />
+                  <span>{unreadSystemCount}</span>
+                </span>
+              )}
             </button>
 
             <button
@@ -927,13 +1044,9 @@ export const GameHud: React.FC<GameHudProps> = ({
                 activePanel === 'friends' ? 'pixel-btn-primary' : ''
               }`}
             >
-              <Users
-                className={`w-3.5 h-3.5 ${
-                  activePanel === 'friends' ? 'text-white' : 'text-[#091e3a]'
-                }`}
-              />
+              <Users className="w-3.5 h-3.5 text-[#ecf6ff]" />
               {incomingRequests.length > 0 && (
-                <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-[5px] bg-[#dc2626] border border-[#7f1d1d] text-[8px] font-mono-num font-bold text-white flex items-center justify-center">
+                <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-[5px] bg-[#dc2626] border border-[#fca5a5]/70 text-[8px] font-mono-num font-bold text-white flex items-center justify-center">
                   {incomingRequests.length}
                 </span>
               )}
@@ -948,7 +1061,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               type="button"
               data-testid="leave-mine-button"
               onClick={onExitMineShaft}
-              className="h-8 sm:h-9 px-2.5 rounded-[9px] bg-[#fef3c7]/90 hover:bg-[#fde68a] backdrop-blur-md border-2 border-[#b45309] text-[#451a03] flex items-center gap-1 font-mono-num font-bold text-xs shadow-[0_2px_0_rgba(15,42,74,0.25)] cursor-pointer"
+              className="h-8 sm:h-9 px-2.5 rounded-[9px] bg-[#3b2506]/90 hover:bg-[#4f3108] backdrop-blur-md border border-[#f5b942] text-[#fde68a] flex items-center gap-1 font-mono-num font-bold text-xs shadow-md cursor-pointer whitespace-nowrap"
             >
               <Timer className="w-3.5 h-3.5 shrink-0" />
               <span>{mineTimerText ?? 'Mine'}</span>
@@ -959,7 +1072,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             <button
               type="button"
               onClick={onReconnectNow}
-              className="px-2.5 py-1 rounded-[8px] bg-[#fee2e2]/90 hover:bg-[#fecaca] backdrop-blur-md border-2 border-[#dc2626] text-[10px] font-bold text-[#7f1d1d] cursor-pointer whitespace-nowrap"
+              className="px-2.5 py-1 rounded-[8px] bg-[#450a0a]/90 hover:bg-[#7f1d1d] backdrop-blur-md border border-[#f87171] text-[10px] font-bold text-[#fecaca] cursor-pointer whitespace-nowrap"
             >
               Retry
             </button>
@@ -982,7 +1095,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                   e.currentTarget.blur();
                   setZoomOpen(true);
                 }}
-                className="pixel-box !rounded-[9px] w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center text-[#091e3a] hover:brightness-[1.04] cursor-pointer"
+                className="pixel-box !rounded-[9px] w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center text-[#ecf6ff] hover:text-[#38bdf8] cursor-pointer"
               >
                 <ZoomIn className="w-4 h-4" />
               </button>
@@ -996,14 +1109,14 @@ export const GameHud: React.FC<GameHudProps> = ({
                   tabIndex={-1}
                   aria-label="Collapse View Zoom"
                   onClick={() => setZoomOpen(false)}
-                  className="text-[#091e3a] hover:text-[#0369a1] cursor-pointer shrink-0"
+                  className="text-[#ecf6ff] hover:text-[#38bdf8] cursor-pointer shrink-0"
                 >
                   <ZoomIn className="w-3.5 h-3.5" />
                 </button>
                 <div className="relative flex items-center w-20 sm:w-28">
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute left-1/2 -translate-x-1/2 w-0.5 h-3 rounded-full bg-[#2c5885]/70"
+                    className="pointer-events-none absolute left-1/2 -translate-x-1/2 w-0.5 h-3 rounded-full bg-[#38bdf8]/60"
                   />
                   <input
                     type="range"
@@ -1022,7 +1135,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                   tabIndex={-1}
                   title="Reset zoom to default (1.5×)"
                   onClick={() => onChangeViewZoom?.(DEFAULT_VIEW_SCALE)}
-                  className="text-[10px] font-mono-num font-bold text-[#091e3a] hover:text-[#0369a1] w-8 text-right shrink-0 cursor-pointer"
+                  className="text-[10px] font-mono-num font-bold text-[#ecf6ff] hover:text-[#38bdf8] w-8 text-right shrink-0 cursor-pointer"
                 >
                   {viewZoom.toFixed(2).replace(/0$/, '')}×
                 </button>
@@ -1043,10 +1156,10 @@ export const GameHud: React.FC<GameHudProps> = ({
               isPortrait ? '!h-8 !px-2.5' : '!h-9 !px-3'
             } gap-1.5 !text-xs !rounded-[9px]`}
           >
-            <Menu className="w-3.5 h-3.5 text-[#091e3a]" />
+            <Menu className="w-3.5 h-3.5 text-[#ecf6ff]" />
             <span>Menu</span>
             {incomingRequests.length > 0 && (
-              <span className="w-4 h-4 rounded-[5px] bg-[#dc2626] border border-[#7f1d1d] text-[9px] font-mono-num font-bold text-white flex items-center justify-center">
+              <span className="w-4 h-4 rounded-[5px] bg-[#dc2626] border border-[#fca5a5]/70 text-[9px] font-mono-num font-bold text-white flex items-center justify-center">
                 {incomingRequests.length}
               </span>
             )}
@@ -1059,13 +1172,13 @@ export const GameHud: React.FC<GameHudProps> = ({
         {worldName === 'NEXUS' && myRealms.length === 0 && (
           <div
             data-testid="nexus-first-login-nudge"
-            className="pixel-box px-3.5 py-1.5 text-[11px] font-bold text-[#091e3a] text-center max-w-[92vw]"
+            className="pixel-box px-3.5 py-1.5 text-[11px] font-bold text-[#ecf6ff] text-center max-w-[92vw]"
           >
             Welcome to NEXUS! Head East (→) to the Realm Steward Deck to conjure your 50×40 personal world and open your Starter Supply Lootbox!
           </div>
         )}
         {liveBuffs.length > 0 && (
-          <div className="pixel-box flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-1 text-[10px] font-mono-num text-[#0f766e]">
+          <div className="pixel-box flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-1 text-[10px] font-mono-num text-[#5eead4]">
             {liveBuffs.map((b) => {
               const remSec = Math.max(0, Math.ceil((b.expiresAt - nowMs) / 1000));
               const m = Math.floor(remSec / 60);
@@ -1091,33 +1204,35 @@ export const GameHud: React.FC<GameHudProps> = ({
             }`}
           >
             {fishingBiting ? `! BITE ! Depth ${fishingDepthLevel ?? '?'} / 6 · Reel ${Math.round(fishingProgress)}%` : `Fishing · Depth ${fishingDepthLevel ?? '?'} / 6 · Tap to Reel`}
-            {fishingBiting && <span className="block h-1.5 w-full mt-1 rounded-full bg-white/75 border border-[#4172a3]/60 overflow-hidden"><span className="block h-full rounded-full bg-[#16a34a] transition-[width]" style={{ width: `${Math.max(0, Math.min(100, fishingProgress))}%` }} /></span>}
-            {fishingBiting && <span className="mt-1 flex items-center justify-between gap-2 text-[9px] font-mono-num"><span className="uppercase tracking-wide">{fishingFightPattern.replace('_', ' ')} fight</span><span className={fishingLineTension > 0.82 ? 'text-[#dc2626]' : fishingLineTension < 0.38 ? 'text-[#0284c7]' : 'text-[#92400e]'}>LINE TENSION {Math.round(fishingLineTension * 100)}%</span></span>}
+            {fishingBiting && <span className="block h-1.5 w-full mt-1 rounded-full bg-[#060d1b] border border-[#2c537e] overflow-hidden"><span className="block h-full rounded-full bg-[#34d399] transition-[width]" style={{ width: `${Math.max(0, Math.min(100, fishingProgress))}%` }} /></span>}
+            {fishingBiting && <span className="mt-1 flex items-center justify-between gap-2 text-[9px] font-mono-num"><span className="uppercase tracking-wide">{fishingFightPattern.replace('_', ' ')} fight</span><span className={fishingLineTension > 0.82 ? 'text-[#fca5a5]' : fishingLineTension < 0.38 ? 'text-[#7dd3fc]' : 'text-[#fde68a]'}>LINE TENSION {Math.round(fishingLineTension * 100)}%</span></span>}
           </button>
         )}
 
         {toastMessage && (
-          <div className="pixel-wood-box text-[#091e3a] text-xs font-bold px-3.5 py-1.5 border-[#b45309]">
+          <div className="pixel-wood-box text-[#fde68a] text-xs font-bold px-3.5 py-1.5 border-[#f5b942]/70">
             {toastMessage}
           </div>
         )}
         {inspectInfo?.isPixobyteDigichange && (
-          <BytomergeTerminalModal
-            gems={gems}
-            alterbits={alterbits}
-            pixobytes={pixobytes}
-            inventory={inventory}
-            unclaimedWl={unclaimedWl}
-            coreTokens={worldCoreTokens}
-            onBuyPixobyte={(qty) =>
-              onVendorAction?.({
-                action: 'buy_pixobyte',
-                qty,
-                currency: 'digibits',
-              })
-            }
-            onClose={onDismissInspect}
-          />
+          <Suspense fallback={<HudLazyFallback label="Loading Bytomerge Terminal..." />}>
+            <BytomergeTerminalModal
+              gems={gems}
+              alterbits={alterbits}
+              pixobytes={pixobytes}
+              inventory={inventory}
+              unclaimedWl={unclaimedWl}
+              coreTokens={worldCoreTokens}
+              onBuyPixobyte={(qty) =>
+                onVendorAction?.({
+                  action: 'buy_pixobyte',
+                  qty,
+                  currency: 'digibits',
+                })
+              }
+              onClose={onDismissInspect}
+            />
+          </Suspense>
         )}
         {inspectInfo && !inspectInfo.isPixobyteDigichange && (
           <div
@@ -1128,7 +1243,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 : inspectInfo.isGreensVendor
                   ? 'w-72'
                   : 'w-80'
-            } max-w-[92vw] max-h-[calc(100dvh-12rem)] overflow-y-auto text-xs flex flex-col gap-2`}
+            } max-w-[92vw] max-h-[calc(100dvh-12rem)] overflow-y-auto text-xs text-[#ecf6ff] flex flex-col gap-2`}
           >
             <div className="pixel-box-header -mx-2.5 -mt-2.5 px-2.5 py-1.5 flex items-center justify-between gap-1.5">
               <div className="flex items-center gap-1.5 min-w-0">
@@ -1143,12 +1258,12 @@ export const GameHud: React.FC<GameHudProps> = ({
                       setExpandedSeedId(null);
                       setSelectedSellItemId(null);
                     }}
-                    className="px-1.5 py-0.5 rounded-[5px] bg-white/75 border border-[#4172a3] text-[10px] font-pixel text-[#091e3a] hover:bg-white cursor-pointer shrink-0"
+                    className="px-1.5 py-0.5 rounded-[5px] bg-[#0c1d36] border border-[#36628f] text-[10px] font-pixel text-[#ecf6ff] hover:border-[#38bdf8] cursor-pointer shrink-0"
                   >
                     ←
                   </button>
                 )}
-                <span className="ui-pixel-heading text-[11px] text-[#091e3a] truncate">
+                <span className="ui-pixel-heading text-[11px] text-[#ecf6ff] truncate">
                   {inspectInfo.isGreensVendor
                     ? traderView === 'buy'
                       ? 'Buy Goods'
@@ -1163,24 +1278,26 @@ export const GameHud: React.FC<GameHudProps> = ({
                 {inspectInfo.isGreensVendor && (
                   <span
                     data-testid="trader-header-balance-pill"
-                    className="px-2.5 py-0.5 rounded-full bg-white/65 border border-[#4172a3]/85 inline-flex items-center gap-1 font-mono-num font-bold text-[11px] text-[#091e3a] shadow-2xs shrink-0"
+                    className="px-2.5 py-0.5 rounded-full bg-[#071122]/90 border border-[#2c537e] inline-flex items-center gap-1 font-mono-num font-bold text-[11px] text-[#ecf6ff] shrink-0"
                     title="Current Balance"
                   >
-                    <span>{formatHudNumber(alterbits)}</span>
+                    <AnimatedCurrencyValue
+                      value={alterbits}
+                      testId="trader-alterbits-ticker"
+                    />
                     <DigiBitsIcon className="w-3.5 h-3.5 shrink-0" />
                   </span>
                 )}
-                <button
-                  type="button"
+                <WindowCloseButton
+                  size="sm"
+                  testId="inspect-close-btn"
+                  ariaLabel="Close Inspector"
                   onClick={() => {
                     if (isOpeningFrameTickLocked()) return;
                     openingFrameTick();
                     onDismissInspect();
                   }}
-                  className="text-[11px] font-pixel text-[#23476d] hover:text-[#091e3a] cursor-pointer shrink-0"
-                >
-                  [X]
-                </button>
+                />
               </div>
             </div>
 
@@ -1188,13 +1305,13 @@ export const GameHud: React.FC<GameHudProps> = ({
             {inspectInfo.isNexusDoor && (
               <div
                 data-testid="nexus-multiway-door-window"
-                className="border-t-2 border-[#4172a3]/35 pt-2 flex flex-col gap-2 hud-subview-enter"
+                className="border-t border-[#2c537e]/60 pt-2 flex flex-col gap-2 hud-subview-enter"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-pixel text-[11px] text-[#0369a1]">
+                  <h3 className="font-pixel text-[11px] text-[#38bdf8]">
                     NEXUS GATEWAY
                   </h3>
-                  <span className="px-1.5 py-0.5 rounded-[6px] bg-[#e0f2fe]/85 border border-[#2c5885] text-[9px] font-mono-num font-bold text-[#091e3a]">
+                  <span className="px-1.5 py-0.5 rounded-[6px] bg-[#0a2744] border border-[#38bdf8]/55 text-[9px] font-mono-num font-bold text-[#7dd3fc]">
                     TELEPORT
                   </span>
                 </div>
@@ -1210,12 +1327,12 @@ export const GameHud: React.FC<GameHudProps> = ({
                         onNexusTeleport?.(dest.tx, dest.ty, dest.label);
                         onDismissInspect();
                       }}
-                      className="pixel-slot p-2 text-left flex items-center justify-between gap-2 cursor-pointer hover:border-[#0284c7] transition-colors"
+                      className="pixel-slot p-2 text-left flex items-center justify-between gap-2 cursor-pointer hover:!border-[#38bdf8] transition-colors"
                     >
-                      <span className="font-pixel text-[10px] text-[#091e3a]">
+                      <span className="font-pixel text-[10px] text-[#ecf6ff]">
                         {dest.label}
                       </span>
-                      <span className="text-[9px] font-mono-num text-[#0369a1] font-bold">
+                      <span className="text-[9px] font-mono-num text-[#7dd3fc] font-bold">
                         ({dest.tx}, {dest.ty})
                       </span>
                     </button>
@@ -1228,13 +1345,13 @@ export const GameHud: React.FC<GameHudProps> = ({
             {inspectInfo.isDoor && !inspectInfo.isNexusDoor && inspectInfo.canEditDoor && (
               <div
                 data-testid="gateway-door-panel"
-                className="border-t-2 border-[#4172a3]/35 pt-2 flex flex-col gap-2"
+                className="border-t border-[#2c537e]/60 pt-2 flex flex-col gap-2"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-pixel text-[10px] text-[#0369a1]">
+                  <span className="font-pixel text-[10px] text-[#38bdf8]">
                     DOOR DATA
                   </span>
-                  <span className="text-[10px] font-mono-num text-[#92400e] font-bold">
+                  <span className="text-[10px] font-mono-num text-[#fde68a] font-bold">
                     {inspectInfo.doorLink
                       ? `(${inspectInfo.doorLink.targetX}, ${inspectInfo.doorLink.targetY})`
                       : 'Unlinked'}
@@ -1254,7 +1371,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                   className="hud-subpanel p-2 flex flex-col gap-1.5"
                 >
                   <div className="grid grid-cols-2 gap-1.5">
-                    <label className="flex flex-col gap-0.5 text-[10px] text-[#23476d] font-semibold">
+                    <label className="flex flex-col gap-0.5 text-[10px] text-[#96b7d8] font-semibold">
                       <span>Target X</span>
                       <input
                         type="number"
@@ -1265,7 +1382,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                         className="hud-input px-2 py-1 text-xs font-mono-num"
                       />
                     </label>
-                    <label className="flex flex-col gap-0.5 text-[10px] text-[#23476d] font-semibold">
+                    <label className="flex flex-col gap-0.5 text-[10px] text-[#96b7d8] font-semibold">
                       <span>Target Y</span>
                       <input
                         type="number"
@@ -1298,27 +1415,27 @@ export const GameHud: React.FC<GameHudProps> = ({
 
             {/* Share Lock Permissions Panel */}
             {activeLock && (
-              <div className="border-t-2 border-[#4172a3]/35 pt-2 flex flex-col gap-2">
+              <div className="border-t border-[#2c537e]/60 pt-2 flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-[#0e7490]">
+                  <span className="font-bold text-[#5eead4]">
                     {getItemDef(activeLock.itemId)?.name ?? 'Share Lock'} · {activeLock.width}×{activeLock.height}
                   </span>
-                  <span className="text-[10px] text-[#0369a1] font-bold">{activeLock.ownerName}</span>
+                  <span className="text-[10px] text-[#7dd3fc] font-bold">{activeLock.ownerName}</span>
                 </div>
                 <div className="flex flex-col gap-1">
                   {Object.entries(activeLock.access ?? {}).length === 0 ? (
-                    <span className="text-[11px] text-[#23476d]">No shared editors.</span>
+                    <span className="text-[11px] text-[#96b7d8]">No shared editors.</span>
                   ) : Object.entries(activeLock.access ?? {}).map(([targetId, grant]) => (
                     <div key={targetId} className="pixel-slot p-2 flex flex-col gap-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-[#091e3a]">{grant.playerName}</span>
-                        {isLockOwner && <button type="button" onClick={() => onConfigureLock(inspectInfo.tx, inspectInfo.ty, { removeEditorId: targetId })} className="text-[#b91c1c] font-bold cursor-pointer">Revoke</button>}
+                        <span className="font-bold text-[#ecf6ff]">{grant.playerName}</span>
+                        {isLockOwner && <button type="button" onClick={() => onConfigureLock(inspectInfo.tx, inspectInfo.ty, { removeEditorId: targetId })} className="text-[#fca5a5] hover:text-[#fecaca] font-bold cursor-pointer">Revoke</button>}
                       </div>
                       <div className="grid grid-cols-3 gap-1">
                         {(['build', 'break', 'interact'] as const).map((permission) => (
                           <button key={permission} type="button" disabled={!isLockOwner}
                             onClick={() => onConfigureLock(inspectInfo.tx, inspectInfo.ty, { permissionTargetId: targetId, permissions: { [permission]: !grant.permissions[permission] } })}
-                            className={`px-1 py-1 rounded-[7px] border-2 text-[10px] font-bold capitalize ${grant.permissions[permission] ? 'bg-[#dcfce7]/90 border-[#16a34a] text-[#14532d]' : 'bg-[#fee2e2]/90 border-[#dc2626] text-[#991b1b]'} ${isLockOwner ? 'cursor-pointer' : 'cursor-default'}`}>
+                            className={`px-1 py-1 rounded-[7px] border text-[10px] font-bold capitalize ${grant.permissions[permission] ? 'bg-[#052e16]/85 border-[#34d399]/70 text-[#6ee7b7]' : 'bg-[#450a0a]/80 border-[#f87171]/60 text-[#fca5a5]'} ${isLockOwner ? 'cursor-pointer' : 'cursor-default'}`}>
                             {permission}: {grant.permissions[permission] ? 'On' : 'Off'}
                           </button>
                         ))}
@@ -1337,30 +1454,30 @@ export const GameHud: React.FC<GameHudProps> = ({
 
             {/* Nexus Landlord: personal realm management */}
             {inspectInfo.isLandlord && worldName === 'NEXUS' && (
-              <div className="border-t-2 border-[#4172a3]/35 pt-2 flex flex-col gap-2">
+              <div className="border-t border-[#2c537e]/60 pt-2 flex flex-col gap-2">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-pixel text-[11px] text-[#92400e]">REALM STEWARD</h3>
-                  <button type="button" onClick={onRefreshWorlds} className="text-[10px] text-[#0369a1] font-bold cursor-pointer">Refresh</button>
+                  <h3 className="font-pixel text-[11px] text-[#fde68a]">REALM STEWARD</h3>
+                  <button type="button" onClick={onRefreshWorlds} className="text-[10px] text-[#38bdf8] hover:text-[#7dd3fc] font-bold cursor-pointer">Refresh</button>
                 </div>
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-bold text-[#0e7490]">My Realm ({myRealms.length}/1)</span>
-                  <span className="text-[10px] text-[#23476d]">50×40 Personal World</span>
+                  <span className="font-bold text-[#5eead4]">My Realm ({myRealms.length}/1)</span>
+                  <span className="text-[10px] text-[#96b7d8]">50×40 Personal World</span>
                 </div>
                 {myRealms.map((realm) => (
                   <button key={realm.name} type="button" onClick={() => onJoinWorld(realm.name)}
-                    className="pixel-slot flex items-center justify-between p-2 text-left cursor-pointer hover:border-[#0284c7]">
-                    <span className="font-bold text-[#091e3a]">{realm.name}</span>
-                    <span className="text-[10px] text-[#0369a1] font-mono-num font-bold">{realm.playerCount}/10 · Enter</span>
+                    className="pixel-slot flex items-center justify-between p-2 text-left cursor-pointer hover:!border-[#38bdf8]">
+                    <span className="font-bold text-[#ecf6ff]">{realm.name}</span>
+                    <span className="text-[10px] text-[#7dd3fc] font-mono-num font-bold">{realm.playerCount}/10 · Enter</span>
                   </button>
                 ))}
                 {myRealms.length === 0 && (
                   <form onSubmit={(e) => { e.preventDefault(); if (newWorldName.trim()) { onCreateWorld(newWorldName.trim(), useTerraBlast); setNewWorldName(''); setUseTerraBlast(false); } }}
-                    className="border-t border-[#4172a3]/30 pt-2 flex flex-col gap-1.5">
+                    className="border-t border-[#2c537e]/50 pt-2 flex flex-col gap-1.5">
                     <input value={newWorldName} onChange={(e) => setNewWorldName(e.target.value.toUpperCase())}
                       maxLength={20} placeholder="Realm name..."
                       className="hud-input w-full px-2 py-1.5 text-xs uppercase" />
                     {getQty(ITEM_IDS.WORLD_BLAST) > 0 && (
-                      <label className="flex items-center gap-2 text-[11px] text-[#6d28d9] font-semibold">
+                      <label className="flex items-center gap-2 text-[11px] text-[#c4b5fd] font-semibold">
                         <input type="checkbox" checked={useTerraBlast} onChange={(e) => setUseTerraBlast(e.target.checked)} />
                         World Blast ({getQty(ITEM_IDS.WORLD_BLAST)})
                       </label>
@@ -1383,13 +1500,13 @@ export const GameHud: React.FC<GameHudProps> = ({
               return (
                 <div
                   data-testid="world-view-panel"
-                  className="border-t-2 border-[#4172a3]/35 pt-2 flex flex-col gap-2"
+                  className="border-t border-[#2c537e]/60 pt-2 flex flex-col gap-2"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-pixel text-[11px] text-[#92400e]">WORLDCORE</h3>
+                    <h3 className="font-pixel text-[11px] text-[#fde68a]">WORLDCORE</h3>
                     <span
                       data-testid="world-level-badge"
-                      className="px-1.5 py-0.5 rounded-[6px] bg-[#fef3c7]/90 border border-[#b45309] text-[10px] font-mono-num font-bold text-[#92400e]"
+                      className="px-1.5 py-0.5 rounded-[6px] bg-[#3b2506]/80 border border-[#f5b942]/60 text-[10px] font-mono-num font-bold text-[#fde68a]"
                     >
                       WORLD LVL {formatHudNumber(worldLevel)}
                     </span>
@@ -1398,17 +1515,17 @@ export const GameHud: React.FC<GameHudProps> = ({
                   {/* World XP Bar */}
                   <div className="hud-subpanel p-2 flex flex-col gap-1">
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-bold text-[#0e7490]">World XP</span>
+                      <span className="font-bold text-[#5eead4]">World XP</span>
                       <span
                         data-testid="world-xp-readout"
-                        className="font-mono-num font-bold text-[#92400e]"
+                        className="font-mono-num font-bold text-[#fde68a]"
                       >
                         {formatHudNumber(worldXp)} / {formatHudNumber(nextWorldXp)}
                       </span>
                     </div>
-                    <div className="h-2 rounded-[6px] bg-white/80 border border-[#4172a3] overflow-hidden">
+                    <div className="h-2 rounded-[6px] bg-[#060d1b] border border-[#2c537e] overflow-hidden">
                       <div
-                        className="h-full rounded-[4px] bg-[#d97706] transition-[width] duration-200"
+                        className="h-full rounded-[4px] bg-[#f5b942] transition-[width] duration-200"
                         style={{ width: `${worldXpPct}%` }}
                       />
                     </div>
@@ -1417,20 +1534,20 @@ export const GameHud: React.FC<GameHudProps> = ({
                   {/* Core Tokens Counter */}
                   <div
                     data-testid="world-core-tokens-card"
-                    className="rounded-[8px] bg-[#dff1ff]/80 border-2 border-[#2c5885] px-2 py-1.5 flex items-center justify-between gap-2"
+                    className="rounded-[8px] bg-[#0a2540]/85 border border-[#38bdf8]/50 px-2 py-1.5 flex items-center justify-between gap-2"
                   >
-                    <span className="font-pixel text-[10px] text-[#091e3a]">Core Tokens</span>
+                    <span className="font-pixel text-[10px] text-[#ecf6ff]">Core Tokens</span>
                     <span
                       data-testid="world-core-tokens"
-                      className="px-2 py-0.5 rounded-[6px] bg-white/85 border border-[#4172a3] font-mono-num text-xs font-bold text-[#091e3a]"
+                      className="px-2 py-0.5 rounded-[6px] bg-[#060d1b] border border-[#38bdf8]/60 font-mono-num text-xs font-bold text-[#7dd3fc]"
                     >
                       {formatHudNumber(worldCoreTokens)}
                     </span>
                   </div>
 
-                  <div className="pixel-slot px-2 py-1.5 text-[11px] text-[#23476d] flex items-center justify-between">
-                    <span>Owner: <strong className="text-[#091e3a]">{inspectInfo.worldLock.ownerName}</strong></span>
-                    <span className="font-mono-num text-[#0369a1] font-bold">{playerCount}/10</span>
+                  <div className="pixel-slot px-2 py-1.5 text-[11px] text-[#96b7d8] flex items-center justify-between">
+                    <span>Owner: <strong className="text-[#ecf6ff]">{inspectInfo.worldLock.ownerName}</strong></span>
+                    <span className="font-mono-num text-[#7dd3fc] font-bold">{playerCount}/10</span>
                   </div>
 
                   {/* WorldCore Expansion: revealed strictly at World Level 5+, zero teaser prior */}
@@ -1492,22 +1609,22 @@ export const GameHud: React.FC<GameHudProps> = ({
                       <img
                         src={getItemIconUrl(ITEM_IDS.GREENS_VENDOR_NPC)}
                         alt="Crop Trader"
-                        className="w-9 h-9 pixelated shrink-0 rounded-[7px] bg-white/80 border border-[#4172a3] p-1"
+                        className="w-9 h-9 pixelated shrink-0 rounded-[7px] bg-[#071122] border border-[#2c537e] p-1"
                         referrerPolicy="no-referrer"
                       />
                       <div className="flex flex-col gap-0.5 min-w-0">
-                        <span className="font-pixel text-[10px] text-[#047857]">
+                        <span className="font-pixel text-[10px] text-[#6ee7b7]">
                           Crop Trader
                         </span>
-                        <p className="text-[11px] text-[#091e3a] leading-snug">
-                          &ldquo;Welcome, <strong className="font-bold">{playerName}</strong>! Looking for seeds to plant or ready to trade in your harvest?&rdquo;
+                        <p className="text-[11px] text-[#ecf6ff] leading-snug">
+                          &ldquo;Welcome, <strong className="font-bold text-[#7dd3fc]">{playerName}</strong>! Looking for seeds to plant or ready to trade in your harvest?&rdquo;
                         </p>
                       </div>
                     </div>
 
                     {/* Player Dialogue Selections */}
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wide text-[#23476d] px-0.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-[#96b7d8] px-0.5">
                         {playerName}
                       </span>
                       <button
@@ -1520,7 +1637,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                           setBuyQtyInput('1');
                           setTraderView('buy');
                         }}
-                        className="pixel-slot px-3 py-1.5 text-left font-bold text-[11px] text-[#091e3a] hover:border-[#0284c7] hover:bg-white/95 transition-colors cursor-pointer"
+                        className="pixel-slot px-3 py-1.5 text-left font-bold text-[11px] text-[#ecf6ff] hover:!border-[#38bdf8] hover:!bg-[#0c2644] transition-colors cursor-pointer"
                       >
                         1. I&apos;m here to Buy
                       </button>
@@ -1535,7 +1652,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                           setSellCustomInput('1');
                           setTraderView('sell');
                         }}
-                        className="pixel-slot px-3 py-1.5 text-left font-bold text-[11px] text-[#091e3a] hover:border-[#0284c7] hover:bg-white/95 transition-colors cursor-pointer"
+                        className="pixel-slot px-3 py-1.5 text-left font-bold text-[11px] text-[#ecf6ff] hover:!border-[#38bdf8] hover:!bg-[#0c2644] transition-colors cursor-pointer"
                       >
                         2. I&apos;m here to sell
                       </button>
@@ -1576,8 +1693,8 @@ export const GameHud: React.FC<GameHudProps> = ({
                           }}
                           className={`pixel-slot px-1.5 py-1 flex flex-col gap-1 cursor-pointer transition-colors ${
                             isExpanded
-                              ? 'border-[#0284c7] bg-white/95'
-                              : 'hover:border-[#0284c7]'
+                              ? '!border-[#38bdf8] !bg-[#0c2644]'
+                              : 'hover:!border-[#38bdf8]'
                           }`}
                         >
                           {/* Minimized Offer Row: Compact Icon, Name, Price per Unit */}
@@ -1589,11 +1706,11 @@ export const GameHud: React.FC<GameHudProps> = ({
                                 className="w-4 h-4 pixelated shrink-0"
                                 referrerPolicy="no-referrer"
                               />
-                              <span className="font-bold text-[#091e3a] text-[10px] leading-tight truncate">
+                              <span className="font-bold text-[#ecf6ff] text-[10px] leading-tight truncate">
                                 {seedDef?.name ?? `${crop.name} Seed`}
                               </span>
                             </div>
-                            <span className="px-1.5 py-0.2 rounded-full bg-white/60 border border-[#4172a3]/65 inline-flex items-center gap-0.5 font-mono-num font-bold text-[10px] text-[#091e3a] shrink-0">
+                            <span className="px-1.5 py-0.2 rounded-full bg-[#071122] border border-[#2c537e] inline-flex items-center gap-0.5 font-mono-num font-bold text-[10px] text-[#ecf6ff] shrink-0">
                               <span>{formatHudNumber(unitPrice)}</span>
                               <DigiBitsIcon className="w-3 h-3 shrink-0" />
                             </span>
@@ -1603,10 +1720,10 @@ export const GameHud: React.FC<GameHudProps> = ({
                           {isExpanded && (
                             <div
                               onClick={(e) => e.stopPropagation()}
-                              className="pt-1 border-t border-[#4172a3]/30 flex items-center gap-1 cursor-default hud-row-expand"
+                              className="pt-1 border-t border-[#2c537e]/60 flex items-center gap-1 cursor-default hud-row-expand"
                             >
                               {/* 1. Custom Amount Pillbox */}
-                              <div className="rounded-full bg-white/65 border border-[#4172a3]/85 px-2 py-0.5 flex items-center justify-center shrink-0 shadow-2xs">
+                              <div className="rounded-full bg-[#060d1b] border border-[#38bdf8]/65 px-2 py-0.5 flex items-center justify-center shrink-0">
                                 <input
                                   type="number"
                                   data-testid={`vendor-buy-qty-${crop.keyBase}`}
@@ -1616,7 +1733,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                                   onChange={(e) => setBuyQtyInput(e.target.value)}
                                   placeholder="Qty"
                                   aria-label="Custom Amount"
-                                  className="w-10 bg-transparent text-[10px] font-mono-num font-bold text-[#091e3a] text-center focus:outline-none"
+                                  className="w-10 bg-transparent text-[10px] font-mono-num font-bold text-[#ecf6ff] text-center focus:outline-none"
                                 />
                               </div>
 
@@ -1641,7 +1758,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                                 </span>
                                 <span
                                   data-testid={`vendor-buy-total-pill-${crop.keyBase}`}
-                                  className="px-2 py-0.5 rounded-full bg-white/70 border border-[#2c5885]/80 text-[#091e3a] font-mono-num font-bold text-[10px] inline-flex items-center gap-0.5 shadow-2xs shrink-0"
+                                  className="px-2 py-0.5 rounded-full bg-[#061812]/80 border border-[#34d399]/60 text-[#ecfdf5] font-mono-num font-bold text-[10px] inline-flex items-center gap-0.5 shrink-0"
                                 >
                                   <span>{formatHudNumber(totalCost)}</span>
                                   <DigiBitsIcon className="w-3 h-3 shrink-0" />
@@ -1689,7 +1806,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                   {/* Inventory-Shaped Grid of Sellable Player Items Only */}
                   <div className="hud-subpanel p-2 flex flex-col gap-1.5">
                     {harvestedCropsInBag.length === 0 ? (
-                      <div className="py-4 text-center text-[11px] text-[#23476d]">
+                      <div className="py-4 text-center text-[11px] text-[#96b7d8]">
                         No sellable crops in inventory.
                       </div>
                     ) : (
@@ -1718,10 +1835,10 @@ export const GameHud: React.FC<GameHudProps> = ({
                               }}
                               className={`pixel-slot aspect-square relative p-1.5 flex items-center justify-center cursor-pointer transition-colors ${
                                 isSelected
-                                  ? 'border-[#0284c7] ring-2 ring-[#0284c7]/40 bg-white'
+                                  ? '!border-[#38bdf8] ring-2 ring-[#38bdf8]/40 !bg-[#0c3559]'
                                   : inCartQty > 0
-                                    ? 'border-[#16a34a] bg-[#dcfce7]/65'
-                                    : 'hover:border-[#0284c7]'
+                                    ? '!border-[#34d399] !bg-[#052e16]/75'
+                                    : 'hover:!border-[#38bdf8]'
                               }`}
                             >
                               <img
@@ -1730,7 +1847,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                                 className="w-7 h-7 pixelated object-contain"
                                 referrerPolicy="no-referrer"
                               />
-                              <span className="absolute bottom-1 right-1 px-1 py-0.2 rounded-full bg-[#091e3a]/90 text-white text-[9px] font-mono-num font-bold leading-tight">
+                              <span className="absolute bottom-1 right-1 px-1 py-0.2 rounded-full bg-[#060d1b]/95 border border-[#2c537e] text-[#ecf6ff] text-[9px] font-mono-num font-bold leading-tight">
                                 {formatHudNumber(slot.qty)}X
                               </span>
                             </button>
@@ -1743,13 +1860,13 @@ export const GameHud: React.FC<GameHudProps> = ({
                     {selectedSlot && (
                       <div
                         data-testid="trader-sell-item-prompt"
-                        className="pt-1.5 border-t border-[#4172a3]/35 flex flex-col gap-1.5"
+                        className="pt-1.5 border-t border-[#2c537e]/60 flex flex-col gap-1.5"
                       >
                         <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="font-bold text-[#091e3a] truncate">
+                          <span className="font-bold text-[#ecf6ff] truncate">
                             {selectedDef?.name ?? 'Crop'}
                           </span>
-                          <span className="font-mono-num text-[10px] text-[#23476d]">
+                          <span className="font-mono-num text-[10px] text-[#96b7d8]">
                             Owned: {formatHudNumber(selectedSlot.qty)}
                           </span>
                         </div>
@@ -1832,15 +1949,15 @@ export const GameHud: React.FC<GameHudProps> = ({
                     className="hud-subpanel p-2 flex flex-col gap-1.5"
                   >
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-bold text-[#091e3a]">Selling Cart</span>
-                      <span className="inline-flex items-center gap-1 font-mono-num font-bold text-[#14532d]">
+                      <span className="font-bold text-[#ecf6ff]">Selling Cart</span>
+                      <span className="inline-flex items-center gap-1 font-mono-num font-bold text-[#6ee7b7]">
                         <span>{formatHudNumber(totalCartDb)}</span>
                         <DigiBitsIcon className="w-3.5 h-3.5 shrink-0" />
                       </span>
                     </div>
 
                     {cartEntries.length === 0 ? (
-                      <span className="text-[10px] text-[#23476d]">
+                      <span className="text-[10px] text-[#96b7d8]">
                         Click a crop above to add it to your selling cart.
                       </span>
                     ) : (
@@ -1858,15 +1975,15 @@ export const GameHud: React.FC<GameHudProps> = ({
                                   className="w-4 h-4 pixelated shrink-0"
                                   referrerPolicy="no-referrer"
                                 />
-                                <span className="font-bold text-[#091e3a] truncate">
+                                <span className="font-bold text-[#ecf6ff] truncate">
                                   {entry.name}
                                 </span>
-                                <span className="font-mono-num font-bold text-[#92400e] shrink-0">
+                                <span className="font-mono-num font-bold text-[#fde68a] shrink-0">
                                   ×{formatHudNumber(entry.qty)}
                                 </span>
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
-                                <span className="inline-flex items-center gap-0.5 font-mono-num font-bold text-[#14532d]">
+                                <span className="inline-flex items-center gap-0.5 font-mono-num font-bold text-[#6ee7b7]">
                                   <span>{formatHudNumber(entry.lineDb)}</span>
                                   <DigiBitsIcon className="w-3 h-3 shrink-0" />
                                 </span>
@@ -1880,7 +1997,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                                       return next;
                                     })
                                   }
-                                  className="text-[10px] font-bold text-[#b91c1c] hover:text-[#7f1d1d] cursor-pointer px-0.5"
+                                  className="text-[10px] font-bold text-[#fca5a5] hover:text-[#fecaca] cursor-pointer px-0.5"
                                 >
                                   ×
                                 </button>
@@ -1908,7 +2025,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                           className="pixel-btn pixel-btn-gold w-full !py-1 !px-2.5 !text-[11px] font-mono-num flex items-center justify-between gap-1.5"
                         >
                           <span className="font-bold">Sell Cart</span>
-                          <span className="px-2 py-0.5 rounded-full bg-white/70 border border-[#854d0e]/75 text-[#091e3a] font-mono-num font-bold text-[10px] inline-flex items-center gap-1 shadow-2xs">
+                          <span className="px-2 py-0.5 rounded-full bg-[#2a1804]/85 border border-[#f5b942]/65 text-[#fef3c7] font-mono-num font-bold text-[10px] inline-flex items-center gap-1">
                             <span>+{formatHudNumber(totalCartDb)}</span>
                             <DigiBitsIcon className="w-3.5 h-3.5 shrink-0" />
                           </span>
@@ -1922,10 +2039,10 @@ export const GameHud: React.FC<GameHudProps> = ({
 
             {/* Personal Vending Machine Panel */}
             {inspectInfo.vendingMachine && (
-              <div className="border-t-2 border-[#4172a3]/35 pt-2 flex flex-col gap-2">
+              <div className="border-t border-[#2c537e]/60 pt-2 flex flex-col gap-2">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-[#0e7490]">Vending Shop</span>
-                  <span className="text-[11px] text-[#23476d]">
+                  <span className="font-bold text-[#5eead4]">Vending Shop</span>
+                  <span className="text-[11px] text-[#96b7d8]">
                     By {inspectInfo.vendingMachine.ownerName}
                   </span>
                 </div>
@@ -1940,11 +2057,11 @@ export const GameHud: React.FC<GameHudProps> = ({
                         referrerPolicy="no-referrer"
                       />
                       <div>
-                        <div className="font-bold text-[#091e3a]">
+                        <div className="font-bold text-[#ecf6ff]">
                           {getItemDef(inspectInfo.vendingMachine.stockItemId)?.name} (×
                           {formatHudNumber(inspectInfo.vendingMachine.stockQty)} left)
                         </div>
-                        <div className="text-[11px] text-[#92400e] font-semibold">
+                        <div className="text-[11px] text-[#fde68a] font-semibold">
                           Price: {formatHudNumber(inspectInfo.vendingMachine.priceQty)}×{' '}
                           {getItemDef(inspectInfo.vendingMachine.priceItemId)?.name}
                         </div>
@@ -1959,14 +2076,14 @@ export const GameHud: React.FC<GameHudProps> = ({
                     </button>
                   </div>
                 ) : (
-                  <div className="pixel-slot text-[11px] text-[#23476d] p-2">
+                  <div className="pixel-slot text-[11px] text-[#96b7d8] p-2">
                     This Vending Machine is currently out of stock.
                   </div>
                 )}
 
                 {(inspectInfo.vendingMachine.ownerId === playerId || isAdminBypass) && (
-                  <div className="flex flex-col gap-1.5 border-t-2 border-[#4172a3]/35 pt-2">
-                    <span className="text-[11px] font-bold text-[#92400e]">Owner Management</span>
+                  <div className="flex flex-col gap-1.5 border-t border-[#2c537e]/60 pt-2">
+                    <span className="text-[11px] font-bold text-[#fde68a]">Owner Management</span>
                     <div className="grid grid-cols-2 gap-1.5">
                       <select
                         value={vmItemId}
@@ -2046,9 +2163,9 @@ export const GameHud: React.FC<GameHudProps> = ({
                   e.preventDefault();
                   onConfigureSign(inspectInfo.tx, inspectInfo.ty, signDraft);
                 }}
-                className="border-t-2 border-[#4172a3]/35 pt-2 flex flex-col gap-1.5"
+                className="border-t border-[#2c537e]/60 pt-2 flex flex-col gap-1.5"
               >
-                <span className="text-[11px] font-bold text-[#92400e]">Signboard Message</span>
+                <span className="text-[11px] font-bold text-[#fde68a]">Signboard Message</span>
                 <div className="flex gap-1.5">
                   <input
                     type="text"
@@ -2070,34 +2187,38 @@ export const GameHud: React.FC<GameHudProps> = ({
 
             {/* Stone Furnace Panel */}
             {inspectInfo.furnace && (
-              <FurnacePanel
-                furnace={inspectInfo.furnace}
-                inventory={inventory}
-                onCraft={(recipeId) =>
-                  onConfigureFurnace(inspectInfo.tx, inspectInfo.ty, { action: 'craft', recipeId })
-                }
-                onCollect={() =>
-                  onConfigureFurnace(inspectInfo.tx, inspectInfo.ty, { action: 'collect' })
-                }
-              />
+              <Suspense fallback={<HudLazyFallback label="Loading Furnace..." />}>
+                <FurnacePanel
+                  furnace={inspectInfo.furnace}
+                  inventory={inventory}
+                  onCraft={(recipeId) =>
+                    onConfigureFurnace(inspectInfo.tx, inspectInfo.ty, { action: 'craft', recipeId })
+                  }
+                  onCollect={() =>
+                    onConfigureFurnace(inspectInfo.tx, inspectInfo.ty, { action: 'collect' })
+                  }
+                />
+              </Suspense>
             )}
 
             {/* BFG Auto-Collector Panel */}
             {inspectInfo.bfgCollector && (
-              <BfgPanel
-                bfg={inspectInfo.bfgCollector}
-                canManage={
-                  inspectInfo.bfgCollector.ownerId === playerId ||
-                  inspectInfo.worldLock?.ownerId === playerId ||
-                  isAdminBypass
-                }
-                onToggle={() =>
-                  onConfigureBfg(inspectInfo.tx, inspectInfo.ty, { action: 'toggle' })
-                }
-                onWithdraw={() =>
-                  onConfigureBfg(inspectInfo.tx, inspectInfo.ty, { action: 'withdraw' })
-                }
-              />
+              <Suspense fallback={<HudLazyFallback label="Loading Collector..." />}>
+                <BfgPanel
+                  bfg={inspectInfo.bfgCollector}
+                  canManage={
+                    inspectInfo.bfgCollector.ownerId === playerId ||
+                    inspectInfo.worldLock?.ownerId === playerId ||
+                    isAdminBypass
+                  }
+                  onToggle={() =>
+                    onConfigureBfg(inspectInfo.tx, inspectInfo.ty, { action: 'toggle' })
+                  }
+                  onWithdraw={() =>
+                    onConfigureBfg(inspectInfo.tx, inspectInfo.ty, { action: 'withdraw' })
+                  }
+                />
+              </Suspense>
             )}
 
             {/* Matteragen Engine Panel (Claim via Interact UI + -5% time/upgrade) */}
@@ -2115,31 +2236,31 @@ export const GameHud: React.FC<GameHudProps> = ({
               return (
                 <div
                   data-testid="matteragen-panel"
-                  className="border-t-2 border-[#4172a3]/35 pt-2 flex flex-col gap-2"
+                  className="border-t border-[#2c537e]/60 pt-2 flex flex-col gap-2"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-pixel text-[10px] text-[#0369a1]">
+                    <span className="font-pixel text-[10px] text-[#38bdf8]">
                       {engDef?.name ?? 'Matteragen Engine'}
                     </span>
-                    <span className="px-1.5 py-0.5 rounded-[6px] bg-[#fef3c7]/90 border border-[#b45309] text-[10px] font-mono-num font-bold text-[#92400e]">
+                    <span className="px-1.5 py-0.5 rounded-[6px] bg-[#3b2506]/80 border border-[#f5b942]/60 text-[10px] font-mono-num font-bold text-[#fde68a]">
                       LV. {eng.level}/5
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-[10px] text-[#23476d]">
-                    <span className="uppercase font-bold text-[#091e3a]">{branch}</span>
+                  <div className="flex items-center justify-between text-[10px] text-[#96b7d8]">
+                    <span className="uppercase font-bold text-[#ecf6ff]">{branch}</span>
                     {eng.level > 1 && (
-                      <span className="font-mono-num font-bold text-[#047857]">
+                      <span className="font-mono-num font-bold text-[#6ee7b7]">
                         -{(eng.level - 1) * 5}% time
                       </span>
                     )}
                   </div>
                   {eng.isReady ? (
-                    <div className="rounded-[8px] bg-[#dcfce7]/90 border-2 border-[#16a34a] p-2 flex flex-col gap-2">
-                      <div className="flex flex-wrap gap-1.5 text-[11px] font-mono-num text-[#14532d]">
+                    <div className="rounded-[8px] bg-[#052e16]/80 border border-[#34d399]/70 p-2 flex flex-col gap-2">
+                      <div className="flex flex-wrap gap-1.5 text-[11px] font-mono-num text-[#6ee7b7]">
                         {(eng.storedDrops ?? []).map((d, idx) => (
                           <span
                             key={idx}
-                            className="flex items-center gap-1 rounded-[6px] bg-white/90 px-1.5 py-0.5 border border-[#16a34a]"
+                            className="flex items-center gap-1 rounded-[6px] bg-[#071122] px-1.5 py-0.5 border border-[#34d399]/60 text-[#ecf6ff]"
                           >
                             <img
                               src={getItemIconUrl(d.itemId)}
@@ -2165,19 +2286,19 @@ export const GameHud: React.FC<GameHudProps> = ({
                   ) : (
                     <div className="hud-subpanel p-2 flex flex-col gap-1">
                       <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-[#23476d]">Generating</span>
-                        <span className="font-mono-num font-bold text-[#0369a1]">
+                        <span className="text-[#96b7d8]">Generating</span>
+                        <span className="font-mono-num font-bold text-[#38bdf8]">
                           {remMin}m {String(remS).padStart(2, '0')}s
                         </span>
                       </div>
-                      <div className="h-2 rounded-[6px] bg-white/80 border border-[#4172a3] overflow-hidden">
-                        <div className="h-full rounded-[4px] bg-[#0284c7] transition-[width]" style={{ width: `${pct}%` }} />
+                      <div className="h-2 rounded-[6px] bg-[#060d1b] border border-[#2c537e] overflow-hidden">
+                        <div className="h-full rounded-[4px] bg-[#38bdf8] transition-[width]" style={{ width: `${pct}%` }} />
                       </div>
                     </div>
                   )}
-                  <div className="flex items-center justify-between text-[10px] rounded-[8px] bg-[#dff1ff]/80 border border-[#2c5885] px-2 py-1">
-                    <span className="text-[#091e3a] font-semibold">Core Tokens</span>
-                    <span className="font-mono-num font-bold text-[#091e3a]">
+                  <div className="flex items-center justify-between text-[10px] rounded-[8px] bg-[#0a2540]/85 border border-[#38bdf8]/45 px-2 py-1">
+                    <span className="text-[#cbdcf0] font-semibold">Core Tokens</span>
+                    <span className="font-mono-num font-bold text-[#7dd3fc]">
                       {formatHudNumber(worldCoreTokens)}
                     </span>
                   </div>
@@ -2192,7 +2313,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                       Upgrade LV. {eng.level + 1} ({formatHudNumber(nextCost)} Tokens)
                     </button>
                   ) : (
-                    <span className="text-center font-pixel text-[9px] text-[#92400e]">
+                    <span className="text-center font-pixel text-[9px] text-[#fde68a]">
                       MAX LV. 5
                     </span>
                   )}
@@ -2202,40 +2323,44 @@ export const GameHud: React.FC<GameHudProps> = ({
 
             {/* ATM Machine Panel */}
             {inspectInfo.atmMachine && (
-              <AtmPanel atm={inspectInfo.atmMachine} nowMs={nowMs} />
+              <Suspense fallback={<HudLazyFallback label="Loading ATM..." />}>
+                <AtmPanel atm={inspectInfo.atmMachine} nowMs={nowMs} />
+              </Suspense>
             )}
 
             {/* Vaultbox Player Storage Panel (Lv.7 WorldCore Background Upgrade, max 6 slots) */}
             {inspectInfo.vaultbox && (
-              <VaultboxPanel
-                vaultbox={inspectInfo.vaultbox}
-                worldOwnerId={worldOwnerId ?? inspectInfo.worldLock?.ownerId ?? null}
-                playerId={playerId}
-                isAdminBypass={isAdminBypass}
-                inventory={inventory}
-                onDeposit={(itemId, qty, slotIndex, invIndex) =>
-                  onConfigureVaultbox?.(inspectInfo.tx, inspectInfo.ty, {
-                    action: 'deposit',
-                    itemId,
-                    qty,
-                    slotIndex,
-                    invIndex,
-                  })
-                }
-                onWithdraw={(slotIndex, qty) =>
-                  onConfigureVaultbox?.(inspectInfo.tx, inspectInfo.ty, {
-                    action: 'withdraw',
-                    slotIndex,
-                    qty,
-                  })
-                }
-              />
+              <Suspense fallback={<HudLazyFallback label="Loading Vaultbox..." />}>
+                <VaultboxPanel
+                  vaultbox={inspectInfo.vaultbox}
+                  worldOwnerId={worldOwnerId ?? inspectInfo.worldLock?.ownerId ?? null}
+                  playerId={playerId}
+                  isAdminBypass={isAdminBypass}
+                  inventory={inventory}
+                  onDeposit={(itemId, qty, slotIndex, invIndex) =>
+                    onConfigureVaultbox?.(inspectInfo.tx, inspectInfo.ty, {
+                      action: 'deposit',
+                      itemId,
+                      qty,
+                      slotIndex,
+                      invIndex,
+                    })
+                  }
+                  onWithdraw={(slotIndex, qty) =>
+                    onConfigureVaultbox?.(inspectInfo.tx, inspectInfo.ty, {
+                      action: 'withdraw',
+                      slotIndex,
+                      qty,
+                    })
+                  }
+                />
+              </Suspense>
             )}
 
             {/* Global Exchange Terminal Quick Launch */}
             {inspectInfo.isExchangeTerminal && (
-              <div className="border-t-2 border-[#4172a3]/35 pt-2 flex flex-col gap-1.5">
-                <span className="text-[11px] text-[#23476d]">
+              <div className="border-t border-[#2c537e]/60 pt-2 flex flex-col gap-1.5">
+                <span className="text-[11px] text-[#96b7d8]">
                   Trade World Lock bundles cross-world via the Global Exchange.
                 </span>
                 <button
@@ -2270,13 +2395,53 @@ export const GameHud: React.FC<GameHudProps> = ({
         {/* Center Hotbar / Toolbar (Bottom-most in Portrait [order-2], Center in Landscape [order-2]; retains identical Landscape scaling in both states) */}
         <div
           data-testid="hud-toolbar-container"
-          className="pointer-events-auto order-2 flex flex-col items-center gap-0.5 self-center max-w-full"
+          className="pointer-events-auto order-2 flex flex-col items-center gap-1 self-center max-w-full"
         >
+          {/* Smart Context Action Pill (2.3: Interactable Highlight & Thumb-Friendly Trigger) */}
+          {mode === 'playing' &&
+            activePanel === 'none' &&
+            !inspectInfo &&
+            !vaultboxPlacementActive &&
+            contextAction && (
+              <button
+                type="button"
+                tabIndex={-1}
+                data-testid="hud-context-action-btn"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onTriggerContextAction?.();
+                }}
+                className={`pixel-box !rounded-[10px] px-3 py-1.5 flex items-center gap-2 text-[11px] font-bold cursor-pointer whitespace-nowrap transition-transform active:scale-95 ${
+                  contextAction.tone === 'emerald'
+                    ? '!border-[#34d399]/80 text-[#ecfdf5] shadow-[0_0_16px_rgba(52,211,153,0.28)]'
+                    : contextAction.tone === 'gold'
+                      ? '!border-[#f5b942]/80 text-[#fef3c7] shadow-[0_0_16px_rgba(245,185,66,0.25)]'
+                      : '!border-[#38bdf8]/80 text-[#ecf6ff] shadow-[0_0_16px_rgba(56,189,248,0.28)]'
+                }`}
+              >
+                <Zap
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    contextAction.tone === 'emerald'
+                      ? 'text-[#34d399]'
+                      : contextAction.tone === 'gold'
+                        ? 'text-[#f5b942]'
+                        : 'text-[#38bdf8]'
+                  }`}
+                />
+                <span className="font-pixel text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded-[5px] bg-[#060d1b]/90 border border-white/15">
+                  {contextAction.verb}
+                </span>
+                <span className="truncate max-w-[44vw] sm:max-w-[220px]">
+                  {contextAction.label}
+                </span>
+              </button>
+            )}
+
           {(selectedDef || (role === 'admin' && adminWorldEdit)) && (
-            <div className="pixel-box !rounded-[8px] text-[10px] font-bold text-[#091e3a] px-2 py-[2px] whitespace-nowrap max-w-[92vw] truncate">
+            <div className="pixel-box !rounded-[8px] text-[10px] font-bold text-[#ecf6ff] px-2.5 py-[2px] whitespace-nowrap max-w-[92vw] truncate">
               {selectedDef ? selectedDef.name : 'System Edit Mode'}
               {role === 'admin' && adminWorldEdit && (
-                <span className="text-[#0369a1] font-bold">
+                <span className="text-[#fde68a] font-bold">
                   {' '}
                   · SysEdit Active
                 </span>
@@ -2336,8 +2501,8 @@ export const GameHud: React.FC<GameHudProps> = ({
                   className={`pixel-slot relative w-[51px] h-[51px] shrink-0 flex flex-col items-center justify-center touch-none select-none cursor-pointer transition-transform ${
                     active
                       ? effectiveId === ITEM_IDS.WRENCH
-                        ? '!bg-[#cffafe] !border-[#0284c7] -translate-y-0.5 shadow-[0_0_8px_rgba(2,132,199,0.28)]'
-                        : '!bg-[#fef3c7] !border-[#b45309] -translate-y-0.5 shadow-[0_0_8px_rgba(180,83,9,0.28)]'
+                        ? '!bg-[#0c3559] !border-[#38bdf8] -translate-y-0.5 shadow-[0_0_10px_rgba(56,189,248,0.38)]'
+                        : '!bg-[#3b2506]/90 !border-[#f5b942] -translate-y-0.5 shadow-[0_0_10px_rgba(245,185,66,0.34)]'
                       : ''
                   }`}
                 >
@@ -2352,16 +2517,16 @@ export const GameHud: React.FC<GameHudProps> = ({
                   {qty !== null && !hasDurability && (
                     <span
                       data-testid={`hotbar-item-qty-${idx + 1}`}
-                      className="absolute bottom-[2px] right-[2px] rounded-full bg-[#eaf5ff]/95 border border-[#2c5885] px-[4px] py-[1px] text-[8px] font-mono-num font-bold text-[#091e3a] leading-none shadow-[0_1px_0_rgba(15,42,74,0.2)]"
+                      className="absolute bottom-[2px] right-[2px] rounded-full bg-[#060d1b]/95 border border-[#38bdf8]/60 px-[4px] py-[1px] text-[8px] font-mono-num font-bold text-[#ecf6ff] leading-none"
                     >
                       {formatHudNumber(qty)}x
                     </span>
                   )}
                   {hasDurability && (
-                    <div className="absolute inset-x-1 bottom-0.5 h-1 rounded-full bg-white/80 overflow-hidden">
+                    <div className="absolute inset-x-1 bottom-0.5 h-1 rounded-full bg-[#060d1b] overflow-hidden">
                       <div
                         className={`h-full ${
-                          durRatio > 0.4 ? 'bg-[#16a34a]' : durRatio > 0.15 ? 'bg-[#d97706]' : 'bg-[#dc2626]'
+                          durRatio > 0.4 ? 'bg-[#34d399]' : durRatio > 0.15 ? 'bg-[#f5b942]' : 'bg-[#f87171]'
                         }`}
                         style={{ width: `${Math.round(durRatio * 100)}%` }}
                       />
@@ -2370,7 +2535,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 </button>
               );
             })}
-            <div className="h-7 w-[1.5px] rounded-full bg-[#4172a3]/60 mx-0.5 shrink-0" />
+            <div className="h-7 w-[1.5px] rounded-full bg-[#2c537e]/80 mx-0.5 shrink-0" />
             <button
               type="button"
               tabIndex={-1}
@@ -2383,8 +2548,8 @@ export const GameHud: React.FC<GameHudProps> = ({
               }}
               className={`pixel-slot relative w-[51px] h-[51px] shrink-0 flex flex-col items-center justify-center gap-0.5 touch-none select-none cursor-pointer transition-transform ${
                 activePanel === 'backpack'
-                  ? '!bg-[#fef3c7]/90 !border-[#b45309] text-[#92400e] -translate-y-0.5'
-                  : 'text-[#091e3a]'
+                  ? '!bg-[#3b2506]/90 !border-[#f5b942] text-[#fde68a] -translate-y-0.5'
+                  : 'text-[#ecf6ff]'
               }`}
             >
               <Backpack className="w-4 h-4" />
@@ -2508,23 +2673,22 @@ export const GameHud: React.FC<GameHudProps> = ({
             isPortrait
               ? 'top-[98px] max-h-[calc(100dvh-13.5rem)]'
               : 'top-[106px] max-h-[calc(100dvh-10.5rem)]'
-          } z-20 w-[min(22rem,calc(100vw-1rem))] pixel-box p-3 flex flex-col gap-2.5`}
+          } z-20 w-[min(22rem,calc(100vw-1rem))] pixel-box p-3 flex flex-col gap-2.5 text-[#ecf6ff]`}
         >
-          <div className="pixel-box-header -mx-3 -mt-3 px-3 py-2 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <h2 className="ui-pixel-heading text-xs text-[#091e3a]">Gem Store</h2>
-              <span className="inline-flex items-center gap-1 text-xs font-mono-num font-bold text-[#091e3a]">
+          <div className="pixel-box-header -mx-3 -mt-3 px-3 py-2 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <h2 className="ui-pixel-heading text-xs text-[#ecf6ff]">Gem Store</h2>
+              <span className="inline-flex items-center gap-1 text-xs font-mono-num font-bold text-[#fca5a5]">
                 <RedGemIcon className="w-3.5 h-3.5 shrink-0" />
-                <span>{formatHudNumber(gems)}</span>
+                <AnimatedCurrencyValue value={gems} testId="gemstore-balance-ticker" />
               </span>
             </div>
-            <button
-              type="button"
+            <WindowCloseButton
+              size="sm"
+              testId="store-close-btn"
+              ariaLabel="Close Gem Store"
               onClick={() => setActivePanel('none')}
-              className="text-[11px] font-pixel text-[#23476d] hover:text-[#091e3a] cursor-pointer"
-            >
-              [X]
-            </button>
+            />
           </div>
           <div className="grid grid-cols-3 gap-1">
             {(['seeds', 'blocks', 'wearables'] as const).map((cat) => (
@@ -2532,10 +2696,10 @@ export const GameHud: React.FC<GameHudProps> = ({
                 key={cat}
                 type="button"
                 onClick={() => setStoreCategory(cat)}
-                className={`py-1.5 rounded-[8px] border-2 text-[10px] font-pixel uppercase cursor-pointer ${
+                className={`py-1.5 rounded-[8px] border text-[10px] font-pixel uppercase cursor-pointer whitespace-nowrap transition-colors ${
                   storeCategory === cat
-                    ? 'bg-white/90 border-[#0284c7] text-[#091e3a]'
-                    : 'bg-[#d8ecfc]/70 border-[#4172a3] text-[#23476d] hover:bg-white/60'
+                    ? 'bg-[#0c3559] border-[#38bdf8] text-[#ecf6ff]'
+                    : 'bg-[#081223]/80 border-[#284a70] text-[#96b7d8] hover:text-[#ecf6ff]'
                 }`}
               >
                 {cat === 'seeds' ? 'Farming' : cat === 'blocks' ? 'Blocks & Tech' : 'Gear'}
@@ -2563,8 +2727,8 @@ export const GameHud: React.FC<GameHudProps> = ({
                       referrerPolicy="no-referrer"
                     />
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-[#091e3a] truncate">{listing.name}</div>
-                      <div className="text-[10px] text-[#23476d] leading-tight">{listing.description}</div>
+                      <div className="text-xs font-bold text-[#ecf6ff] truncate">{listing.name}</div>
+                      <div className="text-[10px] text-[#96b7d8] leading-tight">{listing.description}</div>
                     </div>
                   </div>
                   <button
@@ -2581,7 +2745,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                     <span className="font-bold text-[9px] whitespace-nowrap">Buy For</span>
                     <span
                       data-testid={`gemstore-price-pill-${listing.id}`}
-                      className="px-2 py-0.5 rounded-full bg-white/75 border border-[#2c5885]/80 text-[#091e3a] font-mono-num font-bold text-[10px] inline-flex items-center gap-0.5 shadow-2xs"
+                      className="px-2 py-0.5 rounded-full bg-[#061224]/90 border border-[#38bdf8]/60 text-[#ecf6ff] font-mono-num font-bold text-[10px] inline-flex items-center gap-0.5"
                     >
                       <span>{formatHudNumber(listing.gemPrice)}</span>
                       <RedGemIcon className="w-3 h-3 shrink-0" />
@@ -2604,7 +2768,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 ? 'bottom-[138px] max-h-[calc(100dvh-13rem)]'
                 : 'bottom-[82px] max-h-[calc(100dvh-9rem)]'
               : 'bottom-[84px] max-h-[calc(100dvh-8.5rem)]'
-          } z-20 w-[min(24rem,calc(100vw-1rem))] pixel-wood-box p-3 flex flex-col gap-2`}
+          } z-20 w-[min(24rem,calc(100vw-1rem))] pixel-wood-box p-3 flex flex-col gap-2 text-[#ecf6ff]`}
         >
           <div className="pixel-wood-header -mx-3 -mt-3 px-3 py-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1 flex-wrap">
@@ -2621,10 +2785,10 @@ export const GameHud: React.FC<GameHudProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setBagFilter(tab.id)}
-                  className={`px-2 py-0.5 rounded-[7px] text-[10px] font-bold cursor-pointer border-2 ${
+                  className={`px-2 py-0.5 rounded-[7px] text-[10px] font-bold cursor-pointer border transition-colors ${
                     bagFilter === tab.id
-                      ? 'bg-[#0284c7] border-[#164e7a] text-white'
-                      : 'bg-[#e3f1fd]/80 border-[#4172a3] text-[#091e3a] hover:bg-white/80'
+                      ? 'bg-[#0c3559] border-[#38bdf8] text-[#ecf6ff]'
+                      : 'bg-[#081223]/80 border-[#284a70] text-[#96b7d8] hover:text-[#ecf6ff]'
                   }`}
                 >
                   {tab.label}
@@ -2636,7 +2800,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                   data-testid="backpack-admin-clear-btn"
                   onClick={() => onAdminAction({ action: 'clear_inventory' })}
                   title="Admin: Clear all non-default inventory slots"
-                  className="px-2 py-0.5 rounded-[7px] text-[10px] font-bold cursor-pointer border-2 bg-[#fee2e2]/90 border-[#dc2626] text-[#991b1b] hover:bg-[#fecaca]"
+                  className="px-2 py-0.5 rounded-[7px] text-[10px] font-bold cursor-pointer border bg-[#450a0a]/85 border-[#f87171]/70 text-[#fecaca] hover:bg-[#7f1d1d]"
                 >
                   Clear Inv
                 </button>
@@ -2646,26 +2810,25 @@ export const GameHud: React.FC<GameHudProps> = ({
               <span
                 data-testid="backpack-slot-counter"
                 className={`text-[10px] font-mono-num font-bold ${
-                  bagSlotsUsed >= MAX_INVENTORY_SLOTS ? 'text-[#b91c1c]' : 'text-[#047857]'
+                  bagSlotsUsed >= MAX_INVENTORY_SLOTS ? 'text-[#fca5a5]' : 'text-[#6ee7b7]'
                 }`}
               >
                 {bagSlotsUsed}/{MAX_INVENTORY_SLOTS}
               </span>
-              <button
-                type="button"
+              <WindowCloseButton
+                size="sm"
+                testId="backpack-close-btn"
+                ariaLabel="Close Backpack"
                 onClick={() => setActivePanel('none')}
-                className="text-[11px] font-pixel text-[#23476d] hover:text-[#091e3a] cursor-pointer"
-              >
-                [X]
-              </button>
+              />
             </div>
           </div>
-          <div className="hud-subpanel flex items-center justify-between gap-2 text-[10px] text-[#091e3a] px-2 py-1">
+          <div className="hud-subpanel flex items-center justify-between gap-2 text-[10px] text-[#cbdcf0] px-2 py-1">
             <span>
               Tap to equip Slot{' '}
               {assignSlot < 1 || assignSlot >= hotbarItemIds.length ? 2 : assignSlot + 1}
             </span>
-            <span className="flex items-center gap-1 text-[#047857] font-semibold">
+            <span className="flex items-center gap-1 text-[#6ee7b7] font-semibold">
               <Sparkles className="w-3 h-3 shrink-0" />
               <span>Max 500/slot</span>
             </span>
@@ -2745,30 +2908,30 @@ export const GameHud: React.FC<GameHudProps> = ({
                         onAssignHotbar(targetIdx, slot.itemId);
                       }
                     }}
-                    className={`relative h-[74px] rounded-[8px] border-2 flex flex-col items-center justify-between p-1 cursor-pointer ${
+                    className={`relative h-[74px] rounded-[8px] border flex flex-col items-center justify-between p-1 cursor-pointer transition-colors ${
                       isEquippedWearable
-                        ? 'bg-[#dcfce7]/90 border-[#16a34a]'
+                        ? 'bg-[#052e16]/85 border-[#34d399]'
                         : isSelected
-                          ? 'bg-[#dbeafe]/90 border-[#0284c7]'
+                          ? 'bg-[#0c3559] border-[#38bdf8]'
                           : isFarmable
-                            ? 'bg-[#ecfdf5]/85 border-[#059669] hover:border-[#047857]'
+                            ? 'bg-[#062a26]/85 border-[#2dd4bf]/70 hover:border-[#5eead4]'
                             : isMisc
-                              ? 'bg-[#f5f3ff]/85 border-[#7c3aed] hover:border-[#6d28d9]'
-                              : 'bg-white/75 border-[#4172a3] hover:border-[#0284c7]'
+                              ? 'bg-[#211338]/85 border-[#a78bfa]/65 hover:border-[#c4b5fd]'
+                              : 'bg-[#091529]/90 border-[#284a70] hover:border-[#38bdf8]'
                     }`}
                   >
                     <div className="flex items-center justify-between w-full px-0.5">
                       {isFarmable ? (
-                        <span className="text-[8px] font-mono-num font-bold text-[#92400e]">
+                        <span className="text-[8px] font-mono-num font-bold text-[#fde68a]">
                           T{def.farmableTier ?? 1}
                         </span>
                       ) : isMisc ? (
-                        <span className="text-[7px] font-mono-num font-bold uppercase text-[#6d28d9]">
+                        <span className="text-[7px] font-mono-num font-bold uppercase text-[#c4b5fd]">
                           MISC
                         </span>
                       ) : <span />}
                       {!isProtectedTool && !hasDur && (
-                        <span className="text-[9px] font-mono-num font-bold text-[#091e3a]">
+                        <span className="text-[9px] font-mono-num font-bold text-[#ecf6ff]">
                           {formatHudNumber(slot.qty)}
                         </span>
                       )}
@@ -2779,14 +2942,14 @@ export const GameHud: React.FC<GameHudProps> = ({
                       className="w-9 h-9 sm:w-10 sm:h-10 pixelated"
                       referrerPolicy="no-referrer"
                     />
-                    <span className="text-[8px] font-bold text-[#091e3a] truncate w-full text-center px-0.5 leading-tight">
+                    <span className="text-[8px] font-bold text-[#dbeafe] truncate w-full text-center px-0.5 leading-tight">
                       {def.name}
                     </span>
                     {hasDur && (
-                      <div className="absolute inset-x-1 bottom-1 h-1 bg-[#d8ecfc] rounded-full overflow-hidden">
+                      <div className="absolute inset-x-1 bottom-1 h-1 bg-[#060d1b] rounded-full overflow-hidden">
                         <div
                           className={`h-full ${
-                            durRatio > 0.4 ? 'bg-[#16a34a]' : durRatio > 0.15 ? 'bg-[#d97706]' : 'bg-[#dc2626]'
+                            durRatio > 0.4 ? 'bg-[#34d399]' : durRatio > 0.15 ? 'bg-[#f5b942]' : 'bg-[#f87171]'
                           }`}
                           style={{ width: `${Math.round(durRatio * 100)}%` }}
                         />
@@ -2836,17 +2999,16 @@ export const GameHud: React.FC<GameHudProps> = ({
             isPortrait
               ? 'top-[56px] max-h-[calc(100dvh-11.5rem)]'
               : 'top-[64px] max-h-[calc(100dvh-8.25rem)]'
-          } z-20 w-[min(21rem,calc(100vw-1rem))] pixel-box p-3 flex flex-col gap-2.5 overflow-y-auto`}
+          } z-20 w-[min(21rem,calc(100vw-1rem))] pixel-box p-3 flex flex-col gap-2.5 overflow-y-auto text-[#ecf6ff]`}
         >
-          <div className="pixel-box-header -mx-3 -mt-3 px-3 py-2 flex items-center justify-between">
-            <h2 className="ui-pixel-heading text-xs text-[#091e3a]">Friends &amp; Social</h2>
-            <button
-              type="button"
+          <div className="pixel-box-header -mx-3 -mt-3 px-3 py-2 flex items-center justify-between gap-2">
+            <h2 className="ui-pixel-heading text-xs text-[#ecf6ff]">Friends &amp; Social</h2>
+            <WindowCloseButton
+              size="sm"
+              testId="friends-close-btn"
+              ariaLabel="Close Friends"
               onClick={() => setActivePanel('none')}
-              className="text-[11px] font-pixel text-[#23476d] hover:text-[#091e3a] cursor-pointer"
-            >
-              [X]
-            </button>
+            />
           </div>
           <form
             onSubmit={(e) => {
@@ -2875,7 +3037,7 @@ export const GameHud: React.FC<GameHudProps> = ({
 
           {incomingRequests.length > 0 && (
             <div className="flex flex-col gap-1">
-              <span className="text-[11px] font-bold text-[#92400e]">
+              <span className="text-[11px] font-bold text-[#fde68a]">
                 Friend Requests ({incomingRequests.length})
               </span>
               {incomingRequests.map((req) => (
@@ -2883,7 +3045,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                   key={req.fromId}
                   className="hud-subpanel flex items-center justify-between px-2.5 py-1.5 text-xs"
                 >
-                  <span className="font-bold text-[#091e3a]">{req.fromName}</span>
+                  <span className="font-bold text-[#ecf6ff]">{req.fromName}</span>
                   <div className="flex gap-1.5">
                     <button
                       type="button"
@@ -2906,9 +3068,9 @@ export const GameHud: React.FC<GameHudProps> = ({
           )}
 
           <div className="flex flex-col gap-1 overflow-y-auto max-h-48">
-            <span className="text-[11px] font-bold text-[#23476d]">Friends ({friends.length})</span>
+            <span className="text-[11px] font-bold text-[#96b7d8]">Friends ({friends.length})</span>
             {friends.length === 0 ? (
-              <p className="text-xs text-[#23476d]">
+              <p className="text-xs text-[#96b7d8]">
                 No friends added yet. Meet players in worlds and send them a request!
               </p>
             ) : (
@@ -2918,8 +3080,8 @@ export const GameHud: React.FC<GameHudProps> = ({
                   className="pixel-slot flex items-center justify-between px-2.5 py-1.5 text-xs"
                 >
                   <div>
-                    <div className="font-bold text-[#091e3a]">{f.name}</div>
-                    <div className="text-[10px] text-[#0369a1]">
+                    <div className="font-bold text-[#ecf6ff]">{f.name}</div>
+                    <div className="text-[10px] text-[#7dd3fc]">
                       {f.online ? `Online · ${f.worldName ?? 'Lobby'}` : 'Offline'}
                     </div>
                   </div>
@@ -2939,7 +3101,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                     <button
                       type="button"
                       onClick={() => onFriendAction('remove', f.id)}
-                      className="px-1.5 py-1 rounded-[7px] bg-[#d8ecfc]/80 border border-[#4172a3] text-[#23476d] hover:text-[#b91c1c] text-[11px] font-bold cursor-pointer"
+                      className="px-1.5 py-1 rounded-[7px] bg-[#0a192e] border border-[#2c537e] text-[#96b7d8] hover:text-[#fca5a5] text-[11px] font-bold cursor-pointer"
                     >
                       ×
                     </button>
@@ -2965,12 +3127,12 @@ export const GameHud: React.FC<GameHudProps> = ({
                 : 'top-[106px] max-h-[calc(100dvh-10.5rem)]'
             } z-20 w-[min(22rem,calc(100vw-1rem))] pixel-box ${
               role === 'admin' ? 'hud-admin-frame' : ''
-            } p-3 flex flex-col gap-2.5`}
+            } p-3 flex flex-col gap-2.5 text-[#ecf6ff]`}
           >
             <div
-              className={`-mx-3 -mt-3 px-3 py-2 flex items-center justify-between gap-2 rounded-t-[8px] border-b-2 ${
+              className={`-mx-3 -mt-3 px-3 py-2 flex items-center justify-between gap-2 rounded-t-[8px] border-b ${
                 role === 'admin'
-                  ? 'border-[#9a3412] bg-[#fef3c7]/35'
+                  ? 'border-[#f5b942]/45 bg-[#2a1a08]/75'
                   : 'pixel-box-header'
               }`}
             >
@@ -2996,7 +3158,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                     </span>
                     <span
                       className={`text-xs font-mono-num font-bold leading-none shrink-0 ${
-                        role === 'admin' ? 'text-[#7c2d12]' : 'text-[#091e3a]'
+                        role === 'admin' ? 'text-[#fde68a]' : 'text-[#ecf6ff]'
                       }`}
                     >
                       Lv.{formatHudNumber(level)}
@@ -3005,31 +3167,28 @@ export const GameHud: React.FC<GameHudProps> = ({
                 </h2>
                 <p
                   className={`text-[11px] font-mono-num px-0.5 ${
-                    role === 'admin' ? 'text-[#7c2d12]' : 'text-[#23476d]'
+                    role === 'admin' ? 'text-[#fcd34d]' : 'text-[#96b7d8]'
                   }`}
                 >
                   XP {formatHudNumber(xp)}/{formatHudNumber(nextXp)} · {claimedAchievements.length}/{ACHIEVEMENTS.length} Ach
                 </p>
               </div>
-              <button
-                type="button"
+              <WindowCloseButton
+                size="sm"
+                testId="profile-close-btn"
+                ariaLabel="Close Profile"
                 onClick={() => setActivePanel('none')}
-                className={`text-[11px] font-pixel cursor-pointer shrink-0 ${
-                  role === 'admin' ? 'text-[#7c2d12] hover:text-[#431407]' : 'text-[#23476d] hover:text-[#091e3a]'
-                }`}
-              >
-                [X]
-              </button>
+              />
             </div>
             <div className="grid grid-cols-3 gap-1">
               <button
                 type="button"
                 data-testid="profile-tab-wallet"
                 onClick={() => setProfileTab('wallet')}
-                className={`py-1 rounded-[8px] border-2 text-[11px] font-bold cursor-pointer flex items-center justify-center gap-1 ${
+                className={`py-1 rounded-[8px] border text-[11px] font-bold cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
                   profileTab === 'wallet'
-                    ? 'bg-white/90 border-[#0284c7] text-[#091e3a]'
-                    : 'bg-[#d8ecfc]/70 border-[#4172a3] text-[#23476d]'
+                    ? 'bg-[#0c3559] border-[#38bdf8] text-[#ecf6ff]'
+                    : 'bg-[#081223]/80 border-[#284a70] text-[#96b7d8] hover:text-[#ecf6ff]'
                 }`}
               >
                 <Wallet className="w-3 h-3" />
@@ -3039,10 +3198,10 @@ export const GameHud: React.FC<GameHudProps> = ({
                 type="button"
                 data-testid="profile-tab-achievements"
                 onClick={() => setProfileTab('achievements')}
-                className={`py-1 rounded-[8px] border-2 text-[11px] font-bold cursor-pointer ${
+                className={`py-1 rounded-[8px] border text-[11px] font-bold cursor-pointer whitespace-nowrap ${
                   profileTab === 'achievements'
-                    ? 'bg-white/90 border-[#0284c7] text-[#091e3a]'
-                    : 'bg-[#d8ecfc]/70 border-[#4172a3] text-[#23476d]'
+                    ? 'bg-[#0c3559] border-[#38bdf8] text-[#ecf6ff]'
+                    : 'bg-[#081223]/80 border-[#284a70] text-[#96b7d8] hover:text-[#ecf6ff]'
                 }`}
               >
                 Achievements
@@ -3051,10 +3210,10 @@ export const GameHud: React.FC<GameHudProps> = ({
                 type="button"
                 data-testid="profile-tab-wardrobe"
                 onClick={() => setProfileTab('wardrobe')}
-                className={`py-1 rounded-[8px] border-2 text-[11px] font-bold cursor-pointer ${
+                className={`py-1 rounded-[8px] border text-[11px] font-bold cursor-pointer whitespace-nowrap ${
                   profileTab === 'wardrobe'
-                    ? 'bg-white/90 border-[#0284c7] text-[#091e3a]'
-                    : 'bg-[#d8ecfc]/70 border-[#4172a3] text-[#23476d]'
+                    ? 'bg-[#0c3559] border-[#38bdf8] text-[#ecf6ff]'
+                    : 'bg-[#081223]/80 border-[#284a70] text-[#96b7d8] hover:text-[#ecf6ff]'
                 }`}
               >
                 Gear ({wearablesInBag.length})
@@ -3067,21 +3226,21 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <div className="flex flex-col gap-1.5">
                   <div className="grid grid-cols-2 gap-1.5">
                     <div className="pixel-slot p-2 flex flex-col gap-0.5">
-                      <span className="inline-flex items-center gap-1 text-[10px] uppercase font-bold text-[#991b1b]">
+                      <span className="inline-flex items-center gap-1 text-[10px] uppercase font-bold text-[#fca5a5]">
                         <RedGemIcon className="w-3 h-3 shrink-0" />
                         <span>Gems</span>
                       </span>
-                      <span className="text-sm font-mono-num font-bold text-[#091e3a]">
-                        {formatHudNumber(gems)}
+                      <span className="text-sm font-mono-num font-bold text-[#ecf6ff]">
+                        <AnimatedCurrencyValue value={gems} testId="wallet-gems-ticker" />
                       </span>
                     </div>
                     <div className="pixel-slot p-2 flex flex-col gap-0.5">
-                      <span className="inline-flex items-center gap-1 text-[10px] uppercase font-bold text-[#047857]">
+                      <span className="inline-flex items-center gap-1 text-[10px] uppercase font-bold text-[#5eead4]">
                         <DigiBitsIcon className="w-3.5 h-3.5 shrink-0" />
                         <span>DigiBits</span>
                       </span>
-                      <span className="inline-flex items-center gap-1 text-sm font-mono-num font-bold text-[#92400e]">
-                        <span>{formatHudNumber(alterbits)}</span>
+                      <span className="inline-flex items-center gap-1 text-sm font-mono-num font-bold text-[#fde68a]">
+                        <AnimatedCurrencyValue value={alterbits} testId="wallet-alterbits-ticker" />
                         <DigiBitsIcon className="w-3.5 h-3.5 shrink-0" />
                       </span>
                     </div>
@@ -3089,14 +3248,14 @@ export const GameHud: React.FC<GameHudProps> = ({
                   {pixobytes > 0 && (
                     <div
                       data-testid="profile-wallet-pixobyte-brick"
-                      className="pixel-slot px-2.5 py-1.5 flex items-center justify-between gap-2 border-[#0284c7] bg-white/85"
+                      className="pixel-slot px-2.5 py-1.5 flex items-center justify-between gap-2 !border-[#2dd4bf]/60 !bg-[#0a2335]/85"
                     >
-                      <span className="inline-flex items-center gap-1.5 text-[11px] uppercase font-bold text-[#0369a1]">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] uppercase font-bold text-[#5eead4]">
                         <PixobyteIcon size={18} className="shrink-0" />
                         <span>Pixobyte</span>
                       </span>
-                      <span className="px-2.5 py-0.5 rounded-full bg-[#e0f2fe] border border-[#0284c7] text-xs font-mono-num font-bold text-[#091e3a]">
-                        {formatHudNumber(pixobytes)}
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#061121] border border-[#2dd4bf]/60 text-xs font-mono-num font-bold text-[#ecf6ff]">
+                        <AnimatedCurrencyValue value={pixobytes} testId="wallet-pixobytes-ticker" />
                       </span>
                     </div>
                   )}
@@ -3106,24 +3265,24 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <div className="hud-subpanel p-2 flex flex-col gap-2">
                   <div className="flex flex-col gap-1">
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-bold text-[#047857]">Crop Mastery</span>
-                      <span className="font-mono-num font-bold text-[#091e3a]">
+                      <span className="font-bold text-[#6ee7b7]">Crop Mastery</span>
+                      <span className="font-mono-num font-bold text-[#ecf6ff]">
                         LVL {formatHudNumber(cropMasteryLevel)} · {formatHudNumber(cropMasteryXp)}/{formatHudNumber(nextCropXp)} XP
                       </span>
                     </div>
-                    <div className="h-2 rounded-[6px] bg-white/80 border border-[#4172a3] overflow-hidden">
-                      <div className="h-full rounded-[4px] bg-[#16a34a]" style={{ width: `${cropPct}%` }} />
+                    <div className="h-2 rounded-[6px] bg-[#060d1b] border border-[#2c537e] overflow-hidden">
+                      <div className="h-full rounded-[4px] bg-[#34d399]" style={{ width: `${cropPct}%` }} />
                     </div>
                   </div>
                   <div className="flex flex-col gap-1">
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-bold text-[#0369a1]">Farmablock Mastery</span>
-                      <span className="font-mono-num font-bold text-[#091e3a]">
+                      <span className="font-bold text-[#7dd3fc]">Farmablock Mastery</span>
+                      <span className="font-mono-num font-bold text-[#ecf6ff]">
                         LVL {formatHudNumber(farmablockMasteryLevel)} · {formatHudNumber(farmablockMasteryXp)}/{formatHudNumber(nextFarmXp)} XP
                       </span>
                     </div>
-                    <div className="h-2 rounded-[6px] bg-white/80 border border-[#4172a3] overflow-hidden">
-                      <div className="h-full rounded-[4px] bg-[#0284c7]" style={{ width: `${farmPct}%` }} />
+                    <div className="h-2 rounded-[6px] bg-[#060d1b] border border-[#2c537e] overflow-hidden">
+                      <div className="h-full rounded-[4px] bg-[#38bdf8]" style={{ width: `${farmPct}%` }} />
                     </div>
                   </div>
                 </div>
@@ -3142,12 +3301,12 @@ export const GameHud: React.FC<GameHudProps> = ({
                       className="pixel-slot flex items-center justify-between gap-2 px-2 py-1.5"
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="text-[11px] font-bold text-[#091e3a] truncate">{ach.name}</div>
-                        <div className="text-[10px] font-mono-num text-[#92400e] flex items-center gap-1 flex-wrap">
+                        <div className="text-[11px] font-bold text-[#ecf6ff] truncate">{ach.name}</div>
+                        <div className="text-[10px] font-mono-num text-[#fde68a] flex items-center gap-1 flex-wrap">
                           <span>
                             {formatHudNumber(progress)}/{formatHudNumber(ach.target)} ·
                           </span>
-                          <span className="inline-flex items-center gap-0.5 font-bold text-[#991b1b]">
+                          <span className="inline-flex items-center gap-0.5 font-bold text-[#fca5a5]">
                             <span>+{formatHudNumber(ach.gemReward)}</span>
                             <RedGemIcon className="w-2.5 h-2.5 shrink-0" />
                           </span>
@@ -3155,7 +3314,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                         </div>
                       </div>
                       {claimed ? (
-                        <span className="px-2 py-0.5 rounded-[6px] bg-[#dcfce7]/90 border border-[#16a34a] text-[10px] font-bold text-[#14532d] shrink-0">
+                        <span className="px-2 py-0.5 rounded-[6px] bg-[#052e16]/80 border border-[#34d399]/65 text-[10px] font-bold text-[#6ee7b7] shrink-0">
                           Claimed
                         </span>
                       ) : (
@@ -3177,7 +3336,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             {profileTab === 'wardrobe' && (
               <div className="flex flex-col gap-2 overflow-y-auto pr-1">
                 {wearablesInBag.length === 0 ? (
-                  <p className="text-xs text-[#23476d]">
+                  <p className="text-xs text-[#96b7d8]">
                     No wearables owned yet.
                   </p>
                 ) : (
@@ -3200,8 +3359,8 @@ export const GameHud: React.FC<GameHudProps> = ({
                             referrerPolicy="no-referrer"
                           />
                           <div>
-                            <div className="text-xs font-bold text-[#091e3a]">{def.name}</div>
-                            <div className="text-[10px] text-[#0369a1] uppercase">
+                            <div className="text-xs font-bold text-[#ecf6ff]">{def.name}</div>
+                            <div className="text-[10px] text-[#7dd3fc] uppercase">
                               {def.wearableSlot ?? 'head'}
                             </div>
                           </div>
@@ -3229,17 +3388,17 @@ export const GameHud: React.FC<GameHudProps> = ({
       {publicProfile && (
         <div
           data-testid="public-profile-modal"
-          className="pointer-events-auto fixed inset-0 z-30 bg-[#091e3a]/45 backdrop-blur-[2px] flex items-center justify-center p-3"
+          className="pointer-events-auto fixed inset-0 z-30 bg-[#040814]/65 backdrop-blur-[3px] flex items-center justify-center p-3"
         >
           <div
-            className={`w-full max-w-xs pixel-box p-3 flex flex-col gap-2.5 ${
+            className={`w-full max-w-xs pixel-box p-3 flex flex-col gap-2.5 text-[#ecf6ff] ${
               publicProfile.role === 'admin' ? 'hud-admin-frame' : ''
             }`}
           >
             <div
-              className={`-mx-3 -mt-3 px-3 py-2 flex items-center justify-between gap-2 rounded-t-[8px] border-b-2 ${
+              className={`-mx-3 -mt-3 px-3 py-2 flex items-center justify-between gap-2 rounded-t-[8px] border-b ${
                 publicProfile.role === 'admin'
-                  ? 'border-[#9a3412] bg-[#fef3c7]/35'
+                  ? 'border-[#f5b942]/45 bg-[#2a1a08]/75'
                   : 'pixel-box-header'
               }`}
             >
@@ -3261,41 +3420,40 @@ export const GameHud: React.FC<GameHudProps> = ({
                     {publicProfile.playerName}
                   </h2>
                 </div>
-                <span className="px-1.5 py-0.5 rounded-[5px] bg-white/80 border border-[#4172a3] text-[9px] font-bold text-[#091e3a] shrink-0">
+                <span className="px-1.5 py-0.5 rounded-[5px] bg-[#060d1b]/90 border border-[#38bdf8]/45 text-[9px] font-bold text-[#ecf6ff] shrink-0">
                   {publicProfile.role === 'admin' ? 'ADMIN' : 'EXPLORER'}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={onDismissPublicProfile}
-                className="text-[11px] font-pixel text-[#23476d] hover:text-[#091e3a] cursor-pointer shrink-0"
-              >
-                [X]
-              </button>
+              <WindowCloseButton
+                size="sm"
+                testId="public-profile-close-btn"
+                ariaLabel="Close Player Profile"
+                onClick={() => onDismissPublicProfile?.()}
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-1.5 text-[11px]">
               <div className="pixel-slot p-2">
-                <div className="text-[9px] text-[#0369a1] uppercase font-bold">Player Level</div>
-                <div className="font-mono-num font-bold text-[#091e3a]">
+                <div className="text-[9px] text-[#7dd3fc] uppercase font-bold">Player Level</div>
+                <div className="font-mono-num font-bold text-[#ecf6ff]">
                   LVL {formatHudNumber(publicProfile.level)}
                 </div>
               </div>
               <div className="pixel-slot p-2">
-                <div className="text-[9px] text-[#0369a1] uppercase font-bold">Achievements</div>
-                <div className="font-mono-num font-bold text-[#92400e]">
+                <div className="text-[9px] text-[#7dd3fc] uppercase font-bold">Achievements</div>
+                <div className="font-mono-num font-bold text-[#fde68a]">
                   {publicProfile.claimedAchievementsCount}/{publicProfile.totalAchievementsCount}
                 </div>
               </div>
               <div className="pixel-slot p-2">
-                <div className="text-[9px] text-[#047857] uppercase font-bold">Crop Mastery</div>
-                <div className="font-mono-num font-bold text-[#047857]">
+                <div className="text-[9px] text-[#6ee7b7] uppercase font-bold">Crop Mastery</div>
+                <div className="font-mono-num font-bold text-[#6ee7b7]">
                   LVL {formatHudNumber(publicProfile.cropMasteryLevel)}
                 </div>
               </div>
               <div className="pixel-slot p-2">
-                <div className="text-[9px] text-[#0369a1] uppercase font-bold">Farmablock Mastery</div>
-                <div className="font-mono-num font-bold text-[#0369a1]">
+                <div className="text-[9px] text-[#7dd3fc] uppercase font-bold">Farmablock Mastery</div>
+                <div className="font-mono-num font-bold text-[#7dd3fc]">
                   LVL {formatHudNumber(publicProfile.farmablockMasteryLevel)}
                 </div>
               </div>
@@ -3304,8 +3462,8 @@ export const GameHud: React.FC<GameHudProps> = ({
             {publicProfile.ownedWorldName && (
               <div className="pixel-slot p-2 flex items-center justify-between gap-2 text-xs">
                 <div className="min-w-0">
-                  <div className="text-[9px] text-[#23476d] uppercase">Personal World</div>
-                  <div className="font-bold text-[#92400e] truncate">
+                  <div className="text-[9px] text-[#96b7d8] uppercase">Personal World</div>
+                  <div className="font-bold text-[#fde68a] truncate">
                     {publicProfile.ownedWorldName}
                   </div>
                 </div>
@@ -3345,31 +3503,30 @@ export const GameHud: React.FC<GameHudProps> = ({
             isPortrait
               ? 'top-[98px] max-h-[calc(100dvh-13.5rem)]'
               : 'top-[106px] max-h-[calc(100dvh-10.5rem)]'
-          } z-20 w-[min(21rem,calc(100vw-1rem))] overflow-y-auto pixel-box p-3 flex flex-col gap-2.5`}
+          } z-20 w-[min(21rem,calc(100vw-1rem))] overflow-y-auto pixel-box p-3 flex flex-col gap-2.5 text-[#ecf6ff]`}
         >
-          <div className="pixel-box-header -mx-3 -mt-3 px-3 py-2 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <h2 className="ui-pixel-heading text-xs text-[#091e3a]">World Navigator</h2>
+          <div className="pixel-box-header -mx-3 -mt-3 px-3 py-2 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <h2 className="ui-pixel-heading text-xs text-[#ecf6ff]">World Navigator</h2>
               <button
                 type="button"
                 title={isCurrentWorldFav ? 'Unfavorite current world' : 'Favorite current world'}
                 onClick={() => onToggleFavoriteWorld(worldName)}
                 className={`p-1 rounded-[7px] border cursor-pointer ${
                   isCurrentWorldFav
-                    ? 'bg-[#fef3c7]/90 border-[#b45309] text-[#b45309]'
-                    : 'bg-[#e3f1fd]/75 border-[#4172a3] text-[#23476d]'
+                    ? 'bg-[#3b2506]/85 border-[#f5b942] text-[#fde68a]'
+                    : 'bg-[#081223]/80 border-[#284a70] text-[#96b7d8] hover:text-[#ecf6ff]'
                 }`}
               >
                 <Star className="w-3.5 h-3.5" />
               </button>
             </div>
-            <button
-              type="button"
+            <WindowCloseButton
+              size="sm"
+              testId="worlds-close-btn"
+              ariaLabel="Close World Navigator"
               onClick={() => setActivePanel('none')}
-              className="text-[11px] font-pixel text-[#23476d] hover:text-[#091e3a] cursor-pointer"
-            >
-              [X]
-            </button>
+            />
           </div>
           <form
             onSubmit={(e) => {
@@ -3404,10 +3561,10 @@ export const GameHud: React.FC<GameHudProps> = ({
                 key={t}
                 type="button"
                 onClick={() => setWorldTab(t)}
-                className={`py-1 rounded-[8px] border-2 text-[11px] font-bold uppercase cursor-pointer ${
+                className={`py-1 rounded-[8px] border text-[11px] font-bold uppercase cursor-pointer ${
                   worldTab === t
-                    ? 'bg-white/90 border-[#0284c7] text-[#091e3a]'
-                    : 'bg-[#d8ecfc]/70 border-[#4172a3] text-[#23476d]'
+                    ? 'bg-[#0c3559] border-[#38bdf8] text-[#ecf6ff]'
+                    : 'bg-[#081223]/80 border-[#284a70] text-[#96b7d8] hover:text-[#ecf6ff]'
                 }`}
               >
                 {t}
@@ -3425,12 +3582,12 @@ export const GameHud: React.FC<GameHudProps> = ({
                     onJoinWorld(w.name);
                     setActivePanel('none');
                   }}
-                  className="pixel-slot flex items-center justify-between px-2.5 py-1.5 text-xs cursor-pointer"
+                  className="pixel-slot flex items-center justify-between px-2.5 py-1.5 text-xs cursor-pointer hover:!border-[#38bdf8]"
                 >
-                  <span className="font-bold text-[#091e3a]">
+                  <span className="font-bold text-[#ecf6ff]">
                     {w.name} {w.publicAccess === false ? '🔒' : ''}
                   </span>
-                  <span className="font-mono-num text-[#0369a1] font-bold">
+                  <span className="font-mono-num text-[#7dd3fc] font-bold">
                     {w.ownerName ? `${w.ownerName} · ` : ''}
                     {w.playerCount}/{w.ownerId ? 10 : 20}
                   </span>
@@ -3438,7 +3595,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               ))}
             {worldTab === 'favorites' &&
               (favoriteWorlds.length === 0 ? (
-                <span className="text-xs text-[#23476d] py-2">No favorite worlds saved yet.</span>
+                <span className="text-xs text-[#96b7d8] py-2">No favorite worlds saved yet.</span>
               ) : (
                 favoriteWorlds.map((name) => (
                   <button
@@ -3448,10 +3605,10 @@ export const GameHud: React.FC<GameHudProps> = ({
                       onJoinWorld(name);
                       setActivePanel('none');
                     }}
-                    className="pixel-slot flex items-center justify-between px-2.5 py-1.5 text-xs cursor-pointer"
+                    className="pixel-slot flex items-center justify-between px-2.5 py-1.5 text-xs cursor-pointer hover:!border-[#38bdf8]"
                   >
-                    <span className="font-bold text-[#92400e]">★ {name}</span>
-                    <span className="text-[11px] text-[#0369a1] font-bold">Visit</span>
+                    <span className="font-bold text-[#fde68a]">★ {name}</span>
+                    <span className="text-[11px] text-[#7dd3fc] font-bold">Visit</span>
                   </button>
                 ))
               ))}
@@ -3464,289 +3621,133 @@ export const GameHud: React.FC<GameHudProps> = ({
                     onJoinWorld(name);
                     setActivePanel('none');
                   }}
-                  className="pixel-slot flex items-center justify-between px-2.5 py-1.5 text-xs cursor-pointer"
+                  className="pixel-slot flex items-center justify-between px-2.5 py-1.5 text-xs cursor-pointer hover:!border-[#38bdf8]"
                 >
-                  <span className="font-bold text-[#091e3a]">{name}</span>
-                  <span className="text-[11px] text-[#0369a1] font-bold">Revisit</span>
+                  <span className="font-bold text-[#ecf6ff]">{name}</span>
+                  <span className="text-[11px] text-[#7dd3fc] font-bold">Revisit</span>
                 </button>
               ))}
           </div>
         </div>
       )}
 
-      {/* World Chat Drawer (anchored below Top-Left World Chat button) */}
+      {/* World Chat & System Action Log Drawer (Memoized Sub-Panel) */}
       {activePanel === 'chat' && (
-        <div
-          className={`pointer-events-auto fixed left-2 ${
-            isPortrait
-              ? 'top-[98px] max-h-[calc(100dvh-13.5rem)]'
-              : 'top-[106px] max-h-[calc(100dvh-10.5rem)]'
-          } z-20 w-[min(20rem,calc(100vw-1rem))] pixel-box p-2.5 flex flex-col gap-2`}
-        >
-          <div className="pixel-box-header -mx-2.5 -mt-2.5 px-2.5 py-1.5 flex items-center justify-between">
-            <span className="ui-pixel-heading text-[10px] text-[#091e3a]">World Chat · {worldName}</span>
-            <button
-              type="button"
-              onClick={() => setActivePanel('none')}
-              className="text-[10px] font-pixel text-[#23476d] hover:text-[#091e3a] cursor-pointer"
-            >
-              [X]
-            </button>
-          </div>
-          <div className="h-32 overflow-y-auto flex flex-col gap-1 text-xs pr-1">
-            {chatMessages.map((m) => (
-              <div key={m.id} className={m.system ? 'text-[#92400e] font-semibold' : 'text-[#091e3a]'}>
-                <span className="font-bold">{m.senderName}: </span>
-                <span>{m.text}</span>
-              </div>
-            ))}
-          </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (chatInput.trim()) {
-                onSendChat(chatInput.trim());
-                setChatInput('');
-              }
-            }}
-            className="flex gap-1.5"
-          >
-            <input
-              type="text"
-              value={chatInput}
-              maxLength={140}
-              onChange={(e) => setChatInput(e.target.value)}
-              placeholder="Say something..."
-              className="hud-input flex-1 px-2 py-1 text-xs"
-            />
-            <button
-              type="submit"
-              className="pixel-btn pixel-btn-primary !py-1 !px-2.5 !text-[10px]"
-            >
-              Send
-            </button>
-          </form>
-        </div>
+        <ChatDrawer
+          isPortrait={isPortrait}
+          worldName={worldName}
+          chatSubTab={chatSubTab}
+          onChangeTab={setChatSubTab}
+          unreadSystemCount={unreadSystemCount}
+          unreadSystemTone={unreadSystemTone}
+          onClearUnreadSystem={() => setUnreadSystemCount(0)}
+          chatMessages={chatMessages}
+          systemLogs={systemLogs}
+          onSendChat={onSendChat}
+          onClearSystemLogs={onClearSystemLogs}
+          onClose={() => setActivePanel('none')}
+        />
       )}
 
-      {/* Global World Lock Exchange Drawer */}
+      {/* Global World Lock Exchange Drawer (Lazy-Loaded) */}
       {activePanel === 'exchange' && (
         <div className="pointer-events-auto fixed inset-x-2 top-2 bottom-2 md:inset-x-auto md:top-10 md:bottom-auto md:right-3 md:w-[min(680px,94vw)] md:h-[min(84dvh,620px)] z-30 pixel-box p-3 flex flex-col overflow-hidden">
-          <ExchangeModal
-            playerId={playerId}
-            gems={gems}
-            inventory={inventory}
-            unclaimedWl={unclaimedWl}
-            exchange={exchange}
-            onRefresh={() => onExchangeAction({ action: 'list' })}
-            onPostListing={(opts) => onExchangeAction({ action: 'post', ...opts })}
-            onBuyListing={(listingId) => onExchangeAction({ action: 'buy', listingId })}
-            onCancelListing={(listingId) => onExchangeAction({ action: 'cancel', listingId })}
-            onClaimWl={() => onExchangeAction({ action: 'claim_wl' })}
-            onClose={() => setActivePanel('none')}
-          />
+          <Suspense fallback={<HudLazyFallback label="Loading Exchange..." />}>
+            <ExchangeModal
+              playerId={playerId}
+              gems={gems}
+              inventory={inventory}
+              unclaimedWl={unclaimedWl}
+              exchange={exchange}
+              onRefresh={() => onExchangeAction({ action: 'list' })}
+              onPostListing={(opts) => onExchangeAction({ action: 'post', ...opts })}
+              onBuyListing={(listingId) => onExchangeAction({ action: 'buy', listingId })}
+              onCancelListing={(listingId) => onExchangeAction({ action: 'cancel', listingId })}
+              onClaimWl={() => onExchangeAction({ action: 'claim_wl' })}
+              onClose={() => setActivePanel('none')}
+            />
+          </Suspense>
         </div>
       )}
 
-      {/* In-World Administrator Dev Config & System World Modifier Panel */}
+      {/* In-World Administrator Dev Config & System World Modifier Panel (Lazy-Loaded) */}
       {activePanel === 'admin' && role === 'admin' && (
-        <div className="pointer-events-auto fixed inset-x-1.5 top-2 bottom-2 md:inset-x-auto md:top-8 md:bottom-auto md:right-3 md:w-[min(620px,96vw)] md:h-[min(90dvh,800px)] z-30 pixel-box p-2.5 sm:p-3 flex flex-col overflow-hidden">
-          <AdminPanel
-            gameConfig={gameConfig}
-            inWorld={true}
-            worldName={worldName}
-            coords={coords}
-            adminWorldEdit={adminWorldEdit}
-            adminBrushItemId={adminBrushItemId}
-            onToggleAdminWorldEdit={onToggleAdminWorldEdit}
-            onSaveConfig={onUpdateGameConfig}
-            onAdminAction={onAdminAction}
-            worlds={worlds}
-            onRefreshWorlds={onRefreshWorlds}
-            onWarpWorld={(target) => {
-              onJoinWorld(target);
-              setActivePanel('none');
-            }}
-            entitiesSnapshot={entitiesSnapshot}
-            onRefreshEntities={onRefreshEntities}
-            onTeleportEntity={onTeleportEntity}
-            onClose={() => setActivePanel('none')}
-          />
+        <div
+          data-testid="hud-admin-panel-wrapper"
+          data-orientation={activeOrientation}
+          className={`pointer-events-auto fixed z-30 pixel-box hud-admin-frame flex flex-col overflow-hidden ${
+            isPortrait
+              ? 'inset-x-1.5 top-1.5 bottom-1.5 p-2'
+              : 'inset-x-2 top-1.5 bottom-1.5 md:inset-x-3 md:top-2 md:bottom-2 p-2 sm:p-3'
+          }`}
+        >
+          <Suspense fallback={<HudLazyFallback label="Loading Admin Suite..." />}>
+            <AdminPanel
+              gameConfig={gameConfig}
+              inWorld={true}
+              worldName={worldName}
+              coords={coords}
+              adminWorldEdit={adminWorldEdit}
+              adminBrushItemId={adminBrushItemId}
+              onToggleAdminWorldEdit={onToggleAdminWorldEdit}
+              onSaveConfig={onUpdateGameConfig}
+              onAdminAction={onAdminAction}
+              worlds={worlds}
+              onRefreshWorlds={onRefreshWorlds}
+              onWarpWorld={(target) => {
+                onJoinWorld(target);
+                setActivePanel('none');
+              }}
+              entitiesSnapshot={entitiesSnapshot}
+              onRefreshEntities={onRefreshEntities}
+              onTeleportEntity={onTeleportEntity}
+              orientation={activeOrientation}
+              onClose={() => setActivePanel('none')}
+            />
+          </Suspense>
         </div>
       )}
 
-      {/* Game Menu Modal (houses Panel View, Admin/SysEdit, Friends, Realms, Settings) */}
+      {/* Redesigned In-Game Menu Modal (Memoized Sub-Panel) */}
       {mode === 'paused' && (
-        <div
-          data-testid="game-menu-view"
-          className="pointer-events-auto fixed inset-0 z-30 bg-[#091e3a]/45 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4"
-        >
-          <div className="w-full max-w-md max-h-[calc(100dvh-1.5rem)] overflow-y-auto pixel-wood-box p-3.5 sm:p-4 flex flex-col gap-3">
-            <div className="pixel-wood-header -mx-3.5 sm:-mx-4 -mt-3.5 sm:-mt-4 px-3.5 sm:px-4 py-2.5 flex items-center justify-between">
-              <h2 className="ui-pixel-heading text-sm text-[#091e3a]">Game Menu</h2>
-              <span className="inline-flex items-center gap-1 text-xs font-mono-num font-bold text-[#091e3a]">
-                <span>LVL {formatHudNumber(level)} ·</span>
-                <RedGemIcon className="w-3.5 h-3.5 shrink-0" />
-                <span>{formatHudNumber(gems)}</span>
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={onResume}
-              className="pixel-btn pixel-btn-emerald w-full !py-2 !text-xs"
-            >
-              Resume World
-            </button>
-
-            {/* Quick Access Grid */}
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                data-testid="menu-profile-button"
-                onClick={() => {
-                  onResume();
-                  setActivePanel('profile');
-                }}
-                className="pixel-btn pixel-btn-wood flex items-center justify-center gap-1.5 !px-2.5 !py-2 !text-[11px]"
-              >
-                <Wallet className="w-4 h-4 text-[#091e3a] shrink-0" />
-                <span>Profile &amp; Wallet</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  onResume();
-                  setActivePanel('friends');
-                }}
-                className="pixel-btn pixel-btn-wood relative flex items-center justify-center gap-1.5 !px-2.5 !py-2 !text-[11px]"
-              >
-                <Users className="w-4 h-4 text-[#0369a1] shrink-0" />
-                <span>Friends</span>
-                {incomingRequests.length > 0 && (
-                  <span className="ml-0.5 px-1.5 py-0.2 rounded-[5px] bg-[#dc2626] border border-white text-[10px] font-mono-num text-white">
-                    {incomingRequests.length}
-                  </span>
-                )}
-              </button>
-            </div>
-
-            {/* Admin Controls (moved inside Menu) */}
-            {role === 'admin' && (
-              <div className="grid grid-cols-2 gap-2 border-t-2 border-[#4172a3]/35 pt-2.5">
-                <button
-                  type="button"
-                  data-testid="menu-admin-panel-button"
-                  aria-label="Admin Dev Panel"
-                  onClick={() => {
-                    onResume();
-                    setActivePanel('admin');
-                  }}
-                  className="pixel-btn pixel-btn-gold flex items-center justify-center gap-1.5 !px-2.5 !py-2 !text-[11px]"
-                >
-                  <Shield className="w-4 h-4 shrink-0" />
-                  <span>Admin Panel</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="menu-sysedit-button"
-                  onClick={() => {
-                    onToggleAdminWorldEdit?.(!adminWorldEdit);
-                    onResume();
-                  }}
-                  className={`pixel-btn flex items-center justify-center gap-1.5 !px-2.5 !py-2 !text-[11px] ${
-                    adminWorldEdit ? 'pixel-btn-emerald' : 'pixel-btn-wood'
-                  }`}
-                >
-                  <Paintbrush className="w-4 h-4 shrink-0" />
-                  <span>SysEdit: {adminWorldEdit ? 'ON' : 'OFF'}</span>
-                </button>
-              </div>
-            )}
-
-            {/* Settings & Panel View Toggles */}
-            <div className="grid grid-cols-2 gap-2 border-t-2 border-[#4172a3]/35 pt-2.5">
-              <button
-                type="button"
-                data-testid="menu-panel-view-button"
-                onClick={() => setShowPanelView((v) => !v)}
-                className={`flex items-center justify-center gap-2 py-2 px-2.5 rounded-[8px] border-2 text-xs font-bold cursor-pointer ${
-                  showPanelView
-                    ? 'bg-white/85 border-[#0284c7] text-[#091e3a]'
-                    : 'bg-[#d8ecfc]/70 border-[#4172a3] text-[#23476d]'
-                }`}
-              >
-                <Eye className="w-4 h-4" />
-                <span>Panel View: {showPanelView ? 'ON' : 'OFF'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={onToggleTouch}
-                className={`flex items-center justify-center gap-2 py-2 px-2.5 rounded-[8px] border-2 text-xs font-bold cursor-pointer ${
-                  touchEnabled
-                    ? 'bg-white/85 border-[#0284c7] text-[#091e3a]'
-                    : 'bg-[#d8ecfc]/70 border-[#4172a3] text-[#23476d]'
-                }`}
-              >
-                <Smartphone className="w-4 h-4" />
-                <span>Touch Pad: {touchEnabled ? 'ON' : 'OFF'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={onToggleMute}
-                className={`flex items-center justify-center gap-2 py-2 px-2.5 rounded-[8px] border-2 text-xs font-bold cursor-pointer ${
-                  muted
-                    ? 'bg-[#fee2e2]/90 border-[#dc2626] text-[#991b1b]'
-                    : 'bg-white/85 border-[#0284c7] text-[#091e3a]'
-                }`}
-              >
-                {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-                <span>Audio: {muted ? 'MUTED' : 'ON'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void toggleFullscreen()}
-                className={`flex items-center justify-center gap-2 py-2 px-2.5 rounded-[8px] border-2 text-xs font-bold cursor-pointer ${
-                  isFullscreen
-                    ? 'bg-white/85 border-[#0284c7] text-[#091e3a]'
-                    : 'bg-[#d8ecfc]/70 border-[#4172a3] text-[#23476d]'
-                }`}
-                aria-label="Toggle fullscreen"
-              >
-                <Maximize2 className="w-4 h-4" />
-                <span>Fullscreen: {isFullscreen ? 'ON' : 'OFF'}</span>
-              </button>
-            </div>
-
-            {/* Hub & Sign Out */}
-            <div className="grid grid-cols-2 gap-2 border-t-2 border-[#4172a3]/35 pt-2.5">
-              <button
-                type="button"
-                onClick={onReturnToHub}
-                className="pixel-btn pixel-btn-wood !py-2 !text-[10px]"
-              >
-                Return to World Hub
-              </button>
-              <button
-                type="button"
-                onClick={onLeaveWorld}
-                className="pixel-btn pixel-btn-danger !py-2 !text-[10px]"
-              >
-                Sign Out
-              </button>
-            </div>
-          </div>
-        </div>
+        <PauseMenuModal
+          worldName={worldName}
+          playerName={playerName}
+          playerCount={playerCount}
+          level={level}
+          gems={gems}
+          role={role}
+          adminWorldEdit={Boolean(adminWorldEdit)}
+          friendsCount={friends.length}
+          incomingRequestsCount={incomingRequests.length}
+          showPanelView={showPanelView}
+          touchEnabled={touchEnabled}
+          muted={muted}
+          isFullscreen={isFullscreen}
+          showGhostPreview={Boolean(showGhostPreview)}
+          showReachRing={Boolean(showReachRing)}
+          onResume={onResume}
+          onOpenPanel={(panel) => setActivePanel(panel)}
+          onRefreshWorlds={onRefreshWorlds}
+          onTogglePanelView={() => setShowPanelView((v) => !v)}
+          onToggleTouch={onToggleTouch}
+          onToggleMute={onToggleMute}
+          onToggleFullscreen={() => void toggleFullscreen()}
+          onToggleGhostPreview={onToggleGhostPreview}
+          onToggleReachRing={onToggleReachRing}
+          onToggleAdminWorldEdit={onToggleAdminWorldEdit}
+          onReturnToHub={onReturnToHub}
+          onLeaveWorld={onLeaveWorld}
+        />
       )}
 
       {/* WorldCore Lv.7 Vaultbox Interactive Placement Prompt */}
       {vaultboxPlacementActive && (
         <div
           data-testid="vaultbox-placement-banner"
-          className="pointer-events-auto fixed top-16 left-1/2 -translate-x-1/2 z-30 pixel-box px-3.5 py-2 flex items-center gap-3 border-[#16a34a] shadow-lg"
+          className="pointer-events-auto fixed top-16 left-1/2 -translate-x-1/2 z-30 pixel-box px-3.5 py-2 flex items-center gap-3 !border-[#34d399] shadow-lg"
         >
-          <span className="text-xs font-bold text-[#091e3a]">
+          <span className="text-xs font-bold text-[#6ee7b7]">
             Tap any highlighted green tile within 5 tiles of WorldCore to place Vaultbox
           </span>
           <button

@@ -9,6 +9,7 @@ import {
   type ItemDefinition,
   type ItemRarity,
 } from '../game/catalog.ts';
+import { getAllCatalogItemsSorted } from '../game/catalogIndex.ts';
 import {
   cloneGameConfig,
   getEffectiveItemDef,
@@ -16,10 +17,12 @@ import {
   type ItemConfigOverride,
 } from '../game/config.ts';
 import { getItemIconUrl } from '../game/pixelArt.ts';
+import { useViewportOrientation, type DeviceOrientation } from '../game/orientation.ts';
 import { AdminWorldsBrowser } from './AdminWorldsBrowser.tsx';
 import { AdminDatasetPanel } from './AdminDatasetPanel.tsx';
 import { AdminEntityPanel, type WorldEntitiesSnapshot } from './AdminEntityPanel.tsx';
 import { RedGemIcon } from './RedGemIcon.tsx';
+import { WindowCloseButton } from './WindowCloseButton.tsx';
 import { isOpeningFrameTickLocked, openingFrameTick } from '../game/openingFrameTick.ts';
 import type { WorldSummary } from '../game/network.ts';
 import {
@@ -89,6 +92,7 @@ export interface AdminPanelProps {
     targetTy?: number;
     summon?: boolean;
   }) => void;
+  orientation?: DeviceOrientation;
   initialView?: 'selection' | 'catalog' | 'worlds' | 'datasets' | 'entities';
   onClose: () => void;
 }
@@ -128,17 +132,26 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   entitiesSnapshot = null,
   onRefreshEntities,
   onTeleportEntity,
+  orientation: propOrientation,
   initialView = 'selection',
   onClose,
 }) => {
-  const [adminView, setAdminView] = useState<'selection' | 'catalog' | 'worlds' | 'datasets' | 'entities'>(
-    initialView
-  );
-  const switchAdminView = (nextView: 'selection' | 'catalog' | 'worlds' | 'datasets' | 'entities') => {
+  const trackedOrientation = useViewportOrientation();
+  const activeOrientation: DeviceOrientation = propOrientation ?? trackedOrientation;
+  const isPortrait = activeOrientation === 'portrait';
+
+  const [adminView, setAdminView] = useState<
+    'selection' | 'catalog' | 'worlds' | 'datasets' | 'entities'
+  >(initialView);
+
+  const switchAdminView = (
+    nextView: 'selection' | 'catalog' | 'worlds' | 'datasets' | 'entities'
+  ) => {
     if (isOpeningFrameTickLocked()) return;
     openingFrameTick();
     setAdminView(nextView);
   };
+
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<FilterCategory>('all');
 
@@ -190,10 +203,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   };
 
   const allItems = useMemo(() => {
-    return Object.values(CATALOG)
-      .filter((item) => item.id > 0)
-      .map((item) => getEffectiveItemDef(item.id, gameConfig) ?? item)
-      .sort((a, b) => a.id - b.id);
+    return getAllCatalogItemsSorted().map((item) => getEffectiveItemDef(item.id, gameConfig) ?? item);
   }, [gameConfig]);
 
   const isNonBaselineBlock = (item: ItemDefinition): boolean => {
@@ -437,49 +447,234 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const anyBatchFieldChecked =
     applyHardness || applyRarity || applyXp || applyGems || applyDrops;
 
+  // Persistent Top Tab Dock rendered across all Admin Views
+  const renderPersistentTopTabDock = () => (
+    <div
+      data-testid="admin-persistent-top-dock"
+      data-orientation={activeOrientation}
+      className="px-2.5 py-1.5 bg-[#0c162b]/95 text-[#ecf6ff] border-b border-[#f5b942]/45 flex flex-wrap items-center justify-between gap-1.5 shrink-0"
+    >
+      {/* Primary Navigation Tabs */}
+      <div className="flex items-center gap-1 overflow-x-auto py-0.5">
+        <button
+          type="button"
+          data-testid="admin-dock-tab-selection"
+          onClick={() => switchAdminView('selection')}
+          className={`px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors shrink-0 border ${
+            adminView === 'selection'
+              ? 'bg-[#f5b942]/22 text-[#fde68a] border-[#f5b942]'
+              : 'bg-[#101f3d] text-[#96b7d8] border-[#2c537e] hover:text-[#ecf6ff] hover:border-[#38bdf8]/60'
+          }`}
+        >
+          <Shield size={11} />
+          <span>Hub</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="admin-dock-tab-catalog"
+          onClick={() => switchAdminView('catalog')}
+          className={`px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors shrink-0 border ${
+            adminView === 'catalog'
+              ? 'bg-[#34d399]/22 text-[#6ee7b7] border-[#34d399]'
+              : 'bg-[#101f3d] text-[#96b7d8] border-[#2c537e] hover:text-[#ecf6ff] hover:border-[#38bdf8]/60'
+          }`}
+        >
+          <Layers size={11} />
+          <span>Catalogue</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="admin-dock-tab-datasets"
+          onClick={() => switchAdminView('datasets')}
+          className={`px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors shrink-0 border ${
+            adminView === 'datasets'
+              ? 'bg-[#a78bfa]/22 text-[#ddd6fe] border-[#a78bfa]'
+              : 'bg-[#101f3d] text-[#96b7d8] border-[#2c537e] hover:text-[#ecf6ff] hover:border-[#38bdf8]/60'
+          }`}
+        >
+          <Sliders size={11} />
+          <span>DataSets</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="admin-dock-tab-worlds"
+          onClick={() => switchAdminView('worlds')}
+          className={`px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors shrink-0 border ${
+            adminView === 'worlds'
+              ? 'bg-[#38bdf8]/22 text-[#7dd3fc] border-[#38bdf8]'
+              : 'bg-[#101f3d] text-[#96b7d8] border-[#2c537e] hover:text-[#ecf6ff] hover:border-[#38bdf8]/60'
+          }`}
+        >
+          <Globe size={11} />
+          <span>Worlds</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="admin-dock-tab-entities"
+          onClick={() => switchAdminView('entities')}
+          className={`px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors shrink-0 border ${
+            adminView === 'entities'
+              ? 'bg-[#2dd4bf]/22 text-[#99f6e4] border-[#2dd4bf]'
+              : 'bg-[#101f3d] text-[#96b7d8] border-[#2c537e] hover:text-[#ecf6ff] hover:border-[#38bdf8]/60'
+          }`}
+        >
+          <Users size={11} />
+          <span>Entities</span>
+        </button>
+      </div>
+
+      {/* Quick Admin Actions & Mandatory Top-Right Close */}
+      <div className="flex items-center gap-1 overflow-x-auto py-0.5">
+        <button
+          type="button"
+          data-testid={adminView === 'selection' ? 'admin-sysedit-toggle-hub' : 'admin-sysedit-toggle'}
+          onClick={() => onToggleAdminWorldEdit?.(!adminWorldEdit, adminBrushItemId)}
+          title="Bypass world ownership & lock restrictions to edit any world freely"
+          className={`px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider border transition-colors flex items-center gap-1 cursor-pointer shrink-0 ${
+            adminWorldEdit
+              ? 'bg-[#f5b942]/24 text-[#fde68a] border-[#f5b942]'
+              : 'bg-[#132548] text-[#ecf6ff] border-[#2c537e] hover:border-[#38bdf8]/60'
+          }`}
+        >
+          <Wand2 size={10} />
+          <span>{adminWorldEdit ? 'SysEdit ON' : 'SysEdit'}</span>
+        </button>
+
+        {lastBatchSnapshot && (
+          <button
+            type="button"
+            data-testid="admin-undo-batch-btn"
+            onClick={handleUndoLastBatch}
+            className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-[#f5b942]/20 text-[#fde68a] border border-[#f5b942]/60 hover:bg-[#f5b942]/30 flex items-center gap-1 cursor-pointer shrink-0"
+            title="Undo last item or batch property update"
+          >
+            <Undo2 size={10} />
+            <span>Undo ({lastBatchSnapshot.length})</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            onAdminAction?.({ action: 'grant_gems', gems: 500 });
+            showToast('Granted +500 Gems');
+          }}
+          className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-[#132548] text-[#fde68a] border border-[#f5b942]/40 hover:bg-[#1a3360] inline-flex items-center gap-1 cursor-pointer shrink-0"
+        >
+          <span>+500</span>
+          <RedGemIcon className="w-3 h-3 shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            onAdminAction?.({ action: 'grow_all_trees' });
+            showToast(`Matured all plants in ${worldName ?? 'world'}`);
+          }}
+          className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-[#132548] text-[#6ee7b7] border border-[#34d399]/40 hover:bg-[#1a3360] cursor-pointer shrink-0"
+        >
+          Grow
+        </button>
+
+        <button
+          type="button"
+          data-testid="admin-rebuild-nexus-btn"
+          onClick={() => {
+            onAdminAction?.({ action: 'rebuild_nexus' });
+            showToast('Rebuilt NEXUS hub to latest Sci-Fi deck layout');
+          }}
+          className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-[#132548] text-[#7dd3fc] border border-[#38bdf8]/40 hover:bg-[#1a3360] flex items-center gap-1 cursor-pointer shrink-0"
+        >
+          <RefreshCw size={10} />
+          <span>NEXUS</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="admin-clear-inventory-btn"
+          onClick={() => {
+            onAdminAction?.({ action: 'clear_inventory' });
+            showToast('Cleared inventory (retained Fist & Wrench)');
+          }}
+          className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-[#f87171]/14 text-[#fca5a5] border border-[#f87171]/45 hover:bg-[#f87171]/25 flex items-center gap-1 cursor-pointer shrink-0"
+        >
+          <Trash2 size={10} />
+          <span>Clear Inv</span>
+        </button>
+
+        <WindowCloseButton
+          size="sm"
+          testId="admin-close-btn"
+          ariaLabel="Close Admin Panel"
+          onClick={onClose}
+          className="ml-0.5"
+        />
+      </div>
+    </div>
+  );
+
   // View 1: Server Worlds Browser Window
   if (adminView === 'worlds') {
     return (
-      <AdminWorldsBrowser
-        worlds={worlds}
-        onRefreshWorlds={onRefreshWorlds}
-        onWarpWorld={onWarpWorld}
-        onBackToMenu={() => switchAdminView('selection')}
-        onSwitchToCatalog={() => switchAdminView('catalog')}
-        onClose={onClose}
-      />
+      <div className="flex flex-col h-full w-full bg-[#091326] overflow-hidden rounded-[8px]">
+        {renderPersistentTopTabDock()}
+        <div className="flex-1 min-h-0 overflow-hidden">
+          <AdminWorldsBrowser
+            worlds={worlds}
+            onRefreshWorlds={onRefreshWorlds}
+            onWarpWorld={onWarpWorld}
+            onBackToMenu={() => switchAdminView('selection')}
+            onSwitchToCatalog={() => switchAdminView('catalog')}
+            orientation={activeOrientation}
+          />
+        </div>
+      </div>
     );
   }
 
   // View 1B: DataSet Value Panel Window
   if (adminView === 'datasets') {
     return (
-      <AdminDatasetPanel
-        config={gameConfig}
-        onUpdateDraftDatasets={(nextDatasets) => {
-          const next = cloneGameConfig(gameConfig);
-          next.datasets = nextDatasets;
-          onSaveConfig(next);
-        }}
-        onSaveConfig={onSaveConfig}
-        onBackToHub={() => switchAdminView('selection')}
-        onClose={onClose}
-      />
+      <div className="flex flex-col h-full w-full bg-[#091326] overflow-hidden rounded-[8px]">
+        {renderPersistentTopTabDock()}
+        <div className="flex-1 min-h-0 overflow-hidden">
+          <AdminDatasetPanel
+            config={gameConfig}
+            onUpdateDraftDatasets={(nextDatasets) => {
+              const next = cloneGameConfig(gameConfig);
+              next.datasets = nextDatasets;
+              onSaveConfig(next);
+            }}
+            onSaveConfig={onSaveConfig}
+            onBackToHub={() => switchAdminView('selection')}
+            orientation={activeOrientation}
+          />
+        </div>
+      </div>
     );
   }
 
   // View 1C: Entity Management Window
   if (adminView === 'entities') {
     return (
-      <AdminEntityPanel
-        worldName={worldName}
-        coords={coords}
-        entitiesSnapshot={entitiesSnapshot}
-        onRefreshEntities={onRefreshEntities}
-        onTeleportEntity={onTeleportEntity}
-        onBackToMenu={() => switchAdminView('selection')}
-        onClose={onClose}
-      />
+      <div className="flex flex-col h-full w-full bg-[#091326] overflow-hidden rounded-[8px]">
+        {renderPersistentTopTabDock()}
+        <div className="flex-1 min-h-0 overflow-hidden">
+          <AdminEntityPanel
+            worldName={worldName}
+            coords={coords}
+            entitiesSnapshot={entitiesSnapshot}
+            onRefreshEntities={onRefreshEntities}
+            onTeleportEntity={onTeleportEntity}
+            orientation={activeOrientation}
+            onBackToMenu={() => switchAdminView('selection')}
+          />
+        </div>
+      </div>
     );
   }
 
@@ -488,153 +683,69 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     return (
       <div
         data-testid="admin-tools-selection-menu"
-        className="flex flex-col h-full w-full bg-[#eef7ff] text-[#091e3a] select-none overflow-hidden rounded-[8px]"
+        data-orientation={activeOrientation}
+        className="flex flex-col h-full w-full bg-[#091326] text-[#ecf6ff] select-none overflow-hidden rounded-[8px]"
       >
-        {/* Top Header Bar */}
-        <div className="px-3 py-2 bg-[#c4e0f8]/80 border-b-2 border-[#2c5885] flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2">
-            <Shield size={16} className="text-[#c2410c]" />
-            <span className="text-xs font-bold uppercase tracking-wider text-[#091e3a]">
-              Admin Tools Hub
-            </span>
-            <span className="text-[10px] font-mono text-[#23476d]">
-              (Administrator Controls)
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {/* SysEdit Admin World Restriction Bypass Toggle */}
-            <button
-              type="button"
-              data-testid="admin-sysedit-toggle-hub"
-              onClick={() => onToggleAdminWorldEdit?.(!adminWorldEdit, adminBrushItemId)}
-              title="Bypass world ownership & lock restrictions to edit any world freely"
-              className={`px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider border transition-colors flex items-center gap-1 cursor-pointer ${
-                adminWorldEdit
-                  ? 'bg-[#fed7aa] text-[#9a3412] border-[#c2410c]'
-                  : 'bg-white/80 text-[#091e3a] border-[#4172a3] hover:bg-white'
-              }`}
-            >
-              <Wand2 size={11} />
-              {adminWorldEdit ? 'SysEdit ON' : 'SysEdit'}
-            </button>
-
-            {/* Quick +500 Gems */}
-            <button
-              type="button"
-              onClick={() => {
-                onAdminAction?.({ action: 'grant_gems', gems: 500 });
-                showToast('Granted +500 Gems');
-              }}
-              className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-white/80 text-[#92400e] border border-[#b45309] hover:bg-[#fef3c7] inline-flex items-center gap-1 cursor-pointer"
-            >
-              <span>+500</span>
-              <RedGemIcon className="w-3 h-3 shrink-0" />
-            </button>
-
-            {/* Quick Insta-Grow */}
-            <button
-              type="button"
-              onClick={() => {
-                onAdminAction?.({ action: 'grow_all_trees' });
-                showToast(`Matured all plants in ${worldName ?? 'world'}`);
-              }}
-              className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-white/80 text-[#047857] border border-[#16a34a] hover:bg-[#dcfce7] cursor-pointer"
-            >
-              Grow
-            </button>
-
-            {/* Rebuild NEXUS */}
-            <button
-              type="button"
-              onClick={() => {
-                onAdminAction?.({ action: 'rebuild_nexus' });
-                showToast('Rebuilt NEXUS layout');
-              }}
-              className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-white/80 text-[#0369a1] border border-[#0284c7] hover:bg-[#dbeafe] flex items-center gap-1 cursor-pointer"
-            >
-              <RefreshCw size={10} />
-              NEXUS
-            </button>
-
-            {/* Clear Inventory */}
-            <button
-              type="button"
-              onClick={() => {
-                onAdminAction?.({ action: 'clear_inventory' });
-                showToast('Cleared inventory');
-              }}
-              className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-white/80 text-[#b91c1c] border border-[#dc2626] hover:bg-[#fee2e2] flex items-center gap-1 cursor-pointer"
-            >
-              <Trash2 size={10} />
-              Clear Inv
-            </button>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1 text-[#23476d] hover:text-[#091e3a] rounded-[6px] cursor-pointer"
-              title="Close Admin Panel"
-            >
-              <X size={16} />
-            </button>
-          </div>
-        </div>
+        {renderPersistentTopTabDock()}
 
         {/* Status Toast */}
         {statusToast && (
-          <div className="px-3 py-1.5 bg-[#dcfce7] border-b border-[#16a34a] text-[#14532d] text-[11px] font-medium flex items-center justify-between shrink-0">
+          <div className="px-3 py-1.5 bg-[#34d399]/18 border-b border-[#34d399]/50 text-[#6ee7b7] text-[11px] font-medium flex items-center justify-between shrink-0">
             <span>{statusToast}</span>
-            <button type="button" onClick={() => setStatusToast(null)}>
+            <button
+              type="button"
+              onClick={() => setStatusToast(null)}
+              className="text-[#6ee7b7]/80 hover:text-[#ecf6ff] cursor-pointer"
+            >
               <X size={12} />
             </button>
           </div>
         )}
 
-        {/* Selection Menu Body */}
-        <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3">
-          <div className="text-center mb-1">
-            <h2 className="text-sm font-bold text-[#0f172a] uppercase tracking-wide">
-              Admin Tool Windows
-            </h2>
-            <p className="text-[11px] text-[#475569]">
-              Select a specialized administrator tool to manage game data or server worlds
-            </p>
+        {/* Selection Menu Body (Auto-reflows 1 col in Portrait, 2x2 grid in Landscape) */}
+        <div className="flex-1 overflow-y-auto p-3 sm:p-4 flex flex-col gap-3">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-[#fde68a] uppercase tracking-wide">
+                Admin Tool Windows ({isPortrait ? 'Portrait Layout' : 'Landscape Layout'})
+              </h2>
+              <p className="text-[11px] text-[#96b7d8]">
+                Select a specialized administrator tool or use the persistent top tab dock at any time.
+              </p>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3">
+          <div
+            className={`grid gap-3 ${
+              isPortrait ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'
+            }`}
+          >
             {/* TOOL 1: Item Catalogue */}
             <button
               type="button"
               data-testid="admin-select-catalogue-btn"
               onClick={() => switchAdminView('catalog')}
-              className="w-full text-left p-3.5 bg-white hover:bg-[#f0fdf4] border-2 border-[#16a34a] hover:border-[#15803d] rounded-[10px] shadow-xs hover:shadow-md transition-all cursor-pointer flex items-center justify-between gap-3 group"
+              className="w-full text-left p-3.5 bg-[#101f3d]/90 hover:bg-[#14294e] border border-[#34d399]/55 hover:border-[#34d399] rounded-[10px] transition-all cursor-pointer flex items-center justify-between gap-3 group"
             >
               <div className="flex items-start gap-3">
-                <div className="w-12 h-12 rounded-[9px] bg-gradient-to-br from-[#22c55e] to-[#15803d] text-white flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform">
-                  <Layers size={24} />
+                <div className="w-11 h-11 rounded-[9px] bg-[#34d399]/18 border border-[#34d399]/55 text-[#6ee7b7] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <Layers size={22} />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-bold text-sm text-[#0f172a] group-hover:text-[#15803d] transition-colors">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="font-bold text-sm text-[#ecf6ff] group-hover:text-[#6ee7b7] transition-colors">
                       Game Item Catalogue
                     </h3>
-                    <span className="px-1.5 py-0.5 rounded-[5px] text-[9px] font-bold uppercase bg-[#dcfce7] text-[#166534] border border-[#86efac]">
-                      263 Items · Overrides
+                    <span className="px-1.5 py-0.5 rounded-[5px] text-[9px] font-bold uppercase bg-[#34d399]/18 text-[#6ee7b7] border border-[#34d399]/45">
+                      {allItems.length} Items · Overrides
                     </span>
                   </div>
-                  <p className="text-[11px] text-[#475569] mt-1 leading-relaxed">
-                    Browse all placeable blocks, materials, farmables, seeds, tools, and gear. Search,
-                    inspect properties, adjust drop tables, modify hardness, batch rebalance, and spawn items directly.
+                  <p className="text-[11px] text-[#96b7d8] mt-1 leading-relaxed">
+                    Browse all placeable blocks, materials, farmables, seeds, tools, and gear. Full-screen item inspector & batch property editor.
                   </p>
-                  <div className="flex items-center gap-2 mt-2 text-[10px] text-[#16a34a] font-semibold">
-                    <span>• 40 Farmablocks & 40 Seeds</span>
-                    <span>• Drop Table Editor</span>
-                    <span>• Multi-Select Batching</span>
-                  </div>
                 </div>
               </div>
-              <ChevronRight size={20} className="text-[#16a34a] shrink-0 group-hover:translate-x-1 transition-transform" />
+              <ChevronRight size={20} className="text-[#34d399] shrink-0 group-hover:translate-x-1 transition-transform" />
             </button>
 
             {/* TOOL 2: DataSet Value Panel */}
@@ -642,34 +753,27 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               type="button"
               data-testid="admin-select-datasets-btn"
               onClick={() => switchAdminView('datasets')}
-              className="w-full text-left p-3.5 bg-white hover:bg-[#faf5ff] border-2 border-[#7c3aed] hover:border-[#6d28d9] rounded-[10px] shadow-xs hover:shadow-md transition-all cursor-pointer flex items-center justify-between gap-3 group"
+              className="w-full text-left p-3.5 bg-[#101f3d]/90 hover:bg-[#14294e] border border-[#a78bfa]/55 hover:border-[#a78bfa] rounded-[10px] transition-all cursor-pointer flex items-center justify-between gap-3 group"
             >
               <div className="flex items-start gap-3">
-                <div className="w-12 h-12 rounded-[9px] bg-gradient-to-br from-[#8b5cf6] to-[#6d28d9] text-white flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform">
-                  <Sliders size={24} />
+                <div className="w-11 h-11 rounded-[9px] bg-[#a78bfa]/18 border border-[#a78bfa]/55 text-[#ddd6fe] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <Sliders size={22} />
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-bold text-sm text-[#0f172a] group-hover:text-[#6d28d9] transition-colors">
+                    <h3 className="font-bold text-sm text-[#ecf6ff] group-hover:text-[#ddd6fe] transition-colors">
                       DataSet Value Panel
                     </h3>
-                    <span className="px-1.5 py-0.5 rounded-[5px] text-[9px] font-bold uppercase bg-[#ede9fe] text-[#5b21b6] border border-[#c4b5fd]">
-                      Progression Ranges · Level-to-Level Editor
+                    <span className="px-1.5 py-0.5 rounded-[5px] text-[9px] font-bold uppercase bg-[#a78bfa]/18 text-[#ddd6fe] border border-[#a78bfa]/45">
+                      Progression Curves
                     </span>
                   </div>
-                  <p className="text-[11px] text-[#475569] mt-1 leading-relaxed">
-                    Modify user-stored progression accumulation ranges and level advancement requirements.
-                    Navigate dedicated variation menus for Player Main XP, Crop Mastery, Farmablock Mastery, WorldCore XP, and custom progression datasets.
+                  <p className="text-[11px] text-[#96b7d8] mt-1 leading-relaxed">
+                    Modify user-stored progression curves and level advancement tables for Player XP, Crop Mastery, Farmablock Mastery & WorldCore XP.
                   </p>
-                  <div className="flex items-center gap-2 mt-2 text-[10px] text-[#7c3aed] font-semibold flex-wrap">
-                    <span>• Player Main XP</span>
-                    <span>• Crop & Farmablock Mastery</span>
-                    <span>• WorldCore XP</span>
-                    <span>• Custom Datasets</span>
-                  </div>
                 </div>
               </div>
-              <ChevronRight size={20} className="text-[#7c3aed] shrink-0 group-hover:translate-x-1 transition-transform" />
+              <ChevronRight size={20} className="text-[#a78bfa] shrink-0 group-hover:translate-x-1 transition-transform" />
             </button>
 
             {/* TOOL 3: Server Worlds Browser */}
@@ -677,33 +781,27 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               type="button"
               data-testid="admin-select-worlds-btn"
               onClick={() => switchAdminView('worlds')}
-              className="w-full text-left p-3.5 bg-white hover:bg-[#eff6ff] border-2 border-[#2563eb] hover:border-[#1d4ed8] rounded-[10px] shadow-xs hover:shadow-md transition-all cursor-pointer flex items-center justify-between gap-3 group"
+              className="w-full text-left p-3.5 bg-[#101f3d]/90 hover:bg-[#14294e] border border-[#38bdf8]/55 hover:border-[#38bdf8] rounded-[10px] transition-all cursor-pointer flex items-center justify-between gap-3 group"
             >
               <div className="flex items-start gap-3">
-                <div className="w-12 h-12 rounded-[9px] bg-gradient-to-br from-[#3b82f6] to-[#1d4ed8] text-white flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform">
-                  <Globe size={24} />
+                <div className="w-11 h-11 rounded-[9px] bg-[#38bdf8]/18 border border-[#38bdf8]/55 text-[#7dd3fc] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <Globe size={22} />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-bold text-sm text-[#0f172a] group-hover:text-[#1d4ed8] transition-colors">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="font-bold text-sm text-[#ecf6ff] group-hover:text-[#7dd3fc] transition-colors">
                       Server Worlds Browser
                     </h3>
-                    <span className="px-1.5 py-0.5 rounded-[5px] text-[9px] font-bold uppercase bg-[#dbeafe] text-[#1e40af] border border-[#93c5fd]">
-                      Database Worlds · AdminEnter · Player View
+                    <span className="px-1.5 py-0.5 rounded-[5px] text-[9px] font-bold uppercase bg-[#38bdf8]/18 text-[#7dd3fc] border border-[#38bdf8]/45">
+                      AdminEnter · Owner View
                     </span>
                   </div>
-                  <p className="text-[11px] text-[#475569] mt-1 leading-relaxed">
-                    Inspect all server-stored persistent worlds created and active in the database.
-                    View world names, owner usernames, last seen timestamps, and click for downwards-expanding inspection frames with instant AdminEnter and detailed Owner Player Views.
+                  <p className="text-[11px] text-[#96b7d8] mt-1 leading-relaxed">
+                    Inspect all server-stored persistent worlds. Step-by-step World Inspector with instant lock-bypass AdminEnter and Owner Player View.
                   </p>
-                  <div className="flex items-center gap-2 mt-2 text-[10px] text-[#2563eb] font-semibold">
-                    <span>• Instant Lock-Bypass AdminEnter</span>
-                    <span>• Detailed Owner Statistics</span>
-                    <span>• Real-Time Activity Tracking</span>
-                  </div>
                 </div>
               </div>
-              <ChevronRight size={20} className="text-[#2563eb] shrink-0 group-hover:translate-x-1 transition-transform" />
+              <ChevronRight size={20} className="text-[#38bdf8] shrink-0 group-hover:translate-x-1 transition-transform" />
             </button>
 
             {/* TOOL 4: Entity Management */}
@@ -711,33 +809,27 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               type="button"
               data-testid="admin-select-entities-btn"
               onClick={() => switchAdminView('entities')}
-              className="w-full text-left p-3.5 bg-white hover:bg-[#ecfeff] border-2 border-[#0891b2] hover:border-[#0e7490] rounded-[10px] shadow-xs hover:shadow-md transition-all cursor-pointer flex items-center justify-between gap-3 group"
+              className="w-full text-left p-3.5 bg-[#101f3d]/90 hover:bg-[#14294e] border border-[#2dd4bf]/55 hover:border-[#2dd4bf] rounded-[10px] transition-all cursor-pointer flex items-center justify-between gap-3 group"
             >
               <div className="flex items-start gap-3">
-                <div className="w-12 h-12 rounded-[9px] bg-gradient-to-br from-[#06b6d4] to-[#0e7490] text-white flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform">
-                  <Users size={24} />
+                <div className="w-11 h-11 rounded-[9px] bg-[#2dd4bf]/18 border border-[#2dd4bf]/55 text-[#99f6e4] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <Users size={22} />
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-bold text-sm text-[#0f172a] group-hover:text-[#0e7490] transition-colors">
+                    <h3 className="font-bold text-sm text-[#ecf6ff] group-hover:text-[#99f6e4] transition-colors">
                       Entity Management
                     </h3>
-                    <span className="px-1.5 py-0.5 rounded-[5px] text-[9px] font-bold uppercase bg-[#cffafe] text-[#155e75] border border-[#67e8f9]">
-                      Players & NPCs · Teleport · Summon
+                    <span className="px-1.5 py-0.5 rounded-[5px] text-[9px] font-bold uppercase bg-[#2dd4bf]/18 text-[#99f6e4] border border-[#2dd4bf]/45">
+                      Players & NPCs · Teleport
                     </span>
                   </div>
-                  <p className="text-[11px] text-[#475569] mt-1 leading-relaxed">
-                    Select any active player or NPC in the current world, inspect their live tile coordinates,
-                    teleport them to chosen coordinates, or summon them directly to your location.
+                  <p className="text-[11px] text-[#96b7d8] mt-1 leading-relaxed">
+                    Inspect live players and world NPCs, summon them with 1 tap, or open the full-screen Coordinate Teleport matrix.
                   </p>
-                  <div className="flex items-center gap-2 mt-2 text-[10px] text-[#0891b2] font-semibold flex-wrap">
-                    <span>• Active Players & World NPCs</span>
-                    <span>• Coordinate Teleportation</span>
-                    <span>• Summon to Admin</span>
-                  </div>
                 </div>
               </div>
-              <ChevronRight size={20} className="text-[#0891b2] shrink-0 group-hover:translate-x-1 transition-transform" />
+              <ChevronRight size={20} className="text-[#2dd4bf] shrink-0 group-hover:translate-x-1 transition-transform" />
             </button>
           </div>
         </div>
@@ -745,1058 +837,1001 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     );
   }
 
-  // View 3: Item Catalogue UI (the whole UI originally displayed)
+  // ============================================================================
+  // VIEW 3: ITEM CATALOGUE (WITH FULL-SCREEN STEP SUB-VIEWS FOR INSPECTOR & BATCH)
+  // ============================================================================
   return (
     <div
       data-testid="admin-catalog-panel"
-      className="flex flex-col h-full w-full bg-transparent text-[#091e3a] select-none overflow-hidden rounded-[8px]"
+      data-orientation={activeOrientation}
+      className="flex flex-col h-full w-full bg-[#091326] text-[#ecf6ff] select-none overflow-hidden rounded-[8px]"
     >
-      {/* Top Header Bar: Title + SysEdit Bypass + Quick Admin Actions */}
-      <div className="px-3 py-2 bg-[#c4e0f8]/60 border-b-2 border-[#2c5885] flex flex-wrap items-center justify-between gap-2 shrink-0">
+      {renderPersistentTopTabDock()}
+
+      {/* Sub-header Bar with Back / Context */}
+      <div className="px-3 py-1.5 bg-[#0e1c36]/95 border-b border-[#2c537e] flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            data-testid="admin-catalog-back-to-menu"
-            onClick={() => switchAdminView('selection')}
-            className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-white/90 text-[#1e40af] border border-[#3b82f6] hover:bg-white flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
-            title="Return to Admin Tools Selection Menu"
-          >
-            <ArrowLeft size={11} />
-            Tools Menu
-          </button>
-          <Shield size={15} className="text-[#c2410c]" />
-          <span className="text-xs font-bold uppercase tracking-wider text-[#091e3a]">
-            Game Item Catalogue
-          </span>
-          <span className="text-[10px] font-mono text-[#23476d]">
-            ({filteredItems.length}/{allItems.length})
+          {showBatchModal ? (
+            <button
+              type="button"
+              data-testid="admin-batch-back-btn"
+              onClick={() => {
+                setShowBatchModal(false);
+                setBatchConfirmPending(false);
+              }}
+              className="px-2.5 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#38bdf8]/20 text-[#7dd3fc] border border-[#38bdf8]/60 hover:bg-[#38bdf8]/30 flex items-center gap-1 cursor-pointer"
+            >
+              <ArrowLeft size={11} />
+              Back to Selection ({selectedIds.size})
+            </button>
+          ) : inspectedItem && !multiSelectMode ? (
+            <button
+              type="button"
+              data-testid="admin-inspector-back-btn"
+              onClick={() => setInspectedItemId(null)}
+              className="px-2.5 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#38bdf8]/20 text-[#7dd3fc] border border-[#38bdf8]/60 hover:bg-[#38bdf8]/30 flex items-center gap-1 cursor-pointer"
+            >
+              <ArrowLeft size={11} />
+              Back to Catalogue
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="admin-catalog-back-to-menu"
+              onClick={() => switchAdminView('selection')}
+              className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#132548] text-[#7dd3fc] border border-[#38bdf8]/45 hover:bg-[#1a3360] flex items-center gap-1 cursor-pointer transition-colors"
+            >
+              <ArrowLeft size={11} />
+              Tools Menu
+            </button>
+          )}
+          <span className="text-xs font-bold uppercase tracking-wider text-[#ecf6ff]">
+            {showBatchModal
+              ? `Step 2: Multi Set Batch Editor (${selectedIds.size} Items)`
+              : inspectedItem && !multiSelectMode
+              ? `Step 2: Item Inspector · ${inspectedItem.name} (#${inspectedItem.id})`
+              : `Game Item Catalogue (${filteredItems.length}/${allItems.length})`}
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {/* Switch to DataSet Value Panel */}
+        {/* Legacy Quick Switcher IDs preserved for tests */}
+        <div className="hidden sm:flex items-center gap-1">
           <button
             type="button"
             data-testid="admin-switch-to-datasets-btn"
             onClick={() => switchAdminView('datasets')}
-            className="px-2 py-1 rounded-[7px] text-[10px] font-bold uppercase tracking-wider bg-white/90 text-[#6d28d9] border border-[#8b5cf6] hover:bg-[#ede9fe] flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
-            title="Switch to DataSet Value Panel"
+            className="px-2 py-0.5 rounded-[5px] text-[9px] font-bold uppercase bg-[#a78bfa]/16 text-[#ddd6fe] border border-[#a78bfa]/45 hover:bg-[#a78bfa]/26 cursor-pointer"
           >
-            <Sliders size={11} />
             DataSets
           </button>
-          {/* Switch to Worlds Browser */}
           <button
             type="button"
             data-testid="admin-switch-to-worlds-btn"
             onClick={() => switchAdminView('worlds')}
-            className="px-2 py-1 rounded-[7px] text-[10px] font-bold uppercase tracking-wider bg-white/90 text-[#1d4ed8] border border-[#3b82f6] hover:bg-[#dbeafe] flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
-            title="Switch to Server Worlds Browser"
+            className="px-2 py-0.5 rounded-[5px] text-[9px] font-bold uppercase bg-[#38bdf8]/16 text-[#7dd3fc] border border-[#38bdf8]/45 hover:bg-[#38bdf8]/26 cursor-pointer"
           >
-            <Globe size={11} />
             Server Worlds
           </button>
-          {/* Switch to Entity Management */}
           <button
             type="button"
             data-testid="admin-switch-to-entities-btn"
             onClick={() => switchAdminView('entities')}
-            className="px-2 py-1 rounded-[7px] text-[10px] font-bold uppercase tracking-wider bg-white/90 text-[#0e7490] border border-[#06b6d4] hover:bg-[#cffafe] flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
-            title="Switch to Entity Management"
+            className="px-2 py-0.5 rounded-[5px] text-[9px] font-bold uppercase bg-[#2dd4bf]/16 text-[#99f6e4] border border-[#2dd4bf]/45 hover:bg-[#2dd4bf]/26 cursor-pointer"
           >
-            <Users size={11} />
             Entities
-          </button>
-          {/* SysEdit Admin World Restriction Bypass Toggle */}
-          <button
-            type="button"
-            data-testid="admin-sysedit-toggle"
-            onClick={() => onToggleAdminWorldEdit?.(!adminWorldEdit, adminBrushItemId)}
-            title="Bypass world ownership & lock restrictions to edit any world freely"
-            className={`px-2 py-1 rounded-[7px] text-[10px] font-bold uppercase tracking-wider border transition-colors flex items-center gap-1 cursor-pointer ${
-              adminWorldEdit
-                ? 'bg-[#fed7aa] text-[#9a3412] border-[#c2410c]'
-                : 'bg-white/80 text-[#091e3a] border-[#4172a3] hover:bg-white'
-            }`}
-          >
-            <Wand2 size={11} />
-            {adminWorldEdit ? 'SysEdit ON' : 'SysEdit'}
-          </button>
-
-          {/* Undo Last Batch Button */}
-          {lastBatchSnapshot && (
-            <button
-              type="button"
-              data-testid="admin-undo-batch-btn"
-              onClick={handleUndoLastBatch}
-              className="px-2 py-1 rounded-[7px] text-[10px] font-bold uppercase tracking-wider bg-[#fef3c7]/90 text-[#92400e] border border-[#b45309] hover:bg-[#fde68a] flex items-center gap-1 cursor-pointer"
-              title="Undo last item or batch property update"
-            >
-              <Undo2 size={11} />
-              Undo ({lastBatchSnapshot.length})
-            </button>
-          )}
-
-          {/* Quick +500 Gems */}
-          <button
-            type="button"
-            onClick={() => {
-              onAdminAction?.({ action: 'grant_gems', gems: 500 });
-              showToast('Granted +500 Gems');
-            }}
-            className="px-2 py-1 rounded-[7px] text-[10px] font-bold uppercase bg-white/80 text-[#92400e] border border-[#b45309] hover:bg-[#fef3c7] inline-flex items-center gap-1 cursor-pointer"
-          >
-            <span>+500</span>
-            <RedGemIcon className="w-3 h-3 shrink-0" />
-          </button>
-
-          {/* Quick Insta-Grow */}
-          <button
-            type="button"
-            onClick={() => {
-              onAdminAction?.({ action: 'grow_all_trees' });
-              showToast(`Matured all plants in ${worldName ?? 'world'}`);
-            }}
-            className="px-2 py-1 rounded-[7px] text-[10px] font-bold uppercase bg-white/80 text-[#047857] border border-[#16a34a] hover:bg-[#dcfce7] cursor-pointer"
-          >
-            Grow
-          </button>
-
-          {/* Rebuild NEXUS Action */}
-          <button
-            type="button"
-            data-testid="admin-rebuild-nexus-btn"
-            onClick={() => {
-              onAdminAction?.({ action: 'rebuild_nexus' });
-              showToast('Rebuilt NEXUS hub to latest Sci-Fi deck layout');
-            }}
-            className="px-2 py-1 rounded-[7px] text-[10px] font-bold uppercase tracking-wider bg-white/80 text-[#0369a1] border border-[#0284c7] hover:bg-[#dbeafe] flex items-center gap-1 cursor-pointer"
-            title="Re-stamp NEXUS Sci-Fi Floating Platform layout without wiping player worlds"
-          >
-            <RefreshCw size={10} />
-            NEXUS
-          </button>
-
-          {/* Clear Inventory Action */}
-          <button
-            type="button"
-            data-testid="admin-clear-inventory-btn"
-            onClick={() => {
-              onAdminAction?.({ action: 'clear_inventory' });
-              showToast('Cleared inventory (retained Fist & Wrench)');
-            }}
-            className="px-2 py-1 rounded-[7px] text-[10px] font-bold uppercase tracking-wider bg-white/80 text-[#b91c1c] border border-[#dc2626] hover:bg-[#fee2e2] flex items-center gap-1 cursor-pointer"
-            title="Clear all items from your Backpack (retains Fist and Tinker Wrench)"
-          >
-            <Trash2 size={10} />
-            Clear Inv
-          </button>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 text-[#23476d] hover:text-[#091e3a] rounded-[6px] cursor-pointer"
-            title="Close Catalogue"
-          >
-            <X size={15} />
           </button>
         </div>
       </div>
 
       {/* Status Toast */}
       {statusToast && (
-        <div className="px-3 py-1.5 bg-[#dcfce7] border-b border-[#16a34a] text-[#14532d] text-[11px] font-medium flex items-center justify-between shrink-0">
+        <div className="px-3 py-1.5 bg-[#34d399]/18 border-b border-[#34d399]/50 text-[#6ee7b7] text-[11px] font-medium flex items-center justify-between shrink-0">
           <span>{statusToast}</span>
           <button
             type="button"
             onClick={() => setStatusToast(null)}
-            className="text-[#14532d]/70 hover:text-[#0f172a]"
+            className="text-[#6ee7b7]/80 hover:text-[#ecf6ff] cursor-pointer"
           >
             <X size={12} />
           </button>
         </div>
       )}
 
-      {/* Search Bar & Multi-Select Toggle */}
-      <div className="p-2.5 bg-[#d4e8fb]/45 border-b border-[#4172a3]/60 flex flex-col gap-2 shrink-0">
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1">
-            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#23476d]" />
-            <input
-              data-testid="admin-catalog-search"
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search items by name or ID..."
-              className="hud-input w-full pl-8 pr-7 py-1.5 text-xs"
-            />
-            {searchQuery && (
+      {/* ========================================================================
+          STEP 2B: FULL-SCREEN MULTI-SET BATCH EDITOR SUB-VIEW
+         ======================================================================== */}
+      {showBatchModal ? (
+        <div
+          data-testid="admin-batch-modal"
+          className="flex-1 min-h-0 flex flex-col bg-[#091326] overflow-hidden"
+        >
+          <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-3 text-xs">
+            {/* 1-Click Standard Baseline Preset */}
+            <div className="p-3 rounded-[9px] bg-[#f5b942]/16 border border-[#f5b942]/60 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="font-bold text-[#fde68a] text-xs">
+                  Standard Block Baseline Preset
+                </div>
+                <div className="text-[11px] text-[#f5d08a]">
+                  Sets 12.5% Self-Drop (1× own ID), 0 Gems, 1 XP across all {selectedIds.size} selected items
+                </div>
+              </div>
               <button
                 type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#23476d] hover:text-[#091e3a]"
+                data-testid="batch-preset-baseline-btn"
+                onClick={applyStandardBaselinePreset}
+                className="px-3 py-1.5 rounded-[7px] bg-[#d97706] text-white border border-[#f5b942] font-bold text-[10px] uppercase tracking-wider shrink-0 hover:bg-[#b45309] cursor-pointer"
               >
-                <X size={12} />
+                Apply Baseline
               </button>
+            </div>
+
+            {/* Responsive Grid for Batch Fields (1 col Portrait, 2 cols Landscape) */}
+            <div className={`grid gap-2.5 ${isPortrait ? 'grid-cols-1' : 'grid-cols-2'}`}>
+              {/* Hardness */}
+              <div className="p-2.5 rounded-[8px] bg-[#101f3d]/90 border border-[#2c537e] flex items-center justify-between gap-2">
+                <label className="flex items-center gap-2 cursor-pointer text-[#ecf6ff]">
+                  <input
+                    type="checkbox"
+                    checked={applyHardness}
+                    onChange={(e) => setApplyHardness(e.target.checked)}
+                    className="accent-[#38bdf8]"
+                  />
+                  <span className="font-semibold">Hardness (Hits to Break)</span>
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  disabled={!applyHardness}
+                  value={batchHardness}
+                  onChange={(e) => setBatchHardness(Number(e.target.value))}
+                  className="hud-input w-20 px-2 py-1 font-mono text-right disabled:opacity-45"
+                />
+              </div>
+
+              {/* Rarity */}
+              <div className="p-2.5 rounded-[8px] bg-[#101f3d]/90 border border-[#2c537e] flex items-center justify-between gap-2">
+                <label className="flex items-center gap-2 cursor-pointer text-[#ecf6ff]">
+                  <input
+                    type="checkbox"
+                    checked={applyRarity}
+                    onChange={(e) => setApplyRarity(e.target.checked)}
+                    className="accent-[#38bdf8]"
+                  />
+                  <span className="font-semibold">Rarity Tier</span>
+                </label>
+                <select
+                  disabled={!applyRarity}
+                  value={batchRarity}
+                  onChange={(e) => setBatchRarity(e.target.value as ItemRarity)}
+                  className="hud-input w-28 px-1.5 py-1 text-xs disabled:opacity-45"
+                >
+                  <option value="common">Common</option>
+                  <option value="uncommon">Uncommon</option>
+                  <option value="rare">Rare</option>
+                  <option value="epic">Epic</option>
+                </select>
+              </div>
+
+              {/* XP Value */}
+              <div className="p-2.5 rounded-[8px] bg-[#101f3d]/90 border border-[#2c537e] flex items-center justify-between gap-2">
+                <label className="flex items-center gap-2 cursor-pointer text-[#ecf6ff]">
+                  <input
+                    data-testid="batch-apply-xp"
+                    type="checkbox"
+                    checked={applyXp}
+                    onChange={(e) => setApplyXp(e.target.checked)}
+                    className="accent-[#38bdf8]"
+                  />
+                  <span className="font-semibold">XP Value</span>
+                </label>
+                <input
+                  data-testid="batch-input-xp"
+                  type="number"
+                  min={0}
+                  max={200}
+                  disabled={!applyXp}
+                  value={batchXp}
+                  onChange={(e) => setBatchXp(Number(e.target.value))}
+                  className="hud-input w-20 px-2 py-1 font-mono text-right disabled:opacity-45"
+                />
+              </div>
+
+              {/* Gem Value */}
+              <div className="p-2.5 rounded-[8px] bg-[#101f3d]/90 border border-[#2c537e] flex items-center justify-between gap-2">
+                <label className="flex items-center gap-2 cursor-pointer text-[#ecf6ff]">
+                  <input
+                    data-testid="batch-apply-gems"
+                    type="checkbox"
+                    checked={applyGems}
+                    onChange={(e) => setApplyGems(e.target.checked)}
+                    className="accent-[#38bdf8]"
+                  />
+                  <span className="font-semibold">Gem Drop Value</span>
+                </label>
+                <input
+                  data-testid="batch-input-gems"
+                  type="number"
+                  min={0}
+                  max={100}
+                  disabled={!applyGems}
+                  value={batchGems}
+                  onChange={(e) => setBatchGems(Number(e.target.value))}
+                  className="hud-input w-20 px-2 py-1 font-mono text-right disabled:opacity-45"
+                />
+              </div>
+            </div>
+
+            {/* Drop Table (Per-Item Self-Drop + Optional Extra Drops) */}
+            <div className="p-3 rounded-[8px] bg-[#101f3d]/90 border border-[#2c537e] space-y-2.5">
+              <label className="flex items-center gap-2 cursor-pointer text-[#ecf6ff]">
+                <input
+                  data-testid="batch-apply-drops"
+                  type="checkbox"
+                  checked={applyDrops}
+                  onChange={(e) => setApplyDrops(e.target.checked)}
+                  className="accent-[#38bdf8]"
+                />
+                <span className="font-bold">Overwrite Drop Table</span>
+              </label>
+
+              {applyDrops && (
+                <div className="space-y-2.5 pt-2 border-t border-[#25446b]">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <label className="flex items-center gap-1.5 text-xs text-[#ecf6ff] font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={batchSelfDropMode}
+                        onChange={(e) => setBatchSelfDropMode(e.target.checked)}
+                        className="accent-[#34d399]"
+                      />
+                      Per-Item Self-Drop (Own ID)
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        step="0.005"
+                        min={0}
+                        max={1}
+                        disabled={!batchSelfDropMode}
+                        value={batchSelfDropChance}
+                        onChange={(e) => setBatchSelfDropChance(Number(e.target.value))}
+                        className="hud-input w-20 px-2 py-1 text-xs font-mono text-right"
+                      />
+                      <span className="text-[10px] text-[#96b7d8] font-bold">chance (0–1)</span>
+                    </div>
+                  </div>
+
+                  {/* Shared Extra Drops */}
+                  {batchExtraDrops.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {batchExtraDrops.map((d, i) => {
+                        const it = CATALOG[d.itemId];
+                        return (
+                          <div
+                            key={`${d.itemId}-${i}`}
+                            className="flex items-center justify-between bg-[#071122] border border-[#2c537e] px-2.5 py-1.5 rounded-[7px] text-xs"
+                          >
+                            <span className="truncate font-semibold text-[#ecf6ff]">
+                              {it?.name || `#${d.itemId}`}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="number"
+                                step="0.05"
+                                min={0}
+                                max={1}
+                                value={d.chance}
+                                onChange={(e) => {
+                                  const v = Number(e.target.value);
+                                  setBatchExtraDrops((prev) =>
+                                    prev.map((x, idx) =>
+                                      idx === i ? { ...x, chance: v } : x
+                                    )
+                                  );
+                                }}
+                                className="hud-input w-14 px-1.5 py-0.5 font-mono text-right"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setBatchExtraDrops((prev) =>
+                                    prev.filter((_, idx) => idx !== i)
+                                  )
+                                }
+                                className="text-[#f87171] hover:text-[#fca5a5] cursor-pointer"
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Search by Name for Batch Extra Drop */}
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={batchDropSearch}
+                      onChange={(e) => setBatchDropSearch(e.target.value)}
+                      placeholder="Add shared extra drop by name..."
+                      className="hud-input w-full px-2.5 py-1.5 text-xs"
+                    />
+                    {batchDropSearch.trim().length > 0 && (
+                      <div className="mt-1 grid grid-cols-2 sm:grid-cols-3 gap-1 max-h-32 overflow-y-auto p-1.5 bg-[#071122] border border-[#2c537e] rounded-[8px]">
+                        {batchDropMatches.map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => {
+                              setBatchExtraDrops((prev) => [
+                                ...prev,
+                                { itemId: m.id, chance: 0.125, minQty: 1, maxQty: 1 },
+                              ]);
+                              setBatchDropSearch('');
+                            }}
+                            className="flex items-center gap-1.5 p-1.5 rounded-[6px] hover:bg-[#1a3360] text-left text-[11px] text-[#ecf6ff] truncate cursor-pointer"
+                          >
+                            <img
+                              src={getItemIconUrl(m.id)}
+                              alt={m.name}
+                              className="w-4 h-4 object-contain"
+                              style={{ imageRendering: 'pixelated' }}
+                              referrerPolicy="no-referrer"
+                            />
+                            <span className="truncate">{m.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Confirmation Summary Banner */}
+            {batchConfirmPending && (
+              <div className="p-3 rounded-[8px] bg-[#f5b942]/18 border border-[#f5b942] text-xs space-y-1">
+                <div className="font-bold text-[#fde68a] flex items-center gap-1.5">
+                  <AlertTriangle size={14} />
+                  Confirm Batch Update to {selectedIds.size} Selected Items?
+                </div>
+                <div className="text-[#f5d08a] text-[11px]">
+                  {[
+                    applyHardness ? `Hardness = ${batchHardness}` : null,
+                    applyRarity ? `Rarity = ${batchRarity}` : null,
+                    applyXp ? `XP = ${batchXp}` : null,
+                    applyGems ? `Gems = ${batchGems}` : null,
+                    applyDrops
+                      ? `Drops = ${
+                          batchSelfDropMode
+                            ? `${(batchSelfDropChance * 100).toFixed(1)}% Self-Drop`
+                            : 'Custom'
+                        }`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </div>
+              </div>
             )}
           </div>
 
-          <button
-            type="button"
-            data-testid="admin-multiselect-toggle"
-            onClick={() => {
-              if (multiSelectMode) {
-                setMultiSelectMode(false);
-                setSelectedIds(new Set());
-              } else {
-                setMultiSelectMode(true);
-                setInspectedItemId(null);
-              }
-            }}
-            className={`px-2.5 py-1.5 rounded-[8px] text-[11px] font-bold uppercase tracking-wider border transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${
-              multiSelectMode
-                ? 'bg-[#c2410c] text-white border-[#9a3412]'
-                : 'bg-white/80 text-[#091e3a] border-[#4172a3] hover:border-[#0284c7]'
-            }`}
-          >
-            <Check size={12} />
-            {multiSelectMode ? `Selecting (${selectedIds.size})` : 'Multi-Select'}
-          </button>
-        </div>
-
-        {/* Category & Audit Filter Chips */}
-        <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
-          {(
-            [
-              { id: 'all', label: 'All' },
-              { id: 'foreground', label: 'Blocks' },
-              { id: 'farmable', label: 'Farmables' },
-              { id: 'crop', label: 'Crops' },
-              { id: 'seed', label: 'Seeds' },
-              { id: 'misc', label: 'Misc' },
-              { id: 'background', label: 'Walls' },
-              { id: 'interactive', label: 'Interactive' },
-              { id: 'wearable', label: 'Gear' },
-              { id: 'audit_non_baseline', label: 'Non-Baseline' },
-              { id: 'audit_edited', label: 'Edited' },
-              { id: 'audit_missing_drops', label: 'No Drops' },
-            ] as { id: FilterCategory; label: string }[]
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              data-testid={`admin-filter-${tab.id}`}
-              onClick={() => setCategoryFilter(tab.id)}
-              className={`px-2 py-0.5 rounded-[6px] text-[10px] font-semibold uppercase tracking-wider whitespace-nowrap border transition-colors cursor-pointer ${
-                categoryFilter === tab.id
-                  ? 'bg-[#0284c7] text-white border-[#164e7a]'
-                  : 'bg-white/75 text-[#23476d] border-[#4172a3] hover:text-[#091e3a]'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Persistent Multi-Select Action Bar */}
-      {multiSelectMode && (
-        <div
-          data-testid="admin-multiselect-bar"
-          className="px-3 py-2 bg-[#fef3c7]/90 border-b border-[#b45309] flex items-center justify-between gap-2 shrink-0"
-        >
-          <div className="flex items-center gap-2 text-xs">
-            <span className="font-bold text-[#92400e]">{selectedIds.size} selected</span>
+          <div className="px-3 py-2.5 bg-[#0c182f]/95 border-t border-[#2c537e] flex items-center justify-between gap-2 shrink-0">
             <button
               type="button"
               onClick={() => {
-                setSelectedIds((prev) => {
-                  const next = new Set(prev);
-                  filteredItems.forEach((i) => next.add(i.id));
-                  return next;
-                });
+                setShowBatchModal(false);
+                setBatchConfirmPending(false);
               }}
-              className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-[6px] bg-white/90 border border-[#4172a3] text-[#091e3a] hover:bg-white cursor-pointer"
+              className="px-3 py-1.5 rounded-[8px] text-xs font-bold uppercase bg-[#132548] border border-[#2c537e] text-[#d4e8fb] hover:text-[#ecf6ff] hover:border-[#38bdf8]/60 cursor-pointer"
             >
-              +Filtered ({filteredItems.length})
+              ← Back to Selection
             </button>
-            {selectedIds.size > 0 && (
+
+            {!batchConfirmPending ? (
               <button
                 type="button"
-                onClick={() => setSelectedIds(new Set())}
-                className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-[6px] bg-white/90 border border-[#4172a3] text-[#23476d] hover:text-[#091e3a] cursor-pointer"
-              >
-                Clear
-              </button>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              data-testid="admin-multiset-btn"
-              disabled={selectedIds.size === 0}
-              onClick={openMultiSetModal}
-              className={`px-3 py-1 rounded-[7px] text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
-                selectedIds.size > 0
-                  ? 'bg-[#16a34a] text-white hover:bg-[#15803d]'
-                  : 'bg-[#b8d4ee] text-[#23476d] cursor-not-allowed'
-              }`}
-            >
-              Multi Set ({selectedIds.size})
-            </button>
-            <button
-              type="button"
-              data-testid="admin-multiselect-cancel"
-              onClick={() => {
-                setSelectedIds(new Set());
-                setMultiSelectMode(false);
-              }}
-              className="px-2.5 py-1 rounded-[7px] text-[11px] font-bold uppercase tracking-wider bg-white/85 border border-[#4172a3] text-[#23476d] hover:text-[#091e3a] cursor-pointer"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Main 5+ Items Per Row Texture-First Grid */}
-      <div className="flex-1 overflow-y-auto p-2.5 min-h-0">
-        <div
-          data-testid="admin-catalog-grid"
-          className="grid grid-cols-5 sm:grid-cols-6 gap-1.5"
-        >
-          {filteredItems.map((item) => {
-            const isSelected = selectedIds.has(item.id);
-            const isEdited = Boolean(gameConfig.itemOverrides?.[item.id]);
-            const isBrush = adminWorldEdit && adminBrushItemId === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                data-testid={`admin-catalog-tile-${item.id}`}
-                onClick={() => handleTileTap(item)}
-                title={`${item.name} (#${item.id}) — Hits: ${item.hardness}, XP: ${item.xpValue ?? 1}, Gems: ${item.gemValue ?? 0}`}
-                className={`relative group flex flex-col items-center justify-center p-1.5 rounded-[8px] border transition-all cursor-pointer ${
-                  isSelected
-                    ? 'bg-[#fef3c7]/90 border-[#b45309] ring-1 ring-[#b45309]'
-                    : isBrush
-                    ? 'bg-[#dbeafe]/90 border-[#0284c7]'
-                    : 'bg-white/75 border-[#4172a3] hover:border-[#0284c7] hover:bg-white/95'
+                data-testid="batch-review-confirm-btn"
+                disabled={!anyBatchFieldChecked}
+                onClick={() => setBatchConfirmPending(true)}
+                className={`px-4 py-1.5 rounded-[8px] text-xs font-bold uppercase border cursor-pointer ${
+                  anyBatchFieldChecked
+                    ? 'bg-[#0284c7] text-white border-[#38bdf8] hover:bg-[#0369a1]'
+                    : 'bg-[#101f3d] text-[#6d8fb4] border-[#25446b] cursor-not-allowed'
                 }`}
               >
-                {/* Selection Checkmark Badge */}
-                {multiSelectMode && (
-                  <div
-                    className={`absolute top-1 right-1 w-3.5 h-3.5 rounded-[4px] flex items-center justify-center border ${
-                      isSelected
-                        ? 'bg-[#b45309] border-[#92400e] text-white'
-                        : 'bg-white/80 border-[#4172a3]'
-                    }`}
-                  >
-                    {isSelected && <Check size={10} strokeWidth={3} />}
-                  </div>
-                )}
-
-                {/* Admin Edited Dot */}
-                {isEdited && !multiSelectMode && (
-                  <span
-                    className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#b45309]"
-                    title="Modified override active"
-                  />
-                )}
-
-                {/* Crisp Pixel-Art Texture Icon */}
-                <div className="w-9 h-9 flex items-center justify-center">
+                Apply to {selectedIds.size} Items
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid="batch-execute-confirm-btn"
+                onClick={executeBatchUpdate}
+                className="px-4 py-1.5 rounded-[8px] text-xs font-bold uppercase bg-[#059669] text-white border border-[#34d399] hover:bg-[#047857] cursor-pointer"
+              >
+                Confirm & Save ({selectedIds.size})
+              </button>
+            )}
+          </div>
+        </div>
+      ) : inspectedItem && !multiSelectMode ? (
+        /* ========================================================================
+           STEP 2A: FULL-SCREEN SINGLE-ITEM INSPECTOR SUB-VIEW
+           ======================================================================== */
+        <div
+          data-testid="admin-single-inspector"
+          className="flex-1 min-h-0 flex flex-col bg-[#091326] overflow-hidden"
+        >
+          <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-3">
+            {/* Item Identity & Quick Admin Actions Header Card */}
+            <div className="p-3 rounded-[9px] bg-[#101f3d]/90 border border-[#38bdf8]/55 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-12 h-12 rounded-[9px] bg-[#071122] border border-[#2c537e] flex items-center justify-center shrink-0">
                   <img
-                    src={getItemIconUrl(item.id)}
-                    alt={item.name}
-                    className="w-8 h-8 object-contain"
+                    src={getItemIconUrl(inspectedItem.id)}
+                    alt={inspectedItem.name}
+                    className="w-9 h-9 object-contain"
                     style={{ imageRendering: 'pixelated' }}
                     referrerPolicy="no-referrer"
                   />
                 </div>
-
-                {/* Minimized 1-line truncated name */}
-                <span className="w-full text-[9px] leading-tight text-[#091e3a] truncate text-center mt-1 font-semibold">
-                  {item.name}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {filteredItems.length === 0 && (
-          <div className="py-12 text-center text-xs text-[#23476d]">
-            No items match your current filter.
-          </div>
-        )}
-      </div>
-
-      {/* Single-Item Inspector Drawer */}
-      {inspectedItem && !multiSelectMode && (
-        <div
-          data-testid="admin-single-inspector"
-          className="border-t-2 border-[#2c5885] bg-[#dcecfb]/92 backdrop-blur-md p-3 flex flex-col gap-2.5 max-h-[65%] overflow-y-auto shadow-xl shrink-0"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-10 h-10 rounded-[8px] bg-white/85 border border-[#4172a3] flex items-center justify-center shrink-0">
-                <img
-                  src={getItemIconUrl(inspectedItem.id)}
-                  alt={inspectedItem.name}
-                  className="w-8 h-8 object-contain"
-                  style={{ imageRendering: 'pixelated' }}
-                  referrerPolicy="no-referrer"
-                />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-[#091e3a] truncate">
-                    {inspectedItem.name}
-                  </span>
-                  <span className="text-[10px] font-mono text-[#23476d]">
-                    #{inspectedItem.id}
-                  </span>
-                </div>
-                <div className="text-[10px] text-[#23476d] uppercase tracking-wider">
-                  {inspectedItem.category}
-                  {inspectedItem.farmableTier ? ` · Farmable T${inspectedItem.farmableTier}` : ''}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                data-testid="inspector-grant-btn"
-                onClick={() => {
-                  onAdminAction?.({
-                    action: 'grant_item',
-                    itemId: inspectedItem.id,
-                    qty: 50,
-                  });
-                  showToast(`Granted 50× ${inspectedItem.name}`);
-                }}
-                className="px-2 py-1 rounded-[7px] text-[10px] font-bold uppercase bg-[#dcfce7] text-[#14532d] border border-[#16a34a] hover:bg-[#bbf7d0] cursor-pointer"
-              >
-                +50
-              </button>
-              <button
-                type="button"
-                data-testid="inspector-delete-slot-btn"
-                onClick={() => {
-                  onAdminAction?.({
-                    action: 'delete_inventory_slot',
-                    itemId: inspectedItem.id,
-                  });
-                  showToast(`Deleted ${inspectedItem.name} slot from Backpack`);
-                }}
-                title="Delete this item's slot from your Backpack"
-                className="px-2 py-1 rounded-[7px] text-[10px] font-bold uppercase bg-[#fee2e2] text-[#991b1b] border border-[#dc2626] hover:bg-[#fecaca] cursor-pointer"
-              >
-                Del Slot
-              </button>
-              <button
-                type="button"
-                data-testid="inspector-brush-btn"
-                onClick={() => {
-                  onToggleAdminWorldEdit?.(true, inspectedItem.id);
-                  showToast(`SysEdit brush set to ${inspectedItem.name}`);
-                }}
-                className="px-2 py-1 rounded-[7px] text-[10px] font-bold uppercase bg-[#dbeafe] text-[#0369a1] border border-[#0284c7] hover:bg-[#bfdbfe] cursor-pointer"
-              >
-                Brush
-              </button>
-              <button
-                type="button"
-                onClick={() => setInspectedItemId(null)}
-                className="p-1 text-[#23476d] hover:text-[#091e3a] cursor-pointer"
-              >
-                <X size={15} />
-              </button>
-            </div>
-          </div>
-
-          {/* Core Numeric Properties */}
-          <div className="grid grid-cols-4 gap-2">
-            <div>
-              <label className="block text-[9px] uppercase text-[#23476d] font-semibold mb-0.5">
-                Hardness (Hits)
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={20}
-                value={editHardness}
-                onChange={(e) => setEditHardness(Number(e.target.value))}
-                className="hud-input w-full px-2 py-1 text-xs font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-[9px] uppercase text-[#23476d] font-semibold mb-0.5">
-                Rarity
-              </label>
-              <select
-                value={editRarity}
-                onChange={(e) => setEditRarity(e.target.value as ItemRarity)}
-                className="hud-input w-full px-1.5 py-1 text-xs"
-              >
-                <option value="common">Common</option>
-                <option value="uncommon">Uncommon</option>
-                <option value="rare">Rare</option>
-                <option value="epic">Epic</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-[9px] uppercase text-[#23476d] font-semibold mb-0.5">
-                XP Value
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={200}
-                value={editXp}
-                onChange={(e) => setEditXp(Number(e.target.value))}
-                className="hud-input w-full px-2 py-1 text-xs font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-[9px] uppercase text-[#23476d] font-semibold mb-0.5">
-                Gem Drop
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={editGems}
-                onChange={(e) => setEditGems(Number(e.target.value))}
-                className="hud-input w-full px-2 py-1 text-xs font-mono"
-              />
-            </div>
-          </div>
-
-          {inspectedItem.category === 'seed' && (
-            <div>
-              <label className="block text-[9px] uppercase text-[#23476d] font-semibold mb-0.5">
-                Growth Time (Seconds)
-              </label>
-              <input
-                type="number"
-                min={5}
-                max={3600}
-                value={editGrowthTimeSec}
-                onChange={(e) => setEditGrowthTimeSec(Number(e.target.value))}
-                className="hud-input w-32 px-2 py-1 text-xs font-mono"
-              />
-            </div>
-          )}
-
-          {/* Drop Table & Search-by-Name Extra Item Adder */}
-          <div className="border-t border-[#4172a3]/35 pt-2">
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[#23476d]">
-                Drop Table ({editDrops.length})
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditXp(1);
-                  setEditGems(0);
-                  setEditDrops([
-                    { itemId: inspectedItem.id, chance: 0.125, minQty: 1, maxQty: 1 },
-                  ]);
-                }}
-                className="text-[10px] font-semibold text-[#92400e] hover:underline cursor-pointer"
-              >
-                Set 12.5% Baseline
-              </button>
-            </div>
-
-            <div className="space-y-1.5 max-h-28 overflow-y-auto pr-1">
-              {editDrops.map((drop, idx) => {
-                const dropItem = CATALOG[drop.itemId];
-                return (
-                  <div
-                    key={`${drop.itemId}-${idx}`}
-                    className="flex items-center gap-1.5 bg-white/85 px-2 py-1 rounded-[7px] border border-[#4172a3] text-[11px]"
-                  >
-                    {dropItem && (
-                      <img
-                        src={getItemIconUrl(drop.itemId)}
-                        alt={dropItem.name}
-                        className="w-4 h-4 object-contain"
-                        style={{ imageRendering: 'pixelated' }}
-                        referrerPolicy="no-referrer"
-                      />
-                    )}
-                    <span className="flex-1 truncate text-[#091e3a]">
-                      {dropItem ? dropItem.name : `ID #${drop.itemId}`}
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm font-bold text-[#ecf6ff]">
+                      {inspectedItem.name}
                     </span>
-                    <label className="text-[9px] text-[#23476d]">Chance</label>
-                    <input
-                      type="number"
-                      step="0.005"
-                      min={0}
-                      max={1}
-                      value={drop.chance}
-                      onChange={(e) => {
-                        const val = Number(e.target.value);
-                        setEditDrops((prev) =>
-                          prev.map((d, i) => (i === idx ? { ...d, chance: val } : d))
-                        );
-                      }}
-                      className="hud-input w-14 px-1 py-0.5 text-[10px] font-mono text-right"
-                    />
-                    <label className="text-[9px] text-[#23476d]">Max</label>
+                    <span className="px-1.5 py-0.5 rounded-[4px] bg-[#38bdf8]/18 border border-[#38bdf8]/50 text-[10px] font-mono font-bold text-[#7dd3fc]">
+                      ID #{inspectedItem.id}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-[#96b7d8] uppercase tracking-wider font-semibold mt-0.5">
+                    {inspectedItem.category}
+                    {inspectedItem.farmableTier ? ` · Farmable Tier ${inspectedItem.farmableTier}` : ''}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  data-testid="inspector-grant-btn"
+                  onClick={() => {
+                    onAdminAction?.({
+                      action: 'grant_item',
+                      itemId: inspectedItem.id,
+                      qty: 50,
+                    });
+                    showToast(`Granted 50× ${inspectedItem.name}`);
+                  }}
+                  className="px-3 py-1.5 rounded-[7px] text-xs font-bold uppercase bg-[#34d399]/18 text-[#6ee7b7] border border-[#34d399]/60 hover:bg-[#34d399]/28 cursor-pointer"
+                >
+                  +50 to Bag
+                </button>
+                <button
+                  type="button"
+                  data-testid="inspector-delete-slot-btn"
+                  onClick={() => {
+                    onAdminAction?.({
+                      action: 'delete_inventory_slot',
+                      itemId: inspectedItem.id,
+                    });
+                    showToast(`Deleted ${inspectedItem.name} slot from Backpack`);
+                  }}
+                  title="Delete this item's slot from your Backpack"
+                  className="px-3 py-1.5 rounded-[7px] text-xs font-bold uppercase bg-[#f87171]/18 text-[#fca5a5] border border-[#f87171]/60 hover:bg-[#f87171]/28 cursor-pointer"
+                >
+                  Del Slot
+                </button>
+                <button
+                  type="button"
+                  data-testid="inspector-brush-btn"
+                  onClick={() => {
+                    onToggleAdminWorldEdit?.(true, inspectedItem.id);
+                    showToast(`SysEdit brush set to ${inspectedItem.name}`);
+                  }}
+                  className="px-3 py-1.5 rounded-[7px] text-xs font-bold uppercase bg-[#38bdf8]/18 text-[#7dd3fc] border border-[#38bdf8]/60 hover:bg-[#38bdf8]/28 cursor-pointer"
+                >
+                  SysEdit Brush
+                </button>
+              </div>
+            </div>
+
+            {/* Responsive 2-Column Split in Landscape, 1-Column Stack in Portrait */}
+            <div className={`grid gap-3 ${isPortrait ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'}`}>
+              {/* Left Column: Core Numeric Properties */}
+              <div className="p-3 rounded-[9px] bg-[#101f3d]/90 border border-[#2c537e] flex flex-col gap-3">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#d4e8fb]">
+                  1. Core Item Properties
+                </span>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[10px] uppercase text-[#96b7d8] font-bold mb-1">
+                      Hardness (Hits)
+                    </label>
                     <input
                       type="number"
                       min={1}
-                      max={50}
-                      value={drop.maxQty}
-                      onChange={(e) => {
-                        const val = Math.max(1, Number(e.target.value) || 1);
-                        setEditDrops((prev) =>
-                          prev.map((d, i) =>
-                            i === idx ? { ...d, minQty: 1, maxQty: val } : d
-                          )
-                        );
-                      }}
-                      className="hud-input w-10 px-1 py-0.5 text-[10px] font-mono text-right"
+                      max={20}
+                      value={editHardness}
+                      onChange={(e) => setEditHardness(Number(e.target.value))}
+                      className="hud-input w-full px-2.5 py-1.5 text-xs font-mono font-bold"
                     />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditDrops((prev) => prev.filter((_, i) => i !== idx))
-                      }
-                      className="text-[#dc2626] hover:text-[#991b1b] p-0.5 cursor-pointer"
-                    >
-                      <Trash2 size={12} />
-                    </button>
                   </div>
-                );
-              })}
-            </div>
+                  <div>
+                    <label className="block text-[10px] uppercase text-[#96b7d8] font-bold mb-1">
+                      Rarity Tier
+                    </label>
+                    <select
+                      value={editRarity}
+                      onChange={(e) => setEditRarity(e.target.value as ItemRarity)}
+                      className="hud-input w-full px-2 py-1.5 text-xs font-bold"
+                    >
+                      <option value="common">Common</option>
+                      <option value="uncommon">Uncommon</option>
+                      <option value="rare">Rare</option>
+                      <option value="epic">Epic</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] uppercase text-[#96b7d8] font-bold mb-1">
+                      XP Value
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={200}
+                      value={editXp}
+                      onChange={(e) => setEditXp(Number(e.target.value))}
+                      className="hud-input w-full px-2.5 py-1.5 text-xs font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] uppercase text-[#96b7d8] font-bold mb-1">
+                      Gem Drop Value
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={editGems}
+                      onChange={(e) => setEditGems(Number(e.target.value))}
+                      className="hud-input w-full px-2.5 py-1.5 text-xs font-mono font-bold"
+                    />
+                  </div>
+                </div>
 
-            {/* Search by Name to Add Extra Item Drop */}
-            <div className="mt-2">
-              <div className="relative">
-                <Search
-                  size={12}
-                  className="absolute left-2 top-1/2 -translate-y-1/2 text-[#23476d]"
-                />
-                <input
-                  data-testid="inspector-extra-drop-search"
-                  type="text"
-                  value={extraDropSearch}
-                  onChange={(e) => setExtraDropSearch(e.target.value)}
-                  placeholder="Add extra drop item: Search by name..."
-                  className="hud-input w-full pl-7 pr-6 py-1 text-[11px]"
-                />
-                {extraDropSearch && (
-                  <button
-                    type="button"
-                    onClick={() => setExtraDropSearch('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#23476d]"
-                  >
-                    <X size={11} />
-                  </button>
+                {inspectedItem.category === 'seed' && (
+                  <div className="pt-1 border-t border-[#25446b]">
+                    <label className="block text-[10px] uppercase text-[#96b7d8] font-bold mb-1">
+                      Seed Growth Time (Seconds)
+                    </label>
+                    <input
+                      type="number"
+                      min={5}
+                      max={3600}
+                      value={editGrowthTimeSec}
+                      onChange={(e) => setEditGrowthTimeSec(Number(e.target.value))}
+                      className="hud-input w-40 px-2.5 py-1.5 text-xs font-mono font-bold"
+                    />
+                  </div>
                 )}
               </div>
 
-              {extraDropSearch.trim().length > 0 && (
-                <div className="mt-1 grid grid-cols-3 gap-1 max-h-24 overflow-y-auto p-1 bg-white/90 border border-[#4172a3] rounded-[8px]">
-                  {extraDropMatches.map((match) => (
-                    <button
-                      key={match.id}
-                      type="button"
-                      data-testid={`inspector-add-drop-${match.id}`}
-                      onClick={() => {
-                        setEditDrops((prev) => [
-                          ...prev,
-                          { itemId: match.id, chance: 0.125, minQty: 1, maxQty: 1 },
-                        ]);
-                        setExtraDropSearch('');
-                      }}
-                      className="flex items-center gap-1.5 p-1 rounded-[6px] hover:bg-[#dbeafe] text-left text-[10px] text-[#091e3a] truncate cursor-pointer"
-                    >
-                      <img
-                        src={getItemIconUrl(match.id)}
-                        alt={match.name}
-                        className="w-4 h-4 object-contain shrink-0"
-                        style={{ imageRendering: 'pixelated' }}
-                        referrerPolicy="no-referrer"
-                      />
-                      <span className="truncate">{match.name}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Save / Reset Actions */}
-          <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#4172a3]/35">
-            <button
-              type="button"
-              onClick={handleResetSingleItem}
-              className="px-2.5 py-1 rounded-[7px] text-[10px] font-bold uppercase bg-white/80 text-[#23476d] hover:text-[#091e3a] border border-[#4172a3] flex items-center gap-1 cursor-pointer"
-            >
-              <RotateCcw size={11} />
-              Reset Default
-            </button>
-            <button
-              type="button"
-              data-testid="inspector-save-btn"
-              onClick={handleSaveSingleItem}
-              className="px-4 py-1 rounded-[7px] text-[11px] font-bold uppercase bg-[#0284c7] text-white hover:bg-[#0369a1] cursor-pointer"
-            >
-              Save Changes
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Multi Set Batch Property Editor Modal */}
-      {showBatchModal && (
-        <div
-          data-testid="admin-batch-modal"
-          className="fixed inset-0 z-50 bg-[#091e3a]/40 backdrop-blur-[2px] flex items-center justify-center p-4"
-        >
-          <div className="w-full max-w-md pixel-box !rounded-[12px] overflow-hidden flex flex-col max-h-[90vh] text-[#091e3a]">
-            <div className="pixel-box-header px-4 py-3 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Sliders size={15} className="text-[#c2410c]" />
-                <span className="text-xs font-bold uppercase tracking-wider text-[#091e3a]">
-                  Multi Set Batch Editor ({selectedIds.size} Items)
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowBatchModal(false);
-                  setBatchConfirmPending(false);
-                }}
-                className="text-[#23476d] hover:text-[#091e3a] cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="p-4 space-y-3 overflow-y-auto text-xs">
-              {/* 1-Click Standard Baseline Preset */}
-              <div className="p-2.5 rounded-[8px] bg-[#fef3c7]/90 border border-[#b45309] flex items-center justify-between gap-2">
-                <div>
-                  <div className="font-bold text-[#92400e] text-[11px]">
-                    Standard Block Baseline Preset
-                  </div>
-                  <div className="text-[10px] text-[#78350f]">
-                    Sets 12.5% Self-Drop (1× own ID), 0 Gems, 1 XP
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  data-testid="batch-preset-baseline-btn"
-                  onClick={applyStandardBaselinePreset}
-                  className="px-2.5 py-1.5 rounded-[7px] bg-[#b45309] text-white font-bold text-[10px] uppercase tracking-wider shrink-0 hover:bg-[#92400e] cursor-pointer"
-                >
-                  Apply Baseline
-                </button>
-              </div>
-
-              {/* Per-Field Checkboxes */}
-              <div className="space-y-2">
-                {/* Hardness */}
-                <div className="hud-subpanel flex items-center justify-between gap-2 p-2">
-                  <label className="flex items-center gap-2 cursor-pointer text-[#091e3a]">
-                    <input
-                      type="checkbox"
-                      checked={applyHardness}
-                      onChange={(e) => setApplyHardness(e.target.checked)}
-                      className="accent-[#0284c7]"
-                    />
-                    <span className="font-semibold">Hardness (Hits to Break)</span>
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={20}
-                    disabled={!applyHardness}
-                    value={batchHardness}
-                    onChange={(e) => setBatchHardness(Number(e.target.value))}
-                    className="hud-input w-20 px-2 py-1 font-mono text-right disabled:opacity-45"
-                  />
-                </div>
-
-                {/* Rarity */}
-                <div className="hud-subpanel flex items-center justify-between gap-2 p-2">
-                  <label className="flex items-center gap-2 cursor-pointer text-[#091e3a]">
-                    <input
-                      type="checkbox"
-                      checked={applyRarity}
-                      onChange={(e) => setApplyRarity(e.target.checked)}
-                      className="accent-[#0284c7]"
-                    />
-                    <span className="font-semibold">Rarity Tier</span>
-                  </label>
-                  <select
-                    disabled={!applyRarity}
-                    value={batchRarity}
-                    onChange={(e) => setBatchRarity(e.target.value as ItemRarity)}
-                    className="hud-input w-24 px-1.5 py-1 text-xs disabled:opacity-45"
+              {/* Right Column: Drop Table & Search-by-Name Extra Item Adder */}
+              <div className="p-3 rounded-[9px] bg-[#101f3d]/90 border border-[#2c537e] flex flex-col gap-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#d4e8fb]">
+                    2. Drop Table ({editDrops.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditXp(1);
+                      setEditGems(0);
+                      setEditDrops([
+                        { itemId: inspectedItem.id, chance: 0.125, minQty: 1, maxQty: 1 },
+                      ]);
+                    }}
+                    className="px-2 py-0.5 rounded-[5px] bg-[#f5b942]/18 border border-[#f5b942]/55 text-[10px] font-bold text-[#fde68a] hover:bg-[#f5b942]/28 cursor-pointer"
                   >
-                    <option value="common">Common</option>
-                    <option value="uncommon">Uncommon</option>
-                    <option value="rare">Rare</option>
-                    <option value="epic">Epic</option>
-                  </select>
+                    Set 12.5% Baseline
+                  </button>
                 </div>
 
-                {/* XP Value */}
-                <div className="hud-subpanel flex items-center justify-between gap-2 p-2">
-                  <label className="flex items-center gap-2 cursor-pointer text-[#091e3a]">
-                    <input
-                      data-testid="batch-apply-xp"
-                      type="checkbox"
-                      checked={applyXp}
-                      onChange={(e) => setApplyXp(e.target.checked)}
-                      className="accent-[#0284c7]"
-                    />
-                    <span className="font-semibold">XP Value</span>
-                  </label>
-                  <input
-                    data-testid="batch-input-xp"
-                    type="number"
-                    min={0}
-                    max={200}
-                    disabled={!applyXp}
-                    value={batchXp}
-                    onChange={(e) => setBatchXp(Number(e.target.value))}
-                    className="hud-input w-20 px-2 py-1 font-mono text-right disabled:opacity-45"
-                  />
-                </div>
-
-                {/* Gem Value */}
-                <div className="hud-subpanel flex items-center justify-between gap-2 p-2">
-                  <label className="flex items-center gap-2 cursor-pointer text-[#091e3a]">
-                    <input
-                      data-testid="batch-apply-gems"
-                      type="checkbox"
-                      checked={applyGems}
-                      onChange={(e) => setApplyGems(e.target.checked)}
-                      className="accent-[#0284c7]"
-                    />
-                    <span className="font-semibold">Gem Drop Value</span>
-                  </label>
-                  <input
-                    data-testid="batch-input-gems"
-                    type="number"
-                    min={0}
-                    max={100}
-                    disabled={!applyGems}
-                    value={batchGems}
-                    onChange={(e) => setBatchGems(Number(e.target.value))}
-                    className="hud-input w-20 px-2 py-1 font-mono text-right disabled:opacity-45"
-                  />
-                </div>
-
-                {/* Drop Table (Per-Item Self-Drop + Optional Extra Drops) */}
-                <div className="hud-subpanel p-2.5 space-y-2">
-                  <label className="flex items-center gap-2 cursor-pointer text-[#091e3a]">
-                    <input
-                      data-testid="batch-apply-drops"
-                      type="checkbox"
-                      checked={applyDrops}
-                      onChange={(e) => setApplyDrops(e.target.checked)}
-                      className="accent-[#0284c7]"
-                    />
-                    <span className="font-semibold">Overwrite Drop Table</span>
-                  </label>
-
-                  {applyDrops && (
-                    <div className="pl-5 space-y-2 pt-1 border-t border-[#4172a3]/35">
-                      <div className="flex items-center justify-between gap-2">
-                        <label className="flex items-center gap-1.5 text-[11px] text-[#091e3a]">
-                          <input
-                            type="checkbox"
-                            checked={batchSelfDropMode}
-                            onChange={(e) => setBatchSelfDropMode(e.target.checked)}
-                            className="accent-[#16a34a]"
-                          />
-                          Per-Item Self-Drop (Own ID)
-                        </label>
-                        <div className="flex items-center gap-1">
+                <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                  {editDrops.length === 0 ? (
+                    <div className="py-4 text-center text-[11px] text-[#96b7d8] bg-[#071122] rounded-[6px] border border-dashed border-[#2c537e]">
+                      No drops configured. Search below to add drop items.
+                    </div>
+                  ) : (
+                    editDrops.map((drop, idx) => {
+                      const dropItem = CATALOG[drop.itemId];
+                      return (
+                        <div
+                          key={`${drop.itemId}-${idx}`}
+                          className="flex items-center gap-1.5 bg-[#071122] px-2.5 py-1.5 rounded-[7px] border border-[#2c537e] text-xs"
+                        >
+                          {dropItem && (
+                            <img
+                              src={getItemIconUrl(drop.itemId)}
+                              alt={dropItem.name}
+                              className="w-5 h-5 object-contain"
+                              style={{ imageRendering: 'pixelated' }}
+                              referrerPolicy="no-referrer"
+                            />
+                          )}
+                          <span className="flex-1 truncate font-semibold text-[#ecf6ff]">
+                            {dropItem ? dropItem.name : `ID #${drop.itemId}`}
+                          </span>
+                          <label className="text-[10px] text-[#96b7d8] font-bold">Chance</label>
                           <input
                             type="number"
                             step="0.005"
                             min={0}
                             max={1}
-                            disabled={!batchSelfDropMode}
-                            value={batchSelfDropChance}
-                            onChange={(e) => setBatchSelfDropChance(Number(e.target.value))}
-                            className="hud-input w-16 px-1.5 py-0.5 text-[11px] font-mono text-right"
+                            value={drop.chance}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              setEditDrops((prev) =>
+                                prev.map((d, i) => (i === idx ? { ...d, chance: val } : d))
+                              );
+                            }}
+                            className="hud-input w-16 px-1.5 py-0.5 text-xs font-mono text-right"
                           />
-                          <span className="text-[10px] text-[#23476d]">chance</span>
+                          <label className="text-[10px] text-[#96b7d8] font-bold">Max</label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={50}
+                            value={drop.maxQty}
+                            onChange={(e) => {
+                              const val = Math.max(1, Number(e.target.value) || 1);
+                              setEditDrops((prev) =>
+                                prev.map((d, i) =>
+                                  i === idx ? { ...d, minQty: 1, maxQty: val } : d
+                                )
+                              );
+                            }}
+                            className="hud-input w-12 px-1.5 py-0.5 text-xs font-mono text-right"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditDrops((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="text-[#f87171] hover:text-[#fca5a5] p-1 cursor-pointer"
+                          >
+                            <Trash2 size={13} />
+                          </button>
                         </div>
-                      </div>
+                      );
+                    })
+                  )}
+                </div>
 
-                      {/* Shared Extra Drops */}
-                      {batchExtraDrops.length > 0 && (
-                        <div className="space-y-1">
-                          {batchExtraDrops.map((d, i) => {
-                            const it = CATALOG[d.itemId];
-                            return (
-                              <div
-                                key={`${d.itemId}-${i}`}
-                                className="flex items-center justify-between bg-white/85 border border-[#4172a3] px-2 py-1 rounded-[7px] text-[10px]"
-                              >
-                                <span className="truncate text-[#091e3a]">{it?.name || `#${d.itemId}`}</span>
-                                <div className="flex items-center gap-1">
-                                  <input
-                                    type="number"
-                                    step="0.05"
-                                    min={0}
-                                    max={1}
-                                    value={d.chance}
-                                    onChange={(e) => {
-                                      const v = Number(e.target.value);
-                                      setBatchExtraDrops((prev) =>
-                                        prev.map((x, idx) =>
-                                          idx === i ? { ...x, chance: v } : x
-                                        )
-                                      );
-                                    }}
-                                    className="hud-input w-12 px-1 font-mono text-right"
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setBatchExtraDrops((prev) =>
-                                        prev.filter((_, idx) => idx !== i)
-                                      )
-                                    }
-                                    className="text-[#dc2626]"
-                                  >
-                                    <Trash2 size={11} />
-                                  </button>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
+                {/* Search by Name to Add Extra Item Drop */}
+                <div className="pt-1">
+                  <div className="relative">
+                    <Search
+                      size={13}
+                      className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#7c9fc4]"
+                    />
+                    <input
+                      data-testid="inspector-extra-drop-search"
+                      type="text"
+                      value={extraDropSearch}
+                      onChange={(e) => setExtraDropSearch(e.target.value)}
+                      placeholder="Add extra drop item: Search by name..."
+                      className="hud-input w-full pl-8 pr-7 py-1.5 text-xs"
+                    />
+                    {extraDropSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setExtraDropSearch('')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[#7c9fc4] hover:text-[#ecf6ff] cursor-pointer"
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
+                  </div>
 
-                      {/* Search by Name for Batch Extra Drop */}
-                      <div className="relative">
-                        <input
-                          type="text"
-                          value={batchDropSearch}
-                          onChange={(e) => setBatchDropSearch(e.target.value)}
-                          placeholder="Add shared extra drop by name..."
-                          className="hud-input w-full px-2 py-1 text-[10px]"
-                        />
-                        {batchDropSearch.trim().length > 0 && (
-                          <div className="mt-1 grid grid-cols-2 gap-1 max-h-24 overflow-y-auto p-1 bg-white/90 border border-[#4172a3] rounded-[8px]">
-                            {batchDropMatches.map((m) => (
-                              <button
-                                key={m.id}
-                                type="button"
-                                onClick={() => {
-                                  setBatchExtraDrops((prev) => [
-                                    ...prev,
-                                    { itemId: m.id, chance: 0.125, minQty: 1, maxQty: 1 },
-                                  ]);
-                                  setBatchDropSearch('');
-                                }}
-                                className="flex items-center gap-1 p-1 rounded-[6px] hover:bg-[#dbeafe] text-left text-[10px] text-[#091e3a] truncate cursor-pointer"
-                              >
-                                <img
-                                  src={getItemIconUrl(m.id)}
-                                  alt={m.name}
-                                  className="w-3.5 h-3.5 object-contain"
-                                  style={{ imageRendering: 'pixelated' }}
-                                  referrerPolicy="no-referrer"
-                                />
-                                <span className="truncate">{m.name}</span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
+                  {extraDropSearch.trim().length > 0 && (
+                    <div className="mt-1.5 grid grid-cols-2 sm:grid-cols-3 gap-1 max-h-32 overflow-y-auto p-1.5 bg-[#071122] border border-[#2c537e] rounded-[8px]">
+                      {extraDropMatches.map((match) => (
+                        <button
+                          key={match.id}
+                          type="button"
+                          data-testid={`inspector-add-drop-${match.id}`}
+                          onClick={() => {
+                            setEditDrops((prev) => [
+                              ...prev,
+                              { itemId: match.id, chance: 0.125, minQty: 1, maxQty: 1 },
+                            ]);
+                            setExtraDropSearch('');
+                          }}
+                          className="flex items-center gap-1.5 p-1.5 rounded-[6px] hover:bg-[#1a3360] text-left text-[11px] text-[#ecf6ff] truncate cursor-pointer"
+                        >
+                          <img
+                            src={getItemIconUrl(match.id)}
+                            alt={match.name}
+                            className="w-4 h-4 object-contain shrink-0"
+                            style={{ imageRendering: 'pixelated' }}
+                            referrerPolicy="no-referrer"
+                          />
+                          <span className="truncate">{match.name}</span>
+                        </button>
+                      ))}
                     </div>
                   )}
                 </div>
               </div>
-
-              {/* Confirmation Summary Banner */}
-              {batchConfirmPending && (
-                <div className="p-2.5 rounded-[8px] bg-[#fef3c7]/90 border border-[#b45309] text-[11px] space-y-1">
-                  <div className="font-bold text-[#92400e] flex items-center gap-1.5">
-                    <AlertTriangle size={13} />
-                    Confirm Batch Update to {selectedIds.size} Selected Items?
-                  </div>
-                  <div className="text-[#78350f] text-[10px]">
-                    {[
-                      applyHardness ? `Hardness = ${batchHardness}` : null,
-                      applyRarity ? `Rarity = ${batchRarity}` : null,
-                      applyXp ? `XP = ${batchXp}` : null,
-                      applyGems ? `Gems = ${batchGems}` : null,
-                      applyDrops
-                        ? `Drops = ${
-                            batchSelfDropMode
-                              ? `${(batchSelfDropChance * 100).toFixed(1)}% Self-Drop`
-                              : 'Custom'
-                          }`
-                        : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="px-4 py-3 bg-[#c4e0f8]/55 border-t border-[#2c5885] flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowBatchModal(false);
-                  setBatchConfirmPending(false);
-                }}
-                className="px-3 py-1.5 rounded-[8px] text-xs font-bold uppercase bg-white/85 border border-[#4172a3] text-[#23476d] hover:text-[#091e3a] cursor-pointer"
-              >
-                Cancel
-              </button>
-
-              {!batchConfirmPending ? (
-                <button
-                  type="button"
-                  data-testid="batch-review-confirm-btn"
-                  disabled={!anyBatchFieldChecked}
-                  onClick={() => setBatchConfirmPending(true)}
-                  className={`px-4 py-1.5 rounded-[8px] text-xs font-bold uppercase cursor-pointer ${
-                    anyBatchFieldChecked
-                      ? 'bg-[#0284c7] text-white hover:bg-[#0369a1]'
-                      : 'bg-[#b8d4ee] text-[#23476d] cursor-not-allowed'
-                  }`}
-                >
-                  Apply to {selectedIds.size} Items
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  data-testid="batch-execute-confirm-btn"
-                  onClick={executeBatchUpdate}
-                  className="px-4 py-1.5 rounded-[8px] text-xs font-bold uppercase bg-[#16a34a] text-white hover:bg-[#15803d] cursor-pointer"
-                >
-                  Confirm & Save ({selectedIds.size})
-                </button>
-              )}
             </div>
           </div>
+
+          {/* Sticky Bottom Save / Reset Bar */}
+          <div className="px-3 py-2.5 bg-[#0c182f]/95 border-t border-[#2c537e] flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setInspectedItemId(null)}
+                className="px-3 py-1.5 rounded-[7px] text-xs font-bold uppercase bg-[#132548] text-[#d4e8fb] border border-[#2c537e] hover:border-[#38bdf8]/60 hover:text-[#ecf6ff] cursor-pointer"
+              >
+                ← Back
+              </button>
+              <button
+                type="button"
+                onClick={handleResetSingleItem}
+                className="px-3 py-1.5 rounded-[7px] text-xs font-bold uppercase bg-[#f87171]/16 text-[#fca5a5] hover:bg-[#f87171]/28 border border-[#f87171]/55 flex items-center gap-1 cursor-pointer"
+              >
+                <RotateCcw size={12} />
+                Reset Default
+              </button>
+            </div>
+            <button
+              type="button"
+              data-testid="inspector-save-btn"
+              onClick={handleSaveSingleItem}
+              className="px-5 py-1.5 rounded-[7px] text-xs font-bold uppercase bg-[#0284c7] text-white hover:bg-[#0369a1] border border-[#38bdf8] cursor-pointer"
+            >
+              Save Item Changes
+            </button>
+          </div>
         </div>
+      ) : (
+        /* ========================================================================
+           STEP 1: CATALOGUE BROWSE, SEARCH & MULTI-SELECT GRID
+           ======================================================================== */
+        <>
+          {/* Search Bar & Multi-Select Toggle */}
+          <div className="p-2.5 bg-[#0e1c36]/90 border-b border-[#2c537e] flex flex-col gap-2 shrink-0">
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search
+                  size={13}
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#7c9fc4]"
+                />
+                <input
+                  data-testid="admin-catalog-search"
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search items by name or ID..."
+                  className="hud-input w-full pl-8 pr-7 py-1.5 text-xs"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#7c9fc4] hover:text-[#ecf6ff] cursor-pointer"
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                data-testid="admin-multiselect-toggle"
+                onClick={() => {
+                  if (multiSelectMode) {
+                    setMultiSelectMode(false);
+                    setSelectedIds(new Set());
+                  } else {
+                    setMultiSelectMode(true);
+                    setInspectedItemId(null);
+                  }
+                }}
+                className={`px-2.5 py-1.5 rounded-[8px] text-[11px] font-bold uppercase tracking-wider border transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                  multiSelectMode
+                    ? 'bg-[#f5b942]/24 text-[#fde68a] border-[#f5b942]'
+                    : 'bg-[#101f3d] text-[#d4e8fb] border-[#2c537e] hover:border-[#38bdf8]/70 hover:text-[#ecf6ff]'
+                }`}
+              >
+                <Check size={12} />
+                {multiSelectMode ? `Selecting (${selectedIds.size})` : 'Multi-Select'}
+              </button>
+            </div>
+
+            {/* Category & Audit Filter Chips */}
+            <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'foreground', label: 'Blocks' },
+                  { id: 'farmable', label: 'Farmables' },
+                  { id: 'crop', label: 'Crops' },
+                  { id: 'seed', label: 'Seeds' },
+                  { id: 'misc', label: 'Misc' },
+                  { id: 'background', label: 'Walls' },
+                  { id: 'interactive', label: 'Interactive' },
+                  { id: 'wearable', label: 'Gear' },
+                  { id: 'audit_non_baseline', label: 'Non-Baseline' },
+                  { id: 'audit_edited', label: 'Edited' },
+                  { id: 'audit_missing_drops', label: 'No Drops' },
+                ] as { id: FilterCategory; label: string }[]
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  data-testid={`admin-filter-${tab.id}`}
+                  onClick={() => setCategoryFilter(tab.id)}
+                  className={`px-2 py-0.5 rounded-[6px] text-[10px] font-semibold uppercase tracking-wider whitespace-nowrap border transition-colors cursor-pointer ${
+                    categoryFilter === tab.id
+                      ? 'bg-[#38bdf8]/24 text-[#ecf6ff] border-[#38bdf8]'
+                      : 'bg-[#101f3d] text-[#96b7d8] border-[#2c537e] hover:text-[#ecf6ff]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Persistent Multi-Select Action Bar */}
+          {multiSelectMode && (
+            <div
+              data-testid="admin-multiselect-bar"
+              className="px-3 py-2 bg-[#f5b942]/16 border-b border-[#f5b942]/55 flex items-center justify-between gap-2 shrink-0"
+            >
+              <div className="flex items-center gap-2 text-xs">
+                <span className="font-bold text-[#fde68a]">{selectedIds.size} selected</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedIds((prev) => {
+                      const next = new Set(prev);
+                      filteredItems.forEach((i) => next.add(i.id));
+                      return next;
+                    });
+                  }}
+                  className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-[6px] bg-[#132548] border border-[#2c537e] text-[#ecf6ff] hover:border-[#38bdf8]/60 cursor-pointer"
+                >
+                  +Filtered ({filteredItems.length})
+                </button>
+                {selectedIds.size > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds(new Set())}
+                    className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-[6px] bg-[#132548] border border-[#2c537e] text-[#96b7d8] hover:text-[#ecf6ff] cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  data-testid="admin-multiset-btn"
+                  disabled={selectedIds.size === 0}
+                  onClick={openMultiSetModal}
+                  className={`px-3 py-1 rounded-[7px] text-[11px] font-bold uppercase tracking-wider transition-colors border cursor-pointer ${
+                    selectedIds.size > 0
+                      ? 'bg-[#059669] text-white border-[#34d399] hover:bg-[#047857]'
+                      : 'bg-[#101f3d] text-[#6d8fb4] border-[#25446b] cursor-not-allowed'
+                  }`}
+                >
+                  Multi Set ({selectedIds.size}) →
+                </button>
+                <button
+                  type="button"
+                  data-testid="admin-multiselect-cancel"
+                  onClick={() => {
+                    setSelectedIds(new Set());
+                    setMultiSelectMode(false);
+                  }}
+                  className="px-2.5 py-1 rounded-[7px] text-[11px] font-bold uppercase tracking-wider bg-[#132548] border border-[#2c537e] text-[#96b7d8] hover:text-[#ecf6ff] cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Orientation-Tailored Item Grid (4 cols Portrait, 6-8 cols Landscape) */}
+          <div className="flex-1 overflow-y-auto p-2.5 min-h-0">
+            <div
+              data-testid="admin-catalog-grid"
+              className={`grid gap-1.5 ${
+                isPortrait
+                  ? 'grid-cols-4 sm:grid-cols-5'
+                  : 'grid-cols-6 md:grid-cols-8'
+              }`}
+            >
+              {filteredItems.map((item) => {
+                const isSelected = selectedIds.has(item.id);
+                const isEdited = Boolean(gameConfig.itemOverrides?.[item.id]);
+                const isBrush = adminWorldEdit && adminBrushItemId === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-testid={`admin-catalog-tile-${item.id}`}
+                    onClick={() => handleTileTap(item)}
+                    title={`${item.name} (#${item.id}) — Hits: ${item.hardness}, XP: ${item.xpValue ?? 1}, Gems: ${item.gemValue ?? 0}`}
+                    className={`relative group flex flex-col items-center justify-center p-1.5 rounded-[8px] border transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#f5b942]/20 border-[#f5b942] ring-1 ring-[#f5b942]'
+                        : isBrush
+                        ? 'bg-[#38bdf8]/20 border-[#38bdf8]'
+                        : 'bg-[#101f3d]/85 border-[#25446b] hover:border-[#38bdf8]/75 hover:bg-[#15294f]'
+                    }`}
+                  >
+                    {/* Selection Checkmark Badge */}
+                    {multiSelectMode && (
+                      <div
+                        className={`absolute top-1 right-1 w-3.5 h-3.5 rounded-[4px] flex items-center justify-center border ${
+                          isSelected
+                            ? 'bg-[#d97706] border-[#f5b942] text-white'
+                            : 'bg-[#071122] border-[#2c537e]'
+                        }`}
+                      >
+                        {isSelected && <Check size={10} strokeWidth={3} />}
+                      </div>
+                    )}
+
+                    {/* Admin Edited Indicator */}
+                    {isEdited && !multiSelectMode && (
+                      <span
+                        className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#f5b942]"
+                        title="Modified override active"
+                      />
+                    )}
+
+                    {/* Crisp Pixel-Art Texture Icon */}
+                    <div className="w-9 h-9 flex items-center justify-center">
+                      <img
+                        src={getItemIconUrl(item.id)}
+                        alt={item.name}
+                        className="w-8 h-8 object-contain"
+                        style={{ imageRendering: 'pixelated' }}
+                        referrerPolicy="no-referrer"
+                      />
+                    </div>
+
+                    {/* Minimized 1-line truncated name */}
+                    <span className="w-full text-[9px] leading-tight text-[#ecf6ff] truncate text-center mt-1 font-semibold">
+                      {item.name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {filteredItems.length === 0 && (
+              <div className="py-12 text-center text-xs text-[#96b7d8]">
+                No items match your current filter.
+              </div>
+            )}
+          </div>
+        </>
       )}
     </div>
   );
 };
+
 export default AdminPanel;

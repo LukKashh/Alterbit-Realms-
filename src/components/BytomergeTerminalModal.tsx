@@ -15,6 +15,7 @@ import { soundEngine } from '../game/audio.ts';
 import { DigiBitsIcon } from './DigiBitsIcon.tsx';
 import { PixobyteIcon } from './PixobyteIcon.tsx';
 import { RedGemIcon } from './RedGemIcon.tsx';
+import { WindowCloseButton } from './WindowCloseButton.tsx';
 
 export interface BytomergeTerminalModalProps {
   gems: number;
@@ -182,7 +183,7 @@ export const BytomergeTerminalModal: React.FC<BytomergeTerminalModalProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="text-[9px] font-mono-num uppercase tracking-widest px-1.5 py-0.5 rounded bg-teal-500/20 border border-teal-400/50 text-teal-200 font-bold">
-                PIXOBYTE DIGICHANGE // 1×2 NODE
+                Pixobyte Digichange · 1×2 Node
               </span>
             </div>
             <h3 className="text-sm font-pixel tracking-wider text-teal-100 truncate mt-0.5">
@@ -206,19 +207,15 @@ export const BytomergeTerminalModal: React.FC<BytomergeTerminalModalProps> = ({
               ← Terminal Hub
             </button>
           )}
-          <button
-            type="button"
-            data-testid="bytomerge-close-btn"
+          <WindowCloseButton
+            testId="bytomerge-close-btn"
+            ariaLabel="Close Bytomerge Terminal"
             onClick={() => {
               if (isOpeningFrameTickLocked()) return;
               openingFrameTick(4);
-              soundEngine.uiClick();
               onClose();
             }}
-            className="px-2.5 py-1 rounded-md text-[10px] font-pixel uppercase tracking-wider bg-rose-950/80 hover:bg-rose-900 text-rose-200 border border-rose-400/50 cursor-pointer"
-          >
-            Close
-          </button>
+          />
         </div>
       </div>
 

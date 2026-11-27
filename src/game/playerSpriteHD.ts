@@ -89,14 +89,43 @@ export function getDragonBoneWingFrameIndex(
 }
 
 let cachedDragonWingsImg: HTMLImageElement | null = null;
+const dragonWingFrameCanvasCache = new Map<string, HTMLCanvasElement>();
+
 export function getDragonBoneWingsImage(): HTMLImageElement | null {
   if (typeof document === 'undefined') return null;
   if (!cachedDragonWingsImg && typeof Image !== 'undefined') {
     const img = new Image();
+    img.decoding = 'async';
     img.src = DRAGON_BONE_WINGS_IMG_SRC;
     cachedDragonWingsImg = img;
   }
   return cachedDragonWingsImg;
+}
+
+function getCachedDragonWingHalfCanvas(
+  imgAsset: HTMLImageElement,
+  frameIdx: number,
+  side: 'left' | 'right',
+  sx: number,
+  sy: number,
+  sw: number,
+  sh: number,
+  targetW: number,
+  targetH: number
+): HTMLCanvasElement | null {
+  if (typeof document === 'undefined' || targetW <= 0 || targetH <= 0) return null;
+  const key = `${frameIdx}:${side}:${targetW}x${targetH}`;
+  const cached = dragonWingFrameCanvasCache.get(key);
+  if (cached) return cached;
+  const off = document.createElement('canvas');
+  off.width = targetW;
+  off.height = targetH;
+  const octx = off.getContext('2d');
+  if (!octx) return null;
+  octx.imageSmoothingEnabled = false;
+  octx.drawImage(imgAsset, sx, sy, sw, sh, 0, 0, targetW, targetH);
+  dragonWingFrameCanvasCache.set(key, off);
+  return off;
 }
 
 export interface EquippedWearables {
@@ -134,7 +163,13 @@ export type ModularRenderStage =
   | 'front_hand';
 
 export function isWingWearable(itemId?: number): boolean {
-  return itemId === 404 || itemId === 410;
+  return (
+    itemId === 404 ||
+    itemId === 410 ||
+    itemId === 411 ||
+    itemId === 412 ||
+    itemId === 413
+  );
 }
 
 export function getModularRenderLayerOrder(equipped?: EquippedWearables): ModularRenderStage[] {
@@ -177,16 +212,16 @@ export interface WearableLocalizationSpec {
 
 export const WEARABLE_LOCALIZATION: Record<number, WearableLocalizationSpec> = {
   401: {
-    // Sunforged Monarch Crown: nested directly atop cranium bevel in head local space
+    // Sunforged Monarch Crown: nested directly atop sculpted cranium bevel in head local space
     itemId: 401,
     slot: 'head',
     bodyPart: 'head',
     parentPart: 'head',
     layer: 'on_head',
-    offsetX: 0,
-    offsetY: -31,
-    pivotX: 18,
-    pivotY: 18,
+    offsetX: 1,
+    offsetY: -22,
+    pivotX: 14,
+    pivotY: 14,
     extraTopClearancePx: 12,
   },
   402: {
@@ -196,21 +231,21 @@ export const WEARABLE_LOCALIZATION: Record<number, WearableLocalizationSpec> = {
     bodyPart: 'head',
     parentPart: 'head',
     layer: 'on_head',
-    offsetX: 0,
-    offsetY: -29,
-    pivotX: 22,
-    pivotY: 18,
+    offsetX: 1,
+    offsetY: -20,
+    pivotX: 18,
+    pivotY: 16,
     extraTopClearancePx: 11,
   },
   403: {
-    // Crystal Sight Visor: locked directly over face eyes inside head rotation space
+    // Crystal Sight Visor: locked directly over restyled face eyes inside head rotation space
     itemId: 403,
     slot: 'face',
     bodyPart: 'face',
     parentPart: 'head',
     layer: 'on_face',
-    offsetX: -14,
-    offsetY: -22,
+    offsetX: -11,
+    offsetY: -17,
     pivotX: 0,
     pivotY: 0,
     extraTopClearancePx: 0,
@@ -229,16 +264,16 @@ export const WEARABLE_LOCALIZATION: Record<number, WearableLocalizationSpec> = {
     extraTopClearancePx: 0,
   },
   405: {
-    // Space Helmet: wraps full head module with slightly see-through visor & neck seal collar
+    // Space Helmet: wraps compact head module with slightly see-through visor & neck seal collar
     itemId: 405,
     slot: 'head',
     bodyPart: 'head',
     parentPart: 'head',
     layer: 'on_head',
-    offsetX: 0,
-    offsetY: 0,
-    pivotX: 22,
-    pivotY: 38,
+    offsetX: 1,
+    offsetY: 2,
+    pivotX: 18,
+    pivotY: 32,
     extraTopClearancePx: 5,
   },
   406: {
@@ -251,7 +286,7 @@ export const WEARABLE_LOCALIZATION: Record<number, WearableLocalizationSpec> = {
     offsetX: 0,
     offsetY: 0,
     pivotX: 16,
-    pivotY: 38,
+    pivotY: 36,
     extraTopClearancePx: 0,
   },
   407: {
@@ -264,7 +299,7 @@ export const WEARABLE_LOCALIZATION: Record<number, WearableLocalizationSpec> = {
     offsetX: 0,
     offsetY: 0,
     pivotX: 16,
-    pivotY: 38,
+    pivotY: 36,
     extraTopClearancePx: 0,
   },
   408: {
@@ -277,7 +312,7 @@ export const WEARABLE_LOCALIZATION: Record<number, WearableLocalizationSpec> = {
     offsetX: 0,
     offsetY: 0,
     pivotX: 7,
-    pivotY: 5,
+    pivotY: 3,
     extraTopClearancePx: 0,
   },
   409: {
@@ -288,7 +323,7 @@ export const WEARABLE_LOCALIZATION: Record<number, WearableLocalizationSpec> = {
     parentPart: 'torso',
     layer: 'behind_torso',
     offsetX: -12,
-    offsetY: -20,
+    offsetY: -18,
     pivotX: 20,
     pivotY: 16,
     extraTopClearancePx: 0,
@@ -301,7 +336,46 @@ export const WEARABLE_LOCALIZATION: Record<number, WearableLocalizationSpec> = {
     parentPart: 'torso',
     layer: 'behind_character',
     offsetX: 0,
-    offsetY: -35,
+    offsetY: -33,
+    pivotX: 18,
+    pivotY: 4,
+    extraTopClearancePx: 0,
+  },
+  411: {
+    // Angel Wings: paired celestial seraphim wings with identical dimensional occupancy & 6-frame shoulder articulation
+    itemId: 411,
+    slot: 'back',
+    bodyPart: 'back',
+    parentPart: 'torso',
+    layer: 'behind_character',
+    offsetX: 0,
+    offsetY: -33,
+    pivotX: 18,
+    pivotY: 4,
+    extraTopClearancePx: 0,
+  },
+  412: {
+    // Demonic Wings: paired abyssal archfiend bat wings with identical dimensional occupancy & 6-frame shoulder articulation
+    itemId: 412,
+    slot: 'back',
+    bodyPart: 'back',
+    parentPart: 'torso',
+    layer: 'behind_character',
+    offsetX: 0,
+    offsetY: -33,
+    pivotX: 18,
+    pivotY: 4,
+    extraTopClearancePx: 0,
+  },
+  413: {
+    // Legendary Stellar Wings: paired cosmic nebula constellation wings with identical dimensional occupancy & 6-frame shoulder articulation
+    itemId: 413,
+    slot: 'back',
+    bodyPart: 'back',
+    parentPart: 'torso',
+    layer: 'behind_character',
+    offsetX: 0,
+    offsetY: -33,
     pivotX: 18,
     pivotY: 4,
     extraTopClearancePx: 0,
@@ -313,9 +387,10 @@ export function getWearableLocalization(itemId?: number): WearableLocalizationSp
   return WEARABLE_LOCALIZATION[itemId];
 }
 
-// Fitted 1:1 to the maximum player hitbox border dimensions (48x105)
+// Compact anatomical player visual height (74px) with >20% smaller sculpted head resting directly
+// atop the torso collar and neck tucked under/merged with the torso until movement reveals it.
 export const PLAYER_LOGICAL_W = PLAYER_WIDTH; // 48px (24 texels * 2px)
-export const PLAYER_LOGICAL_H = PLAYER_HEIGHT; // 105px
+export const PLAYER_LOGICAL_H = 74; // 37 texels * 2px (compact lower-leg + flush torso + 25% smaller sculpted head)
 export const PLAYER_HD_SCALE = 1;
 
 export type PlayerPose =
@@ -435,7 +510,7 @@ export interface ModularPlayerRigState {
 }
 
 const INK = THEME.ink.outline; // #151b26 crisp pixel outline matching world blocks
-const TEX = 2; // 2x2 logical pixels per texel (24x52 texel grid = crisp block-world pixel art)
+const TEX = 2; // 2x2 logical pixels per texel (24x37 texel grid = crisp block-world pixel art)
 
 const SKIN = {
   spec: '#fff3df',
@@ -550,124 +625,141 @@ function createTexelBuffer(gridW: number, gridH: number) {
 }
 
 /**
- * Builds the default naked player character on a crisp TEX=2 (24x52 texel) pixel-art grid:
- * - Chiseled, non-round 1-texel chamfered corners matching the block world aesthetic
- * - Stocky, broad-shouldered anatomical proportions (eliminating the elongated 'toothpick' look)
- * - Integrated shoulder and hip connection sockets so Hands, Torso, and Feet lock together seamlessly
+ * Builds the default naked player character on a crisp TEX=2 (24x37 texel) pixel-art grid:
+ * - Sculpted, 25% smaller Head module (15x13 texels cranium = 30x26 px, vs old bulky 20x18 cube)
+ *   with a tapered jawline, rounded crown bevel, and a hidden sub-chin neck column (y = 12..14)
+ *   that sits merged inside the Torso collar at rest and reveals dynamically during movement/tilts.
+ * - Restyled, expressive Face module (11x7 texels = 22x14 px) tailored to the sculpted head contour.
+ * - Compact lower-leg & foot module (9x9 texels = 18x18 px) + balanced torso (16x18 texels = 32x36 px)
+ *   and proportioned arms (8x15 texels = 16x30 px).
  */
 function buildDefaultNakedPartTextures(): CharacterPartTextures {
   // ============================================================================
-  // 1. HEAD SUB-LAYER (20x18 texels = 40x36 px)
-  // Structured, squared pixel-art head with 1-texel chamfered corners & ear block.
+  // 1. HEAD SUB-LAYER (15x13 texels = 30x26 px; cranium is 14x13 texels = 28x26 px, >25% smaller!)
+  // Sculpted, non-cubic head silhouette: 2-texel top crown bevel, tapered cheekbone-to-chin jaw,
+  // and compact ear tab. At rest, its chin (y = 12) sits flush on top of the Torso collarbone,
+  // covering the tucked neck column until movement/jumping lifts or tilts the head.
   // ============================================================================
-  const headBuf = createTexelBuffer(20, 18);
-  // Main cranium & jaw block (x = 1..19, y = 0..17, chamfer = 1 for crisp blocky corners)
-  headBuf.chamferBox(1, 0, 18, 17, SKIN.mid, SKIN.lit, SKIN.warm, 1);
-  // Top forehead & temple planar highlight
-  headBuf.fill(3, 1, 12, 2, SKIN.spec);
-  headBuf.fill(2, 2, 13, 3, SKIN.lit);
-  headBuf.fill(2, 5, 4, 8, SKIN.hi);
-  // Right cheek & lower jaw planar shadow
-  headBuf.fill(16, 3, 2, 12, SKIN.warm);
-  headBuf.fill(3, 15, 14, 1, SKIN.shade);
-  // Squared pixel-art ear block on left side (x = 0..2, y = 7..12)
-  headBuf.fill(0, 7, 3, 6, INK);
-  headBuf.fill(1, 8, 2, 4, SKIN.warm);
-  headBuf.set(1, 8, SKIN.lit);
-  headBuf.set(1, 10, SKIN.deep);
-  // Thick muscular neck base at bottom center (x = 6..14, y = 16..18)
-  headBuf.fill(6, 16, 8, 2, INK);
-  headBuf.fill(7, 16, 6, 2, SKIN.warm);
-  headBuf.fill(7, 16, 3, 1, SKIN.mid);
+  const headBuf = createTexelBuffer(15, 13);
+  // 1) Sculpted cranium & tapered jaw (x = 1..14, y = 0..12) — NOT a bulky cube!
+  // Upper cranium dome with 2-texel chamfered crown corners (y = 0..9)
+  headBuf.chamferBox(1, 0, 14, 10, SKIN.mid, SKIN.lit, SKIN.warm, 2);
+  // Tapered lower cheek & chin block (x = 2..13, y = 7..12) so the jaw narrows naturally instead of a square box
+  headBuf.chamferBox(2, 7, 12, 6, SKIN.mid, SKIN.hi, SKIN.warm, 1);
+  // Seamless interior face plane merge & multi-tone anatomical shading
+  headBuf.fill(3, 2, 10, 9, SKIN.mid);
+  // Soft rounded crown & forehead specular highlight
+  headBuf.fill(4, 1, 7, 1, SKIN.spec);
+  headBuf.fill(3, 2, 9, 2, SKIN.lit);
+  headBuf.fill(2, 3, 3, 5, SKIN.hi);
+  // Sculpted temple, cheekbone highlight, and tapered chin shadow
+  headBuf.set(2, 3, SKIN.lit);
+  headBuf.fill(12, 3, 2, 6, SKIN.warm);
+  headBuf.fill(4, 11, 8, 1, SKIN.shade);
+  headBuf.set(3, 10, SKIN.warm);
+  headBuf.set(12, 10, SKIN.shade);
+
+  // 2) Compact sculpted ear tab on left temple (x = 0..2, y = 5..9)
+  headBuf.fill(0, 5, 2, 4, INK);
+  headBuf.fill(1, 6, 1, 2, SKIN.warm);
+  headBuf.set(1, 6, SKIN.lit);
   const head = headBuf.toCanvas();
 
   // ============================================================================
-  // 2. FACE SUB-LAYER (14x9 texels = 28x18 px)
-  // Crisp blocky pixel-art eyes, brows, nose step, and mouth.
+  // 2. FACE SUB-LAYER (11x7 texels = 22x14 px)
+  // Restyled to fit the 25% smaller sculpted head while retaining full expressive brows,
+  // crisp dual-tone eyes, nose bridge step, and animated mouths.
   // ============================================================================
   const buildFace = (expr: FaceExpression): HTMLCanvasElement => {
-    const f = createTexelBuffer(14, 9);
+    const f = createTexelBuffer(11, 7);
     const brow = SKIN.deep;
 
     if (expr === 'blink') {
-      f.fill(2, 2, 4, 1, brow);
-      f.fill(8, 2, 4, 1, brow);
-      f.fill(2, 4, 4, 1, INK);
-      f.fill(8, 4, 4, 1, INK);
-      f.set(6, 5, SKIN.shade);
-      f.fill(5, 7, 3, 1, SKIN.deep);
+      f.fill(1, 1, 3, 1, brow);
+      f.fill(6, 1, 3, 1, brow);
+      f.fill(1, 3, 3, 1, INK);
+      f.fill(6, 3, 3, 1, INK);
+      f.set(5, 4, SKIN.shade);
+      f.fill(4, 5, 3, 1, SKIN.deep);
       return f.toCanvas();
     }
 
-    // Brows
+    // Restyled expressive brows
     if (expr === 'effort') {
+      f.set(1, 0, brow);
       f.fill(2, 1, 2, 1, brow);
-      f.fill(4, 2, 2, 1, brow);
-      f.fill(8, 2, 2, 1, brow);
-      f.fill(10, 1, 2, 1, brow);
+      f.fill(6, 1, 2, 1, brow);
+      f.set(8, 0, brow);
     } else if (expr === 'jump' || expr === 'fall') {
-      f.fill(2, 1, 4, 1, brow);
-      f.fill(8, 1, 4, 1, brow);
+      f.fill(1, 0, 3, 1, brow);
+      f.fill(6, 0, 3, 1, brow);
     } else {
-      f.fill(2, 2, 4, 1, brow);
-      f.fill(8, 2, 4, 1, brow);
+      f.fill(1, 1, 3, 1, brow);
+      f.fill(6, 1, 3, 1, brow);
     }
 
-    // Crisp 3x2 pixel-art eyes
-    const eyeY = expr === 'jump' ? 2 : 3;
+    // Crisp proportioned 3x2 pixel-art eyes with iris highlight
+    const eyeY = expr === 'jump' ? 1 : 2;
     const shiftX = expr === 'walk' || expr === 'focus' || expr === 'effort' ? 1 : 0;
     // Left eye
-    f.fill(2, eyeY, 3, 2, '#ffffff');
-    f.fill(3 + shiftX, eyeY, 2, 2, INK);
-    f.set(3 + shiftX, eyeY, '#315285');
+    f.fill(1, eyeY, 3, 2, '#ffffff');
+    f.fill(1 + shiftX, eyeY, 2, 2, INK);
+    f.set(1 + shiftX, eyeY, '#315285');
     // Right eye
-    f.fill(8, eyeY, 3, 2, '#ffffff');
-    f.fill(9 + shiftX, eyeY, 2, 2, INK);
-    f.set(9 + shiftX, eyeY, '#315285');
+    f.fill(6, eyeY, 3, 2, '#ffffff');
+    f.fill(6 + shiftX, eyeY, 2, 2, INK);
+    f.set(6 + shiftX, eyeY, '#315285');
 
-    // Nose pixel step
-    f.fill(6, 5, 2, 1, SKIN.shade);
+    // Subtle nose pixel step
+    f.set(5, 4, SKIN.shade);
 
-    // Mouth
+    // Expressive mouth fitted to tapered chin
     if (expr === 'effort') {
-      f.fill(4, 7, 5, 2, INK);
-      f.fill(5, 7, 3, 1, '#ffffff');
+      f.fill(3, 5, 4, 2, INK);
+      f.fill(4, 5, 2, 1, '#ffffff');
     } else if (expr === 'fall') {
-      f.fill(5, 7, 3, 2, INK);
+      f.fill(4, 5, 2, 2, INK);
     } else if (expr === 'land') {
-      f.fill(4, 7, 5, 1, SKIN.deep);
+      f.fill(3, 5, 4, 1, SKIN.deep);
     } else if (expr === 'focus') {
-      f.fill(5, 7, 3, 1, INK);
+      f.fill(4, 5, 3, 1, INK);
     } else {
-      f.fill(5, 7, 3, 1, SKIN.deep);
-      f.set(8, 7, SKIN.shade);
+      f.fill(4, 5, 2, 1, SKIN.deep);
+      f.set(6, 5, SKIN.shade);
     }
     return f.toCanvas();
   };
 
   // ============================================================================
-  // 3. TORSO SUB-LAYER (16x19 texels = 32x38 px)
-  // Broad, sturdy bare chest (16 texels = 32px wide) + thick waist & pelvis (14 texels = 28px wide)
-  // with chiseled 1-texel chamfer corners and integrated shoulder/hip sockets.
+  // 3. TORSO SUB-LAYER (16x18 texels = 32x36 px)
+  // Broad, sturdy bare chest (16 texels = 32px wide) with a recessed neck column (y = 0..2)
+  // merged into the upper collarbone socket (y = 1). At default rest, the Head sits right on top
+  // of the Torso (covering y = 0..1), and the neck area becomes viewable only with movement!
   // ============================================================================
   const buildTorso = (variant: TorsoVariant): HTMLCanvasElement => {
-    const t = createTexelBuffer(16, 19);
+    const t = createTexelBuffer(16, 18);
     const shift = variant === 'twist' ? 1 : 0;
 
-    // 1) Muscular neck & trapezius bridge at top (x = 4..12, y = 0..2)
-    t.fill(4, 0, 8, 3, INK);
-    t.fill(5, 1, 6, 2, SKIN.hi);
+    // 0) Tucked/merged neck area integrated into top center of Torso (x = 5..10, y = 0..2)
+    // Covered by the Head's chin at default resting state; revealed dynamically when moving/jumping/tilting!
+    t.fill(5, 0, 6, 3, INK);
+    t.fill(6, 0, 4, 2, SKIN.shade);
+    t.fill(6, 0, 2, 2, SKIN.warm);
 
-    // 2) Broad squared upper chest & shoulder girdle (x = 0..16, y = 1..10, 32px wide!)
-    t.chamferBox(0, 1, 16, 10, SKIN.mid, SKIN.lit, SKIN.warm, 1);
+    // 1) Broad squared upper chest & shoulder girdle (x = 0..16, y = 1..10, 32px wide!)
+    t.chamferBox(0, 1, 16, 9, SKIN.mid, SKIN.lit, SKIN.warm, 1);
+    // Collarbone throat transition pocket where tucked neck merges into chest
+    t.fill(6, 1, 4, 1, SKIN.shade);
+    t.fill(6, 2, 4, 1, SKIN.warm);
 
-    // 3) Thick, sturdy ribcage, waist & pelvis block (x = 1..15, y = 9..19, 28px wide!)
-    t.chamferBox(1, 9, 14, 10, SKIN.mid, SKIN.hi, SKIN.shade, 1);
+    // 2) Compact, sturdy ribcage, waist & pelvis hip block (x = 1..15, y = 8..18, 28px wide!)
+    t.chamferBox(1, 8, 14, 10, SKIN.mid, SKIN.hi, SKIN.shade, 1);
 
     // Seamless interior merge between upper chest and lower torso/pelvis
-    t.fill(2, 8, 12, 3, SKIN.mid);
-    t.fill(2, 2, 11, 2, SKIN.lit);
-    t.fill(3, 2, 5, 1, SKIN.spec);
+    t.fill(2, 7, 12, 3, SKIN.mid);
+    t.fill(2, 2, 4, 2, SKIN.lit);
+    t.fill(10, 2, 3, 2, SKIN.hi);
+    t.fill(3, 2, 3, 1, SKIN.spec);
 
     // Chiseled pectoral plates (squared pixel planes, not round)
     t.fill(2 + shift, 3, 5, 4, SKIN.lit);
@@ -675,7 +767,7 @@ function buildDefaultNakedPartTextures(): CharacterPartTextures {
     // Lower pectoral shadow line & sternum
     t.fill(2 + shift, 7, 5, 1, SKIN.warm);
     t.fill(8 + shift, 7, 5, 1, SKIN.shade);
-    t.fill(7 + shift, 3, 1, 10, SKIN.warm);
+    t.fill(7 + shift, 3, 1, 9, SKIN.warm);
 
     // Structured abdominal blocks
     t.fill(4 + shift, 9, 3, 2, SKIN.lit);
@@ -685,10 +777,10 @@ function buildDefaultNakedPartTextures(): CharacterPartTextures {
     t.fill(4 + shift, 12, 3, 2, SKIN.hi);
     t.fill(8 + shift, 12, 3, 2, SKIN.mid);
 
-    // Navel & pelvis hip line
+    // Navel & pelvis hip socket line
     t.set(7 + shift, 14, SKIN.deep);
-    t.fill(2, 16, 12, 1, SKIN.warm);
-    t.fill(3, 17, 10, 1, SKIN.shade);
+    t.fill(2, 15, 12, 1, SKIN.warm);
+    t.fill(3, 16, 10, 1, SKIN.shade);
 
     if (variant === 'stretch') {
       t.fill(3, 2, 10, 3, SKIN.lit);
@@ -697,112 +789,111 @@ function buildDefaultNakedPartTextures(): CharacterPartTextures {
   };
 
   // ============================================================================
-  // 4. HANDS / ARMS SUB-LAYER (7x18 texels = 14x36 px)
-  // Chunky 7-texel (14px) wide arm with a 1-texel chamfered shoulder block (pivotX = 7, pivotY = 5)
-  // that overlaps and locks into the Torso's shoulder socket!
+  // 4. HANDS / ARMS SUB-LAYER (8x15 texels = 16x30 px)
+  // Proportioned 7-texel (14px) wide arm with a 1-texel chamfered shoulder block (pivotX = 7, pivotY = 5)
+  // sized to reach the compact hip/pelvis line naturally without dangling past the shortened legs!
   // ============================================================================
   const buildHand = (front: boolean, variant: HandVariant): HTMLCanvasElement => {
     const pal = front ? SKIN : BACK_SKIN;
-    const b = createTexelBuffer(8, 18);
+    const b = createTexelBuffer(8, 15);
 
     if (variant === 'strike') {
       // Extended muscular punch/swing arm + wider 8-texel blocky fist at bottom
-      b.chamferBox(0, 0, 7, 13, pal.mid, pal.lit, pal.warm, 1);
-      b.chamferBox(0, 11, 8, 7, pal.hi, pal.lit, pal.shade, 1);
+      b.chamferBox(0, 0, 7, 10, pal.mid, pal.lit, pal.warm, 1);
+      b.chamferBox(0, 8, 8, 7, pal.hi, pal.lit, pal.shade, 1);
       // Seamless elbow merge & knuckle highlight
-      b.fill(1, 10, 5, 3, pal.mid);
-      b.fill(2, 13, 5, 3, pal.lit);
-      b.fill(5, 12, 2, 2, pal.warm); // thumb step
+      b.fill(1, 7, 5, 3, pal.mid);
+      b.fill(2, 10, 5, 3, pal.lit);
+      b.fill(5, 9, 2, 2, pal.warm); // thumb step
       return b.toCanvas();
     }
 
     if (variant === 'raise') {
       // Raised arm block
-      b.chamferBox(0, 0, 7, 18, pal.mid, pal.lit, pal.warm, 1);
-      b.fill(1, 13, 5, 4, pal.lit);
+      b.chamferBox(0, 0, 7, 15, pal.mid, pal.lit, pal.warm, 1);
+      b.fill(1, 10, 5, 4, pal.lit);
       return b.toCanvas();
     }
 
     if (variant === 'swing_fwd') {
       // Stepped forward-angled forearm & blocky hand
-      b.chamferBox(0, 0, 7, 11, pal.mid, pal.lit, pal.warm, 1);
-      b.chamferBox(1, 8, 7, 10, pal.hi, pal.lit, pal.shade, 1);
-      b.fill(1, 7, 5, 3, pal.mid);
-      b.fill(2, 13, 5, 3, pal.lit);
+      b.chamferBox(0, 0, 7, 9, pal.mid, pal.lit, pal.warm, 1);
+      b.chamferBox(1, 6, 7, 9, pal.hi, pal.lit, pal.shade, 1);
+      b.fill(1, 5, 5, 3, pal.mid);
+      b.fill(2, 10, 5, 3, pal.lit);
       return b.toCanvas();
     }
 
     if (variant === 'swing_back') {
       // Trailing stride arm
-      b.chamferBox(1, 0, 7, 11, pal.mid, pal.hi, pal.warm, 1);
-      b.chamferBox(0, 8, 7, 10, pal.mid, pal.hi, pal.shade, 1);
-      b.fill(1, 7, 5, 3, pal.mid);
+      b.chamferBox(1, 0, 7, 9, pal.mid, pal.hi, pal.warm, 1);
+      b.chamferBox(0, 6, 7, 9, pal.mid, pal.hi, pal.shade, 1);
+      b.fill(1, 5, 5, 3, pal.mid);
       return b.toCanvas();
     }
 
-    // 'rest': Sturdy 7x18 texel (14x36 px) chiseled shoulder, bicep, forearm, and hand
-    b.chamferBox(0, 0, 7, 18, pal.mid, pal.lit, pal.warm, 1);
+    // 'rest': Sturdy 7x15 texel (14x30 px) chiseled shoulder, bicep, forearm, and hand
+    b.chamferBox(0, 0, 7, 15, pal.mid, pal.lit, pal.warm, 1);
     // Deltoid shoulder highlight at top (connects into Torso shoulder)
     if (front) {
-      b.fill(1, 1, 4, 4, SKIN.spec);
-      b.fill(1, 5, 4, 4, SKIN.lit);
+      b.fill(1, 1, 4, 3, SKIN.spec);
+      b.fill(1, 4, 4, 3, SKIN.lit);
     }
-    // Elbow crease & blocky hand / fingers at bottom (y = 13..16)
-    b.fill(2, 9, 3, 1, pal.warm);
-    b.fill(1, 13, 5, 3, pal.lit);
-    b.fill(2, 16, 4, 1, pal.shade);
+    // Elbow crease & blocky hand / fingers at bottom (y = 10..13)
+    b.fill(2, 7, 3, 1, pal.warm);
+    b.fill(1, 10, 5, 3, pal.lit);
+    b.fill(2, 13, 4, 1, pal.shade);
     return b.toCanvas();
   };
 
   // ============================================================================
-  // 5. FEET / LEGS SUB-LAYER (9x18 texels = 18x36 px)
-  // Chunky 7-texel (14px) wide leg overlapping the pelvis hip socket + 9-texel (18px)
-  // flat-soled blocky bare foot planted flush at y = 0 (bottom border 105px).
+  // 5. FEET / LOWER-LEGS SUB-LAYER (9x9 texels = 18x18 px — HALF the previous 18-texel height!)
+  // Upper elongated thigh portion cut off completely, leaving a compact lower-leg/ankle cuff
+  // (y = 0..4) overlapping the pelvis hip socket + a chunky 9-texel (18px) flat-soled blocky
+  // foot planted flush at y = 0 (bottom of hitbox).
   // ============================================================================
   const buildFoot = (front: boolean, variant: FootVariant): HTMLCanvasElement => {
     const pal = front ? SKIN : BACK_SKIN;
-    const b = createTexelBuffer(9, 18);
+    const b = createTexelBuffer(9, 9);
 
     if (variant === 'jump_tuck') {
-      b.chamferBox(0, 0, 7, 11, pal.mid, pal.lit, pal.warm, 1);
-      b.chamferBox(1, 8, 8, 8, pal.hi, pal.lit, pal.shade, 1);
-      b.fill(1, 7, 5, 3, pal.mid);
+      b.chamferBox(0, 0, 7, 5, pal.mid, pal.lit, pal.warm, 1);
+      b.chamferBox(1, 3, 8, 5, pal.hi, pal.lit, pal.shade, 1);
+      b.fill(1, 2, 5, 3, pal.mid);
       return b.toCanvas();
     }
 
     if (variant === 'land_crouch') {
-      b.chamferBox(0, 2, 7, 12, pal.mid, pal.lit, pal.warm, 1);
-      b.chamferBox(0, 12, 9, 6, pal.hi, pal.lit, pal.shade, 1);
-      b.fill(1, 11, 5, 3, pal.mid);
-      b.fill(1, 16, 7, 1, pal.shade);
+      b.chamferBox(0, 1, 7, 5, pal.mid, pal.lit, pal.warm, 1);
+      b.chamferBox(0, 4, 9, 5, pal.hi, pal.lit, pal.shade, 1);
+      b.fill(1, 3, 5, 2, pal.mid);
+      b.fill(1, 7, 7, 1, pal.shade);
       return b.toCanvas();
     }
 
     if (variant === 'stride_fwd') {
-      b.chamferBox(0, 0, 7, 13, pal.mid, pal.lit, pal.warm, 1);
-      b.chamferBox(1, 12, 8, 6, pal.hi, pal.lit, pal.shade, 1);
-      b.fill(1, 11, 5, 3, pal.mid);
-      b.fill(2, 16, 6, 1, pal.shade);
+      b.chamferBox(0, 0, 7, 5, pal.mid, pal.lit, pal.warm, 1);
+      b.chamferBox(1, 3, 8, 6, pal.hi, pal.lit, pal.shade, 1);
+      b.fill(1, 2, 5, 3, pal.mid);
+      b.fill(2, 7, 6, 1, pal.shade);
       return b.toCanvas();
     }
 
     if (variant === 'stride_back') {
-      b.chamferBox(1, 0, 7, 13, pal.mid, pal.hi, pal.warm, 1);
-      b.chamferBox(0, 12, 8, 6, pal.mid, pal.hi, pal.shade, 1);
-      b.fill(1, 11, 5, 3, pal.mid);
-      b.fill(1, 16, 6, 1, pal.shade);
+      b.chamferBox(1, 0, 7, 5, pal.mid, pal.hi, pal.warm, 1);
+      b.chamferBox(0, 3, 8, 6, pal.mid, pal.hi, pal.shade, 1);
+      b.fill(1, 2, 5, 3, pal.mid);
+      b.fill(1, 7, 6, 1, pal.shade);
       return b.toCanvas();
     }
 
-    // 'stand': Sturdy 7-texel thigh & calf + 9-texel (18px) flat bare foot flush at bottom
-    b.chamferBox(0, 0, 7, 14, pal.mid, pal.lit, pal.warm, 1);
-    b.chamferBox(0, 12, 9, 6, pal.hi, pal.lit, pal.shade, 1);
-    // Seamless ankle merge, knee highlight, and flat foot sole
-    b.fill(1, 11, 5, 3, pal.mid);
-    b.fill(2, 7, 3, 2, pal.lit);
-    b.fill(2, 9, 3, 1, pal.warm);
-    b.fill(2, 13, 6, 2, pal.lit);
-    b.fill(1, 16, 7, 1, pal.shade);
+    // 'stand': Compact 7-texel lower leg & ankle + 9-texel (18px) flat foot flush at bottom (y = 8)
+    b.chamferBox(0, 0, 7, 6, pal.mid, pal.lit, pal.warm, 1);
+    b.chamferBox(0, 3, 9, 6, pal.hi, pal.lit, pal.shade, 1);
+    // Seamless ankle merge and flat foot sole
+    b.fill(1, 2, 5, 3, pal.mid);
+    b.fill(2, 4, 6, 2, pal.lit);
+    b.fill(1, 7, 7, 1, pal.shade);
     return b.toCanvas();
   };
 
@@ -896,10 +987,11 @@ export function getCharacterPartTextures(_shirtColor?: string): CharacterPartTex
 
 /**
  * Computes decoupled sub-layer transforms and texture variants for Head, Face, Torso, Hands, and Feet.
- * - Broad-shouldered, stocky proportions: Torso spans [-16..+16] (32px), and the 14px-wide Hands
- *   connect at the left and right shoulder sockets (x = -13 and +13, pivot = 7, 5), overlapping
- *   the Torso by 4px while extending outward to [-20..+20] so the upper body looks solid and connected.
- * - Full directional animation range for both breaking and placing toward (aimX, aimY).
+ * - Compact lower-body anatomy (50% reduced leg height): The 18px-tall (9x9 texel) lower-leg & foot module
+ *   anchors at hip socket y = -15 (pivotY = 3) so the sole sits flush at y = 0 while overlapping the Torso pelvis.
+ * - Minimized Head-on-Torso resting state (>20% smaller, 15x13 texels): At default rest, Head pivotY = 26
+ *   anchors at neckY = -47 so the sculpted chin sits directly atop the Torso collarbone, completely covering
+ *   the tucked neck column (torso rows y = 0..1) until movement, jumping, or action animations lift/tilt it.
  */
 export function computeModularPlayerRig(
   drawX: number,
@@ -949,17 +1041,15 @@ export function computeModularPlayerRig(
   let scaleY = 1;
 
   const breath = Math.sin(nowMs * 0.0036);
-  let torsoBobY = grounded && !isWalking && !landing ? breath * 1.0 : 0;
+  let torsoBobY = grounded && !isWalking && !landing ? breath * 0.8 : 0;
   let torsoAngle = 0;
   let headAngle = 0;
   let headLagX = 0;
-  let headBobY = grounded && !isWalking && !landing ? Math.sin(nowMs * 0.0036 - 0.45) * 0.8 : 0;
+  // At idle rest, headBobY = 0 relative to torsoBobY so the head sits flush on top of the Torso with neck tucked inside!
+  let headBobY = 0;
 
-  // Shoulder sockets on the lateral edges of the 32px-wide Torso (x = -16..+16).
-  // Anchoring the 14px-wide Hand module (pivotX = 7, pivotY = 5) at x = -12 (front) and x = +12 (back)
-  // makes the inner 3px of each shoulder overlap directly onto the Torso's shoulder block while
-  // giving a broad 38px shoulder-to-shoulder silhouette!
-  const baseShoulderY = -63 + torsoBobY * 0.9;
+  // Shoulder sockets on the lateral edges of the 32px-wide Torso (x = -16..+16, y = -44).
+  const baseShoulderY = -44 + torsoBobY * 0.9;
   let frontHandX = -12;
   let frontHandY = baseShoulderY;
   let frontHandAngle = -0.04 - breath * 0.03;
@@ -968,13 +1058,14 @@ export function computeModularPlayerRig(
   let backHandY = baseShoulderY;
   let backHandAngle = 0.04 + breath * 0.03;
 
-  // Hip sockets overlapping into the bottom of the 28px-wide Pelvis (y = -32)
+  // Compact hip sockets overlapping into the bottom of the 28px-wide Pelvis (y = -15).
+  // With Foot height = 18px (9 texels) and pivotY = 3, y = -15 places the top cuff at -18 and sole flush at 0!
   let frontFootX = -6;
-  let frontFootY = -31;
+  let frontFootY = -15;
   let frontFootAngle = 0;
 
   let backFootX = 6;
-  let backFootY = -31;
+  let backFootY = -15;
   let backFootAngle = 0;
 
   if (isWalking) {
@@ -982,37 +1073,38 @@ export function computeModularPlayerRig(
     const liftFront = Math.max(0, Math.cos(walkTheta));
     const liftBack = Math.max(0, -Math.cos(walkTheta));
 
-    torsoBobY = -Math.abs(Math.cos(walkTheta)) * 2.8 * speedRatio;
-    torsoAngle = 0.065 * speedRatio;
+    torsoBobY = -Math.abs(Math.cos(walkTheta)) * 2.2 * speedRatio;
+    torsoAngle = 0.06 * speedRatio;
     torsoVariant = Math.abs(stride) > 0.55 ? 'twist' : 'neutral';
 
-    headAngle = -0.025 * speedRatio;
-    headLagX = -1.0 * speedRatio;
-    headBobY = Math.sin(walkTheta * 2 - 0.4) * 1.1 * speedRatio;
+    // Movement lifts and tilts the head slightly, revealing the tucked neck column above the torso collar
+    headAngle = -0.05 * speedRatio;
+    headLagX = -1.2 * speedRatio;
+    headBobY = (-2.2 + Math.sin(walkTheta * 2 - 0.4) * 1.1) * speedRatio;
 
-    // Feet elliptical stride connected at hip sockets
-    frontFootX = -5 + stride * 9.0 * speedRatio;
-    frontFootY = -31 - liftFront * 5.0 * speedRatio;
-    frontFootAngle = -stride * 0.3 * speedRatio;
+    // Compact feet elliptical stride connected at hip sockets
+    frontFootX = -5 + stride * 7.5 * speedRatio;
+    frontFootY = -15 - liftFront * 3.5 * speedRatio;
+    frontFootAngle = -stride * 0.26 * speedRatio;
     frontFootVariant =
       stride > 0.3 ? 'stride_fwd' : stride < -0.3 ? 'stride_back' : 'stand';
 
-    backFootX = 5 - stride * 9.0 * speedRatio;
-    backFootY = -31 - liftBack * 5.0 * speedRatio;
-    backFootAngle = stride * 0.3 * speedRatio;
+    backFootX = 5 - stride * 7.5 * speedRatio;
+    backFootY = -15 - liftBack * 3.5 * speedRatio;
+    backFootAngle = stride * 0.26 * speedRatio;
     backFootVariant =
       -stride > 0.3 ? 'stride_fwd' : -stride < -0.3 ? 'stride_back' : 'stand';
 
     // Opposing arm pendulums rotating from the overlapping shoulder sockets
-    frontHandX = -11 - stride * 2.5 * speedRatio;
-    frontHandY = -63 + torsoBobY;
-    frontHandAngle = stride * 0.55 * speedRatio;
+    frontHandX = -11 - stride * 2.2 * speedRatio;
+    frontHandY = -44 + torsoBobY;
+    frontHandAngle = stride * 0.52 * speedRatio;
     frontHandVariant =
       stride < -0.25 ? 'swing_fwd' : stride > 0.25 ? 'swing_back' : 'rest';
 
-    backHandX = 11 + stride * 2.5 * speedRatio;
-    backHandY = -63 + torsoBobY;
-    backHandAngle = -stride * 0.52 * speedRatio;
+    backHandX = 11 + stride * 2.2 * speedRatio;
+    backHandY = -44 + torsoBobY;
+    backHandAngle = -stride * 0.48 * speedRatio;
     backHandVariant =
       stride > 0.25 ? 'swing_fwd' : stride < -0.25 ? 'swing_back' : 'rest';
   } else if (!grounded) {
@@ -1025,19 +1117,20 @@ export function computeModularPlayerRig(
 
       torsoBobY = -2;
       torsoAngle = -0.04;
-      headAngle = -0.05;
+      headAngle = -0.07;
+      headBobY = -2.8; // Upward jump stretch reveals the neck column cleanly
       frontHandX = -12;
       backHandX = 12;
-      frontHandY = -64;
-      backHandY = -64;
+      frontHandY = -45;
+      backHandY = -45;
       frontHandAngle = -0.82;
       backHandAngle = -0.92;
       frontFootX = -6;
       backFootX = 6;
-      frontFootY = -33;
-      backFootY = -32;
-      frontFootAngle = 0.18;
-      backFootAngle = -0.15;
+      frontFootY = -17;
+      backFootY = -16;
+      frontFootAngle = 0.16;
+      backFootAngle = -0.14;
     } else {
       torsoVariant = 'neutral';
       frontHandVariant = 'raise';
@@ -1047,19 +1140,20 @@ export function computeModularPlayerRig(
 
       torsoBobY = -1;
       torsoAngle = 0.05;
-      headAngle = 0.05;
+      headAngle = 0.07;
+      headBobY = -2.2; // Airborne fall extension reveals subtle neck articulation
       frontHandX = -12;
       backHandX = 12;
-      frontHandY = -63;
-      backHandY = -63;
+      frontHandY = -44;
+      backHandY = -44;
       frontHandAngle = -1.08;
       backHandAngle = 0.65;
       frontFootX = -7;
       backFootX = 7;
-      frontFootY = -32;
-      backFootY = -33;
-      frontFootAngle = -0.16;
-      backFootAngle = 0.2;
+      frontFootY = -16;
+      backFootY = -17;
+      frontFootAngle = -0.14;
+      backFootAngle = 0.18;
     }
   } else if (landing) {
     scaleX = 1.04;
@@ -1070,12 +1164,12 @@ export function computeModularPlayerRig(
     frontHandVariant = 'swing_fwd';
     backHandVariant = 'swing_back';
 
-    torsoBobY = 3.0;
-    headBobY = 2.0;
+    torsoBobY = 2.5;
+    headBobY = 0.5;
     frontFootX = -7;
     backFootX = 7;
-    frontHandY = -60;
-    backHandY = -60;
+    frontHandY = -42;
+    backHandY = -42;
     frontHandAngle = 0.3;
     backHandAngle = -0.3;
   }
@@ -1111,8 +1205,9 @@ export function computeModularPlayerRig(
       const t = p / 0.22;
       torsoAngle = (-0.12 + aimPitch * 0.12) * t;
       headAngle = (-0.04 + aimPitch * 0.24) * t;
+      headBobY = -1.8 * t;
       frontHandX = -11 - 2 * t;
-      frontHandY = -63 + torsoBobY;
+      frontHandY = -44 + torsoBobY;
       const windupTarget = actionKind === 'mine' ? aimedArmAngle - 0.95 : aimedArmAngle + 0.65;
       frontHandAngle = windupTarget * t;
       backHandAngle = (0.42 - aimPitch * 0.2) * t;
@@ -1121,8 +1216,9 @@ export function computeModularPlayerRig(
       const drive = Math.sin(t * Math.PI * 0.5);
       torsoAngle = -0.12 + (0.24 + aimPitch * 0.18) * drive;
       headAngle = aimPitch * 0.26 * drive;
+      headBobY = -2.2 * drive;
       frontHandX = -10 + aimDirCos * 5.0 * drive;
-      frontHandY = -63 + torsoBobY + aimDirSin * 4.5 * drive;
+      frontHandY = -44 + torsoBobY + aimDirSin * 4.5 * drive;
       if (actionKind === 'mine') {
         const startAng = aimedArmAngle - 0.95;
         const endAng = aimedArmAngle + 0.38;
@@ -1137,8 +1233,9 @@ export function computeModularPlayerRig(
       const relax = 1 - t;
       torsoAngle = (0.12 + aimPitch * 0.15) * relax;
       headAngle = aimPitch * 0.22 * relax;
+      headBobY = -1.8 * relax;
       frontHandX = -10 + aimDirCos * 4.0 * relax;
-      frontHandY = -63 + torsoBobY + aimDirSin * 3.5 * relax;
+      frontHandY = -44 + torsoBobY + aimDirSin * 3.5 * relax;
       frontHandAngle = aimedArmAngle * relax;
       backHandAngle = 0.45 * relax;
     }
@@ -1151,23 +1248,25 @@ export function computeModularPlayerRig(
     backHandVariant = 'swing_back';
     torsoAngle = (0.08 + aimPitch * 0.16) * blend;
     headAngle = aimPitch * 0.26 * blend;
+    headBobY = -1.8 * blend;
     frontHandX = -10 + aimDirCos * 4.5 * blend;
-    frontHandY = -63 + torsoBobY + aimDirSin * 4.0 * blend;
+    frontHandY = -44 + torsoBobY + aimDirSin * 4.0 * blend;
     frontHandAngle = aimedArmAngle * blend;
     backHandAngle = 0.35 * blend;
   } else if (fishingState === 'hold') {
     frontHandVariant = 'swing_fwd';
     torsoAngle = -0.04;
     frontHandX = -10;
-    frontHandY = -63 + torsoBobY;
+    frontHandY = -44 + torsoBobY;
     frontHandAngle = -0.95;
   } else if (fishingState === 'reel') {
     torsoVariant = 'twist';
     frontHandVariant = 'raise';
     torsoAngle = -0.15;
     headAngle = -0.06;
+    headBobY = -1.8;
     frontHandX = -10;
-    frontHandY = -63 + torsoBobY;
+    frontHandY = -44 + torsoBobY;
     frontHandAngle = -1.25 - Math.sin(nowMs * 0.025) * 0.16;
   }
 
@@ -1178,8 +1277,11 @@ export function computeModularPlayerRig(
 
   const centerX = drawX + PLAYER_LOGICAL_W * 0.5;
   const groundBottomY = drawY + PLAYER_LOGICAL_H;
-  const hipY = -32 + torsoBobY;
-  const neckY = -69 + torsoBobY + headBobY;
+  const hipY = -15 + torsoBobY;
+  // At default resting state (headBobY = 0), neckY = -47 + torsoBobY places the Head's chin (pivotY = 26)
+  // directly atop the Torso's collarbone (-49..-47), completely covering the tucked neck column (-51..-47)
+  // so the neck is merged with the Torso at rest and only viewable during movement!
+  const neckY = -47 + torsoBobY + headBobY;
 
   return {
     centerX,
@@ -1197,17 +1299,17 @@ export function computeModularPlayerRig(
     head: {
       x: headLagX,
       y: neckY,
-      pivotX: 20,
-      pivotY: 36,
+      pivotX: 16,
+      pivotY: 26,
       angleRad: headAngle,
     },
-    faceOffsetX: -12,
-    faceOffsetY: -24,
+    faceOffsetX: -9,
+    faceOffsetY: -20,
     torso: {
       x: 0,
       y: hipY,
       pivotX: 16,
-      pivotY: 38,
+      pivotY: 36,
       angleRad: torsoAngle,
     },
     handBack: {
@@ -1228,14 +1330,14 @@ export function computeModularPlayerRig(
       x: backFootX,
       y: backFootY,
       pivotX: 7,
-      pivotY: 5,
+      pivotY: 3,
       angleRad: backFootAngle,
     },
     footFront: {
       x: frontFootX,
       y: frontFootY,
       pivotX: 7,
-      pivotY: 5,
+      pivotY: 3,
       angleRad: frontFootAngle,
     },
     activeProp,
@@ -1267,83 +1369,74 @@ function buildWearableCanvas(itemId: number): HTMLCanvasElement | null {
 
   switch (itemId) {
     case 401: {
-      // Sunforged Monarch Crown (18x9 texels = 36x18px, crisp fitted silhouette)
-      const b = createTexelBuffer(18, 9);
+      // Sunforged Monarch Crown (14x7 texels = 28x14px, fitted cleanly to sculpted 15-texel head)
+      const b = createTexelBuffer(14, 7);
       // Base crown band
-      b.fill(1, 5, 16, 4, INK);
-      b.fill(2, 6, 14, 2, '#eab308');
-      b.fill(2, 6, 14, 1, '#fef08a');
-      b.fill(2, 7, 14, 1, '#a16207');
+      b.fill(1, 4, 12, 3, INK);
+      b.fill(2, 5, 10, 1, '#fef08a');
+      b.fill(2, 6, 10, 1, '#a16207');
       // 5 royal spires with ink silhouette
       const spires: Array<[number, number, number]> = [
-        [1, 1, 3],
-        [5, 2, 2],
-        [8, 0, 2],
-        [11, 2, 2],
-        [14, 1, 3],
+        [1, 1, 2],
+        [4, 2, 2],
+        [6, 0, 2],
+        [8, 2, 2],
+        [11, 1, 2],
       ];
       for (const [sx, sy, sw] of spires) {
-        b.fill(sx, sy, sw, 6 - sy, INK);
-        if (sw >= 2) {
-          b.fill(sx + 1, sy + 1, Math.max(1, sw - 2), Math.max(1, 5 - sy), '#facc15');
-        }
-        b.set(sx + Math.floor(sw / 2), sy + 1, '#fef9c3');
+        b.fill(sx, sy, sw, 5 - sy, INK);
+        b.set(sx, sy + 1, '#facc15');
       }
-      // Crisp bright gold fills inside central and flanking spires
-      b.fill(2, 2, 1, 4, '#facc15');
-      b.fill(8, 1, 2, 5, '#fef08a');
-      b.fill(15, 2, 1, 4, '#facc15');
+      b.fill(6, 1, 2, 4, '#fef08a');
       // Crown jewels (Sapphire center crest + Ruby flanks)
-      b.fill(4, 6, 2, 2, '#ef4444');
-      b.set(4, 6, '#fca5a5');
-      b.fill(8, 5, 2, 2, '#38bdf8');
-      b.set(8, 5, '#e0f2fe');
-      b.fill(12, 6, 2, 2, '#ef4444');
-      b.set(12, 6, '#fca5a5');
+      b.set(3, 5, '#ef4444');
+      b.fill(6, 4, 2, 2, '#38bdf8');
+      b.set(6, 4, '#e0f2fe');
+      b.set(10, 5, '#ef4444');
       canvas = b.toCanvas();
       break;
     }
 
     case 402: {
-      // Frontier Ranger Hat (22x9 texels = 44x18px, wide leather brim wrapping cranium)
-      const b = createTexelBuffer(22, 9);
+      // Frontier Ranger Hat (18x8 texels = 36x16px, wide leather brim wrapping sculpted cranium)
+      const b = createTexelBuffer(18, 8);
       // Upper pinched crown
-      b.fill(5, 1, 12, 6, INK);
-      b.fill(6, 2, 10, 4, '#92400e');
-      b.fill(7, 2, 8, 2, '#b45309');
+      b.fill(4, 1, 10, 5, INK);
+      b.fill(5, 2, 8, 3, '#92400e');
+      b.fill(6, 2, 6, 2, '#b45309');
       // Darker leather hatband & gold buckle
-      b.fill(6, 5, 10, 1, '#451a03');
-      b.fill(10, 4, 3, 2, '#facc15');
-      b.set(11, 4, '#fef9c3');
+      b.fill(5, 4, 8, 1, '#451a03');
+      b.fill(8, 3, 2, 2, '#facc15');
+      b.set(8, 3, '#fef9c3');
       // Wide brim sitting cleanly over forehead line
-      b.fill(0, 6, 22, 3, INK);
-      b.fill(1, 7, 20, 1, '#78350f');
-      b.fill(3, 6, 16, 1, '#b45309');
+      b.fill(0, 5, 18, 3, INK);
+      b.fill(1, 6, 16, 1, '#78350f');
+      b.fill(2, 5, 14, 1, '#b45309');
       // Scarlet expedition feather swept backward on -X side
-      b.fill(3, 2, 2, 4, '#991b1b');
-      b.fill(2, 0, 2, 3, '#ef4444');
-      b.set(2, 1, '#fecaca');
+      b.fill(2, 2, 2, 3, '#991b1b');
+      b.fill(1, 0, 2, 3, '#ef4444');
+      b.set(1, 1, '#fecaca');
       canvas = b.toCanvas();
       break;
     }
 
     case 403: {
-      // Crystal Sight Visor (16x6 texels = 32x12px, fitted across head face eye band)
-      const b = createTexelBuffer(16, 6);
+      // Crystal Sight Visor (13x5 texels = 26x10px, fitted across restyled face eye band)
+      const b = createTexelBuffer(13, 5);
       // Side temple strap connecting toward ear
-      b.fill(0, 2, 3, 2, INK);
-      b.fill(1, 2, 2, 1, '#64748b');
+      b.fill(0, 2, 2, 2, INK);
+      b.set(1, 2, '#64748b');
       // Outer titanium housing
-      b.fill(2, 0, 14, 6, INK);
-      b.fill(3, 1, 12, 4, '#334155');
-      b.fill(3, 1, 12, 1, '#94a3b8');
+      b.fill(2, 0, 11, 5, INK);
+      b.fill(3, 1, 9, 3, '#334155');
+      b.fill(3, 1, 9, 1, '#94a3b8');
       // Translucent neon cyan visor glass
-      b.fill(4, 2, 10, 3, '#0284c7');
-      b.fill(4, 2, 8, 1, '#67e8f9');
-      b.fill(5, 2, 4, 1, '#e0f2fe');
+      b.fill(3, 2, 8, 2, '#0284c7');
+      b.fill(3, 2, 6, 1, '#67e8f9');
+      b.fill(4, 2, 3, 1, '#e0f2fe');
       // Red holographic targeting reticle over leading eye
-      b.fill(11, 2, 2, 2, '#f43f5e');
-      b.set(12, 2, '#ffffff');
+      b.fill(9, 2, 2, 2, '#f43f5e');
+      b.set(10, 2, '#ffffff');
       canvas = b.toCanvas();
       break;
     }
@@ -1373,61 +1466,60 @@ function buildWearableCanvas(itemId: number): HTMLCanvasElement | null {
     }
 
     case 405: {
-      // Space Helmet (22x20 texels = 44x40px, wraps 20x18 head + slightly see-through tinted visor)
-      const b = createTexelBuffer(22, 20);
-      // Top cyan dome beacon crest (y = 0..3)
-      b.fill(8, 0, 6, 3, INK);
-      b.fill(9, 1, 4, 2, '#06b6d4');
-      b.fill(10, 1, 2, 1, '#cffafe');
+      // Space Helmet (18x16 texels = 36x32px, wraps compact 15x15 head + slightly see-through tinted visor)
+      const b = createTexelBuffer(18, 16);
+      // Top cyan dome beacon crest (y = 0..2)
+      b.fill(6, 0, 6, 3, INK);
+      b.fill(7, 1, 4, 1, '#06b6d4');
+      b.fill(8, 1, 2, 1, '#cffafe');
 
-      // White pressurized dome shell perimeter (x = 1..20, y = 2..19)
-      b.chamferBox(1, 2, 20, 16, '#e2e8f0', '#ffffff', '#94a3b8', 2);
-      // Lower neck ring seal extending down to overlap Astro Suit collar cleanly (y = 16..19)
-      b.fill(4, 16, 14, 4, INK);
-      b.fill(5, 17, 12, 2, '#cbd5e1');
-      b.fill(5, 17, 7, 1, '#f8fafc');
-      b.fill(10, 17, 3, 1, '#22d3ee'); // chin comm mic light
+      // White pressurized dome shell perimeter with 2-texel rounded bevel (x = 1..16, y = 1..14)
+      b.chamferBox(1, 1, 16, 13, '#e2e8f0', '#ffffff', '#94a3b8', 2);
+      // Lower neck ring seal sitting flush on Astro Suit collar (y = 13..15)
+      b.fill(3, 13, 12, 3, INK);
+      b.fill(4, 14, 10, 1, '#cbd5e1');
+      b.fill(4, 14, 5, 1, '#f8fafc');
+      b.fill(8, 14, 2, 1, '#22d3ee'); // chin comm mic light
 
-      // Twin side comms ear pods with cyan glow strips (x = 0..2 and x = 19..21)
-      b.fill(0, 7, 3, 7, INK);
-      b.fill(1, 8, 1, 5, '#64748b');
-      b.fill(1, 9, 1, 3, '#22d3ee');
+      // Twin side comms ear pods with cyan glow strips (x = 0..2 and x = 15..17)
+      b.fill(0, 5, 3, 6, INK);
+      b.fill(1, 6, 1, 4, '#64748b');
+      b.fill(1, 7, 1, 2, '#22d3ee');
 
-      b.fill(19, 7, 3, 7, INK);
-      b.fill(20, 8, 1, 5, '#64748b');
-      b.fill(20, 9, 1, 3, '#22d3ee');
+      b.fill(15, 5, 3, 6, INK);
+      b.fill(16, 6, 1, 4, '#64748b');
+      b.fill(16, 7, 1, 2, '#22d3ee');
 
-      // Visor outer bezel frame (x = 4..18, y = 4..16)
-      b.fill(4, 4, 14, 12, INK);
-      b.fill(5, 5, 12, 10, '#334155');
+      // Visor outer bezel frame (x = 3..15, y = 3..12)
+      b.fill(3, 3, 12, 9, INK);
+      b.fill(4, 4, 10, 7, '#334155');
 
-      // Translucent dark-navy see-through viewport glass (x = 6..17, y = 6..14)
+      // Translucent dark-navy see-through viewport glass (x = 5..14, y = 5..10)
       // Semi-transparent rgba preserves the animated player face beneath the glass!
-      b.fill(6, 6, 11, 8, 'rgba(18, 34, 68, 0.44)');
-      b.fill(6, 12, 11, 2, 'rgba(14, 26, 54, 0.56)');
+      b.fill(5, 5, 9, 6, 'rgba(18, 34, 68, 0.44)');
+      b.fill(5, 9, 9, 2, 'rgba(14, 26, 54, 0.56)');
       // Crisp white diagonal lens reflection highlights in upper-left glass
-      b.fill(7, 7, 3, 1, 'rgba(255, 255, 255, 0.88)');
-      b.fill(7, 8, 1, 2, 'rgba(224, 242, 254, 0.82)');
-      b.set(15, 13, 'rgba(56, 189, 248, 0.72)');
+      b.fill(6, 6, 2, 1, 'rgba(255, 255, 255, 0.88)');
+      b.set(6, 7, 'rgba(224, 242, 254, 0.82)');
+      b.set(12, 9, 'rgba(56, 189, 248, 0.72)');
 
       canvas = b.toCanvas();
       break;
     }
 
     case 406: {
-      // Astro Suit Torso Cuirass (16x19 texels = 32x38px, aligns 1:1 over torso bone)
-      const b = createTexelBuffer(16, 19);
-      // Main pearl-white upper chestplate & shoulders starting at y = 1 to cover full trapezius/shoulder edges
-      b.chamferBox(0, 1, 16, 12, '#e2e8f0', '#ffffff', '#94a3b8', 1);
-      // Pressurized raised neck collar ring centered at top (x = 3..12, y = 0..3)
-      b.fill(3, 0, 10, 4, INK);
-      b.fill(4, 1, 8, 2, '#cbd5e1');
-      b.fill(5, 1, 6, 1, '#f8fafc');
+      // Astro Suit Torso Cuirass (16x18 texels = 32x36px, aligns 1:1 over redesigned torso bone)
+      const b = createTexelBuffer(16, 18);
+      // Main pearl-white upper chestplate & shoulders starting flush at y = 1
+      b.chamferBox(0, 1, 16, 11, '#e2e8f0', '#ffffff', '#94a3b8', 1);
+      // Pressurized neck collar ring sealing the tucked neck column at top (x = 4..12, y = 0..3)
+      b.fill(4, 0, 8, 3, INK);
+      b.fill(5, 1, 6, 2, '#cbd5e1');
       b.fill(7, 2, 2, 1, '#22d3ee');
 
-      // Abdominal & pelvic armor covering lower torso block cleanly down to y = 18
-      b.chamferBox(1, 11, 14, 8, '#cbd5e1', '#f8fafc', '#64748b', 1);
-      b.fill(2, 10, 12, 3, '#e2e8f0');
+      // Abdominal & pelvic armor covering lower torso block cleanly down to y = 17
+      b.chamferBox(1, 10, 14, 8, '#cbd5e1', '#f8fafc', '#64748b', 1);
+      b.fill(2, 9, 12, 3, '#e2e8f0');
 
       // Charcoal shoulder harness straps descending from collar toward chest console
       b.fill(1, 2, 2, 6, '#334155');
@@ -1435,38 +1527,38 @@ function buildWearableCanvas(itemId: number): HTMLCanvasElement | null {
       b.fill(2, 7, 2, 2, '#475569');
       b.fill(12, 7, 2, 2, '#475569');
 
-      // Center chest life-support computer box (x = 4..11, y = 5..12)
-      b.chamferBox(4, 5, 8, 7, '#f8fafc', '#ffffff', '#94a3b8', 1);
+      // Center chest life-support computer box (x = 4..11, y = 5..11)
+      b.chamferBox(4, 5, 8, 6, '#f8fafc', '#ffffff', '#94a3b8', 1);
       b.fill(6, 6, 4, 2, '#06b6d4');
       b.fill(6, 6, 2, 1, '#cffafe');
-      b.set(6, 9, '#22d3ee');
-      b.set(9, 9, '#22d3ee');
+      b.set(6, 8, '#22d3ee');
+      b.set(9, 8, '#22d3ee');
 
-      // Lower waist utility belt, side pouches & hip seam overlap (y = 14..18)
-      b.fill(1, 14, 14, 4, '#334155');
-      b.chamferBox(1, 14, 4, 4, '#475569', '#94a3b8', '#1e293b', 1);
-      b.chamferBox(11, 14, 4, 4, '#475569', '#94a3b8', '#1e293b', 1);
-      b.fill(6, 14, 4, 3, INK);
-      b.fill(7, 15, 2, 1, '#cbd5e1');
-      b.set(2, 17, '#22d3ee');
-      b.set(13, 17, '#22d3ee');
+      // Lower waist utility belt, side pouches & hip seam overlap (y = 13..17)
+      b.fill(1, 13, 14, 4, '#334155');
+      b.chamferBox(1, 13, 4, 4, '#475569', '#94a3b8', '#1e293b', 1);
+      b.chamferBox(11, 13, 4, 4, '#475569', '#94a3b8', '#1e293b', 1);
+      b.fill(6, 13, 4, 3, INK);
+      b.fill(7, 14, 2, 1, '#cbd5e1');
+      b.set(2, 16, '#22d3ee');
+      b.set(13, 16, '#22d3ee');
 
       canvas = b.toCanvas();
       break;
     }
 
     case 407: {
-      // Astro Pants Waistband & Pelvic Armor Overlay (16x19 texels, seals legs cleanly into torso)
-      const b = createTexelBuffer(16, 19);
-      b.fill(1, 13, 14, 6, INK);
-      b.fill(2, 14, 12, 2, '#334155');
-      b.fill(2, 14, 12, 1, '#475569');
-      b.fill(6, 14, 4, 2, '#cbd5e1'); // metallic belt buckle
-      b.fill(2, 16, 12, 2, '#e2e8f0'); // padded trouser hip girdle
-      b.fill(2, 17, 5, 1, '#cbd5e1');
-      b.fill(9, 17, 5, 1, '#94a3b8');
-      b.set(3, 15, '#22d3ee');
-      b.set(12, 15, '#22d3ee');
+      // Astro Pants Waistband & Pelvic Armor Overlay (16x18 texels, seals compact legs cleanly into torso)
+      const b = createTexelBuffer(16, 18);
+      b.fill(1, 12, 14, 6, INK);
+      b.fill(2, 13, 12, 2, '#334155');
+      b.fill(2, 13, 12, 1, '#475569');
+      b.fill(6, 13, 4, 2, '#cbd5e1'); // metallic belt buckle
+      b.fill(2, 15, 12, 2, '#e2e8f0'); // padded trouser hip girdle
+      b.fill(2, 16, 5, 1, '#cbd5e1');
+      b.fill(9, 16, 5, 1, '#94a3b8');
+      b.set(3, 14, '#22d3ee');
+      b.set(12, 14, '#22d3ee');
       canvas = b.toCanvas();
       break;
     }
@@ -1557,6 +1649,176 @@ function buildWearableCanvas(itemId: number): HTMLCanvasElement | null {
       break;
     }
 
+    case 411: {
+      // Angel Wings (28x22 texels = 56x44px, same dimensional occupancy as 410: celestial seraphim feather tiers & gilded halo mount)
+      const b = createTexelBuffer(28, 22);
+      const wingPalette: Record<string, string> = {
+        K: INK,
+        G: '#fef08a', // Halo gold highlight
+        M: '#eab308', // Halo gold mid
+        D: '#a16207', // Halo gold deep
+        J: '#38bdf8', // Celestial sapphire gem
+        W: '#ffffff', // Pure alabaster primary feather
+        I: '#fffbeb', // Warm ivory covert feather
+        P: '#e0f2fe', // Celestial pearl mid-tier feather
+        S: '#bae6fd', // Soft sky-blue feather shadow
+        T: '#fde047', // Golden feather tip accent
+      };
+      const leftWingRows = [
+        '.....KKKK.....', // y=0: halo shoulder crest top
+        '...KGGMMDK....', // y=1: gilded halo shoulder mount
+        '..KGMJMDWWK...', // y=2: sapphire gem + upper covert arch
+        '.KWWIIWWPPWK..', // y=3: sweeping upper seraph wing ridge
+        'KWWWWIIWPPSSK.', // y=4: upper-outer primary feather arch
+        'WWIIKWWIIKPPSK', // y=5: layered covert & secondary plumage
+        'WIIKWWIIKPPSSK', // y=6: upper-mid feather tiers
+        'WWKWWIIKPPSSWK', // y=7: full-span layered feathers
+        'WWKWIIKPPSSWWK', // y=8: sculpted feather shafts
+        'WIKWIKPPSSWWIK', // y=9: cascading mid plumage
+        'WIKWKPPSSWWIIK', // y=10: primary & secondary separation
+        'ISK.KPSSWWIIKK', // y=11: outer primary tip + inner covert
+        'SK..KPSWWIIK..', // y=12: scalloped feather step
+        'TK..KSWWIKWK..', // y=13: golden-tipped outer primary
+        'K...KWWIK.KWK.', // y=14: separated lower primary feathers
+        '....KWIK..KWIK', // y=15: long descending angel plumes
+        '....KISK..KISK', // y=16: pearl-shaded lower plumes
+        '....KTK...KISK', // y=17: golden tip on mid plume
+        '.....K....KTK.', // y=18: inner plume golden tip
+        '..........KWK.', // y=19: trailing seraph tail feather
+        '..........KTK.', // y=20: trailing golden feather tip
+        '...........K..', // y=21: lower feather point
+      ];
+      for (let y = 0; y < leftWingRows.length; y++) {
+        const row = leftWingRows[y];
+        for (let x = 0; x < row.length; x++) {
+          const ch = row[x];
+          if (ch === '.') continue;
+          const color = wingPalette[ch];
+          if (!color) continue;
+          b.set(x, y, color);
+          const mirrorColor =
+            ch === 'W' && x >= 9 ? '#fffbeb' : ch === 'S' && x <= 3 ? '#e0f2fe' : color;
+          b.set(27 - x, y, mirrorColor);
+        }
+      }
+      canvas = b.toCanvas();
+      break;
+    }
+
+    case 412: {
+      // Demonic Wings (28x22 texels = 56x44px, same dimensional occupancy as 410: horned obsidian struts & crimson magma membrane)
+      const b = createTexelBuffer(28, 22);
+      const wingPalette: Record<string, string> = {
+        K: INK,
+        O: '#4c3d5e', // Lit obsidian-iron horn & bone strut
+        B: '#272030', // Deep charred obsidian strut
+        C: '#1a1423', // Abyssal joint shadow
+        F: '#fde047', // Hellfire molten core highlight
+        L: '#f97316', // Glowing magma vein / horn ember
+        V: '#ef4444', // Crimson lava vein
+        '1': '#450a0a', // Deep abyssal blood-membrane shadow
+        '2': '#7f1d1d', // Dark crimson leathery membrane
+        '3': '#991b1b', // Mid crimson bat membrane
+        '4': '#dc2626', // Lit scarlet membrane rim
+      };
+      const leftWingRows = [
+        '....KK..KKKK..', // y=0: twin devil horn spikes + shoulder top
+        '...KFLKKOOBBK.', // y=1: glowing ember horn + obsidian ball joint
+        '..KKLVKOOBBCK.', // y=2: curved archfiend thumb horn + upper arm
+        '.KOOBBKOOBFCLK', // y=3: bat-wing ridge + molten core socket
+        'KOOB1KOBBBVLK.', // y=4: outer phalange + upper magma membrane
+        'OOB12KOB1KV2K.', // y=5: bat strut 1 + glowing lava vein bay
+        'OBC23KOOV2K12K', // y=6: Bat-wing knuckle + crimson membrane bays
+        'OB233KOB23KV2K', // y=7: wide demonic membrane spread
+        'OB23VKO233K12K', // y=8: magma-veined bat webbing
+        'B234KOB33VK23K', // y=9: jagged crimson membrane bays
+        'B34KKB344K234K', // y=10: scalloped bat-wing lower arches
+        'BVK..KB44K34KK', // y=11: outer wing claw + jagged bay rim
+        'LK...KB4KOBK..', // y=12: ember wingtip + mid obsidian phalange
+        'VK...KBKKOBK..', // y=13: hooked outer talon + inner strut
+        'K....KOLK.KOLK', // y=14: twin lower demon wing knuckles
+        '.....KOBK.KOBK', // y=15: spiked lower phalange shafts
+        '.....KBCK.KBCK', // y=16: charred bone claw shafts
+        '....KOVK..KOVK', // y=17: blood-tipped lower wing talons
+        '....KLK...KOBK', // y=18: outer-mid ember claw point
+        '.....K....KVK.', // y=19: inner-mid crimson talon hook
+        '..........KLK.', // y=20: molten claw tip
+        '...........K..', // y=21: lower talon apex
+      ];
+      for (let y = 0; y < leftWingRows.length; y++) {
+        const row = leftWingRows[y];
+        for (let x = 0; x < row.length; x++) {
+          const ch = row[x];
+          if (ch === '.') continue;
+          const color = wingPalette[ch];
+          if (!color) continue;
+          b.set(x, y, color);
+          const mirrorColor =
+            ch === 'O' && x >= 8 ? '#272030' : ch === 'B' && x <= 2 ? '#4c3d5e' : color;
+          b.set(27 - x, y, mirrorColor);
+        }
+      }
+      canvas = b.toCanvas();
+      break;
+    }
+
+    case 413: {
+      // Legendary Stellar Wings (28x22 texels = 56x44px, same dimensional occupancy as 410: cosmic nebula plasma, astral gold filigree & star nodes)
+      const b = createTexelBuffer(28, 22);
+      const wingPalette: Record<string, string> = {
+        K: INK,
+        W: '#ffffff', // Brilliant star-core white
+        G: '#fef08a', // Astral starlight gold highlight
+        A: '#f59e0b', // Gilded astrolabe frame
+        C: '#67e8f9', // Luminous cyan pulsar prism
+        T: '#06b6d4', // Deep cyan stellar edge
+        '1': '#1e1b4b', // Deep cosmic void indigo
+        '2': '#312e81', // Dark nebula indigo
+        '3': '#7e22ce', // Vibrant cosmic violet plasma
+        '4': '#c084fc', // Radiant lavender-magenta starlight
+        '5': '#e879f9', // Neon supercluster rim
+      };
+      const leftWingRows = [
+        '.....KKKK.....', // y=0: astral astrolabe shoulder crown
+        '...KGGAACK....', // y=1: golden astrolabe + cyan pulsar rim
+        '..KGAWCWAAK...', // y=2: blazing star-core shoulder socket
+        '.KGGAA123GAAK.', // y=3: gilded cosmic wing arch + nebula bay
+        'KWCCT1KGA123AK', // y=4: crystalline starlight leading pinion
+        'WCT12KGA1W23AK', // y=5: constellation star node W in indigo nebula
+        'CT123KCA2334TK', // y=6: multi-tier cosmic plasma pinions
+        'CT23WKT234G4TK', // y=7: embedded golden & white star nodes
+        'T2344KT34455CK', // y=8: full nebula plasma wing span
+        'T345KCT34W5CK.', // y=9: shimmering pulsar crystal ribs
+        'C45KKC4455CK..', // y=10: radiant magenta-cyan energy bays
+        'CWK..KC455KCK.', // y=11: outer starlight prism tip
+        'GK...KC55KWCK.', // y=12: golden star flare + mid crystal pinion
+        'WK...KCKKWGK..', // y=13: detached constellation starlight spurs
+        'K....KWGK.KWC.', // y=14: twin lower astral crystal nodes
+        '.....KCTK.KCTK', // y=15: prismatic cyan tail pinions
+        '.....KT3K.KT4K', // y=16: violet-cyan plasma streamers
+        '....KWC4K.KWGK', // y=17: glowing constellation nodes
+        '....KG5K..KCTK', // y=18: outer-mid starlight streamer tip
+        '.....KK...KWC.', // y=19: inner-mid pulsar crystal tail
+        '..........KGK.', // y=20: trailing golden star spark
+        '...........K..', // y=21: lower stellar apex
+      ];
+      for (let y = 0; y < leftWingRows.length; y++) {
+        const row = leftWingRows[y];
+        for (let x = 0; x < row.length; x++) {
+          const ch = row[x];
+          if (ch === '.') continue;
+          const color = wingPalette[ch];
+          if (!color) continue;
+          b.set(x, y, color);
+          const mirrorColor =
+            ch === 'G' && x >= 8 ? '#f59e0b' : ch === 'A' && x <= 2 ? '#fef08a' : color;
+          b.set(27 - x, y, mirrorColor);
+        }
+      }
+      canvas = b.toCanvas();
+      break;
+    }
+
     default:
       return null;
   }
@@ -1582,57 +1844,57 @@ function getAstroSuitArmCanvas(front: boolean, variant: HandVariant): HTMLCanvas
   const gloveBase = front ? '#334155' : '#1e293b';
   const gloveShade = '#0f172a';
   const cuffCyan = front ? '#22d3ee' : '#0891b2';
-  const b = createTexelBuffer(8, 18);
+  const b = createTexelBuffer(8, 15);
 
   if (variant === 'strike') {
-    // Upper shoulder pauldron + articulated forearm + framed cyan wrist + full 8-texel EVA fist
-    b.chamferBox(0, 0, 7, 11, armBase, armLight, armShade, 1);
-    b.fill(1, 5, 5, 1, armShade);
-    b.fill(0, 9, 7, 2, INK);
-    b.fill(1, 9, 5, 2, cuffCyan);
-    if (front) b.fill(2, 9, 2, 1, '#cffafe');
-    b.chamferBox(0, 11, 8, 7, gloveBase, gloveLight, gloveShade, 1);
-    b.fill(2, 13, 4, 3, gloveLight);
-    b.set(6, 12, gloveLight);
-  } else if (variant === 'raise') {
-    b.chamferBox(0, 0, 7, 12, armBase, armLight, armShade, 1);
-    b.fill(1, 5, 5, 1, armShade);
-    b.fill(0, 10, 7, 2, INK);
-    b.fill(1, 10, 5, 2, cuffCyan);
-    if (front) b.fill(2, 10, 2, 1, '#cffafe');
-    b.chamferBox(0, 11, 7, 7, gloveBase, gloveLight, gloveShade, 1);
-    b.fill(1, 13, 4, 3, gloveLight);
-  } else if (variant === 'swing_fwd') {
+    // Upper shoulder pauldron + articulated forearm + framed cyan wrist + full 8-texel EVA fist (covering 8x15 buildHand)
     b.chamferBox(0, 0, 7, 10, armBase, armLight, armShade, 1);
-    b.fill(1, 5, 5, 1, armShade);
-    b.chamferBox(1, 7, 7, 6, armBase, armLight, armShade, 1);
-    b.fill(1, 11, 7, 2, INK);
-    b.fill(2, 11, 5, 2, cuffCyan);
-    if (front) b.fill(3, 11, 2, 1, '#cffafe');
-    b.chamferBox(1, 12, 7, 6, gloveBase, gloveLight, gloveShade, 1);
-    b.fill(2, 14, 4, 2, gloveLight);
+    b.fill(1, 4, 5, 1, armShade);
+    b.fill(0, 7, 7, 2, INK);
+    b.fill(1, 7, 5, 2, cuffCyan);
+    if (front) b.fill(2, 7, 2, 1, '#cffafe');
+    b.chamferBox(0, 8, 8, 7, gloveBase, gloveLight, gloveShade, 1);
+    b.fill(2, 10, 4, 3, gloveLight);
+    b.set(6, 9, gloveLight);
+  } else if (variant === 'raise') {
+    b.chamferBox(0, 0, 7, 10, armBase, armLight, armShade, 1);
+    b.fill(1, 4, 5, 1, armShade);
+    b.fill(0, 8, 7, 2, INK);
+    b.fill(1, 8, 5, 2, cuffCyan);
+    if (front) b.fill(2, 8, 2, 1, '#cffafe');
+    b.chamferBox(0, 9, 7, 6, gloveBase, gloveLight, gloveShade, 1);
+    b.fill(1, 11, 4, 3, gloveLight);
+  } else if (variant === 'swing_fwd') {
+    b.chamferBox(0, 0, 7, 9, armBase, armLight, armShade, 1);
+    b.fill(1, 4, 5, 1, armShade);
+    b.chamferBox(1, 6, 7, 5, armBase, armLight, armShade, 1);
+    b.fill(1, 8, 7, 2, INK);
+    b.fill(2, 8, 5, 2, cuffCyan);
+    if (front) b.fill(3, 8, 2, 1, '#cffafe');
+    b.chamferBox(1, 9, 7, 6, gloveBase, gloveLight, gloveShade, 1);
+    b.fill(2, 11, 4, 2, gloveLight);
   } else if (variant === 'swing_back') {
-    b.chamferBox(1, 0, 7, 10, armBase, armLight, armShade, 1);
-    b.fill(2, 5, 5, 1, armShade);
-    b.chamferBox(0, 7, 7, 6, armBase, armLight, armShade, 1);
-    b.fill(0, 11, 7, 2, INK);
-    b.fill(1, 11, 5, 2, cuffCyan);
-    if (front) b.fill(2, 11, 2, 1, '#cffafe');
-    b.chamferBox(0, 12, 7, 6, gloveBase, gloveLight, gloveShade, 1);
-    b.fill(1, 14, 4, 2, gloveLight);
+    b.chamferBox(1, 0, 7, 9, armBase, armLight, armShade, 1);
+    b.fill(2, 4, 5, 1, armShade);
+    b.chamferBox(0, 6, 7, 5, armBase, armLight, armShade, 1);
+    b.fill(0, 8, 7, 2, INK);
+    b.fill(1, 8, 5, 2, cuffCyan);
+    if (front) b.fill(2, 8, 2, 1, '#cffafe');
+    b.chamferBox(0, 9, 7, 6, gloveBase, gloveLight, gloveShade, 1);
+    b.fill(1, 11, 4, 2, gloveLight);
   } else {
-    // 'rest': Rounded shoulder pauldron overlapping torso + ribbed white sleeve + framed cyan wrist + EVA glove
-    b.chamferBox(0, 0, 7, 7, armBase, armLight, armShade, 1);
-    b.chamferBox(0, 5, 7, 6, armBase, armLight, armShade, 1);
+    // 'rest': Rounded shoulder pauldron overlapping torso + ribbed white sleeve + framed cyan wrist + EVA glove (8x15)
+    b.chamferBox(0, 0, 7, 6, armBase, armLight, armShade, 1);
+    b.chamferBox(0, 4, 7, 6, armBase, armLight, armShade, 1);
     b.fill(1, 2, 4, 2, armLight);
-    b.fill(1, 5, 5, 1, armShade);
-    b.fill(1, 8, 5, 1, armShade);
-    b.fill(0, 10, 7, 2, INK);
-    b.fill(1, 10, 5, 2, cuffCyan);
-    if (front) b.fill(2, 10, 2, 1, '#cffafe');
-    b.chamferBox(0, 11, 7, 7, gloveBase, gloveLight, gloveShade, 1);
-    b.fill(1, 13, 3, 2, gloveLight);
-    b.set(5, 13, gloveLight);
+    b.fill(1, 4, 5, 1, armShade);
+    b.fill(1, 7, 5, 1, armShade);
+    b.fill(0, 8, 7, 2, INK);
+    b.fill(1, 8, 5, 2, cuffCyan);
+    if (front) b.fill(2, 8, 2, 1, '#cffafe');
+    b.chamferBox(0, 9, 7, 6, gloveBase, gloveLight, gloveShade, 1);
+    b.fill(1, 11, 3, 2, gloveLight);
+    b.set(5, 11, gloveLight);
   }
 
   const canvas = b.toCanvas();
@@ -1663,59 +1925,48 @@ function getComposedLegFootCanvas(
   const padLit = front ? '#cbd5e1' : '#94a3b8';
   const cyanGlow = front ? '#22d3ee' : '#0891b2';
   const soleGlow = front ? '#06b6d4' : '#0e7490';
-  const b = createTexelBuffer(9, 18);
+  const b = createTexelBuffer(9, 9);
 
-  // Compose Astro Pants (407) leg armor across full thigh & shin matching buildFoot exact dimensions
+  // Compose Astro Pants (407) compact lower-leg cuff armor across the shortened 9x9 foot/lower-leg grid
   if (legsId === 407) {
-    const legH =
-      variant === 'jump_tuck'
-        ? 11
-        : variant === 'land_crouch'
-          ? 12
-          : variant === 'stand'
-            ? 14
-            : 13;
-    const legY = variant === 'land_crouch' ? 2 : 0;
+    const legH = variant === 'stand' ? 6 : 5;
+    const legY = variant === 'land_crouch' ? 1 : 0;
     const legX = variant === 'stride_back' ? 1 : 0;
     b.chamferBox(legX, legY, 7, legH, legBase, legLight, legShade, 1);
-    // Hip cyan sensor trim & molded slate knee guard pad
-    b.set(legX + (front ? 1 : 5), legY + 2, cyanGlow);
-    const kneeY = legY + (variant === 'jump_tuck' ? 4 : 5);
-    b.chamferBox(legX + 1, kneeY, 5, 4, padBase, padLit, '#475569', 1);
-    b.set(legX + (front ? 1 : 5), kneeY + 1, cyanGlow);
-    // Crisp shaded cuff fold at ankle
+    b.chamferBox(legX + 1, legY + 1, 5, 3, padBase, padLit, '#475569', 1);
+    b.set(legX + (front ? 1 : 5), legY + 1, cyanGlow);
     b.fill(legX + 1, legY + legH - 2, 5, 1, legShade);
   }
 
-  // Compose Astro Boots (408) overlapping pant cuff down to glowing thruster sole (covering 100% of bare foot)
+  // Compose Astro Boots (408) overlapping lower-leg cuff down to glowing thruster sole (covering 100% of bare foot)
   if (feetId === 408) {
     if (variant === 'jump_tuck') {
-      b.chamferBox(0, 7, 8, 4, legBase, legLight, legShade, 1);
-      b.chamferBox(1, 8, 8, 8, legBase, legLight, '#334155', 1);
-      b.fill(2, 9, 6, 1, legLight);
-      b.fill(2, 14, 6, 1, soleGlow);
-      if (front) b.fill(3, 14, 3, 1, '#cffafe');
+      b.chamferBox(0, 2, 8, 3, legBase, legLight, legShade, 1);
+      b.chamferBox(1, 3, 8, 5, legBase, legLight, '#334155', 1);
+      b.fill(2, 4, 6, 1, legLight);
+      b.fill(2, 6, 6, 1, soleGlow);
+      if (front) b.fill(3, 6, 3, 1, '#cffafe');
     } else if (variant === 'stride_fwd') {
-      b.chamferBox(0, 10, 8, 3, legBase, legLight, legShade, 1);
-      b.chamferBox(1, 12, 8, 6, legBase, legLight, '#334155', 1);
-      b.fill(1, 11, 6, 1, legLight);
-      b.fill(2, 16, 6, 1, soleGlow);
-      if (front) b.fill(4, 16, 3, 1, '#cffafe');
+      b.chamferBox(0, 2, 8, 3, legBase, legLight, legShade, 1);
+      b.chamferBox(1, 3, 8, 6, legBase, legLight, '#334155', 1);
+      b.fill(1, 3, 6, 1, legLight);
+      b.fill(2, 7, 6, 1, soleGlow);
+      if (front) b.fill(4, 7, 3, 1, '#cffafe');
     } else if (variant === 'stride_back') {
-      b.chamferBox(1, 10, 7, 3, legBase, legLight, legShade, 1);
-      b.chamferBox(0, 12, 8, 6, legBase, legLight, '#334155', 1);
-      b.fill(2, 11, 5, 1, legLight);
-      b.fill(1, 16, 6, 1, soleGlow);
-      if (front) b.fill(2, 16, 3, 1, '#cffafe');
+      b.chamferBox(1, 2, 7, 3, legBase, legLight, legShade, 1);
+      b.chamferBox(0, 3, 8, 6, legBase, legLight, '#334155', 1);
+      b.fill(2, 3, 5, 1, legLight);
+      b.fill(1, 7, 6, 1, soleGlow);
+      if (front) b.fill(2, 7, 3, 1, '#cffafe');
     } else {
       // 'stand' / 'land_crouch'
-      b.chamferBox(0, 10, 8, 3, legBase, legLight, legShade, 1);
-      b.chamferBox(0, 12, 9, 6, legBase, legLight, '#334155', 1);
-      b.fill(1, 11, 6, 1, legLight);
-      b.fill(1, 13, 6, 2, legLight);
-      b.fill(1, 15, 7, 1, '#334155');
-      b.fill(1, 16, 7, 1, soleGlow);
-      if (front) b.fill(3, 16, 4, 1, '#cffafe');
+      b.chamferBox(0, 2, 8, 3, legBase, legLight, legShade, 1);
+      b.chamferBox(0, 3, 9, 6, legBase, legLight, '#334155', 1);
+      b.fill(1, 3, 6, 1, legLight);
+      b.fill(1, 4, 6, 2, legLight);
+      b.fill(1, 6, 7, 1, '#334155');
+      b.fill(1, 7, 7, 1, soleGlow);
+      if (front) b.fill(3, 7, 4, 1, '#cffafe');
     }
   }
 
@@ -1775,15 +2026,15 @@ export function drawModularWearableSubLayer(
       ctx.rotate(parentTransform.angleRad);
     }
 
-    if (itemId === 410) {
-      // Draw Left & Right Dragon Bone Wing halves independently behind left & right torso shoulders,
-      // dynamically selecting frames 0..5 from the 6-row sprite sheet as wings extend during jump/flight!
+    if (itemId === 410 || itemId === 411 || itemId === 412 || itemId === 413) {
+      // Draw Left & Right Wing halves independently behind left & right torso shoulders,
+      // dynamically selecting frames 0..5 from the 6-stage extension sequence during jump/flight!
       const frameIdx = getDragonBoneWingFrameIndex(nowMs, grounded, vy, landing);
       const frame = DRAGON_BONE_WINGS_SPRITE_FRAMES[frameIdx];
       const scale = 38 / 230;
       const shoulderOffsetX = 15;
       const shoulderOffsetY = spec.offsetY;
-      const imgAsset = getDragonBoneWingsImage();
+      const imgAsset = itemId === 410 ? getDragonBoneWingsImage() : null;
       const useAsset = Boolean(imgAsset && imgAsset.complete && imgAsset.naturalWidth > 0);
 
       // Flapping rotation lifts the outer wing tips upward & outward (never pointing downwards)
@@ -1804,7 +2055,22 @@ export function drawModularWearableSubLayer(
       ctx.rotate(upAngleRad);
       ctx.scale(scaleX, scaleY);
       if (useAsset && imgAsset) {
-        ctx.drawImage(imgAsset, frame.left.sx, frame.left.sy, frame.left.sw, frame.left.sh, -lBallX, -lBallY, lW, lH);
+        const bakedLeft = getCachedDragonWingHalfCanvas(
+          imgAsset,
+          frameIdx,
+          'left',
+          frame.left.sx,
+          frame.left.sy,
+          frame.left.sw,
+          frame.left.sh,
+          lW,
+          lH
+        );
+        if (bakedLeft) {
+          ctx.drawImage(bakedLeft, -lBallX, -lBallY);
+        } else {
+          ctx.drawImage(imgAsset, frame.left.sx, frame.left.sy, frame.left.sw, frame.left.sh, -lBallX, -lBallY, lW, lH);
+        }
       } else {
         const halfW = Math.floor(img.width / 2);
         ctx.drawImage(img, 0, 0, halfW, img.height, -lBallX, -lBallY, lW, lH);
@@ -1822,7 +2088,22 @@ export function drawModularWearableSubLayer(
       ctx.rotate(-upAngleRad);
       ctx.scale(scaleX, scaleY);
       if (useAsset && imgAsset) {
-        ctx.drawImage(imgAsset, frame.right.sx, frame.right.sy, frame.right.sw, frame.right.sh, -rBallX, -rBallY, rW, rH);
+        const bakedRight = getCachedDragonWingHalfCanvas(
+          imgAsset,
+          frameIdx,
+          'right',
+          frame.right.sx,
+          frame.right.sy,
+          frame.right.sw,
+          frame.right.sh,
+          rW,
+          rH
+        );
+        if (bakedRight) {
+          ctx.drawImage(bakedRight, -rBallX, -rBallY);
+        } else {
+          ctx.drawImage(imgAsset, frame.right.sx, frame.right.sy, frame.right.sw, frame.right.sh, -rBallX, -rBallY, rW, rH);
+        }
       } else {
         const halfW = Math.floor(img.width / 2);
         ctx.drawImage(img, halfW, 0, img.width - halfW, img.height, -rBallX, -rBallY, rW, rH);
@@ -2004,11 +2285,11 @@ export function drawModularCharacter(
     Math.round(-rig.handFront.pivotY)
   );
   if (rig.activeProp === 'pickaxe') {
-    ctx.drawImage(parts.pickaxe, -2, 16);
+    ctx.drawImage(parts.pickaxe, -2, 13);
   } else if (rig.activeProp === 'placeCube') {
-    ctx.drawImage(parts.placeCube, -3, 20);
+    ctx.drawImage(parts.placeCube, -3, 16);
   } else if (rig.activeProp === 'fishingRod') {
-    ctx.drawImage(parts.fishingRod, -2, 12);
+    ctx.drawImage(parts.fishingRod, -2, 10);
   }
   ctx.restore();
 

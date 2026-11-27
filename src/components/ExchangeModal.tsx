@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Coins, Plus, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
+import { Coins, Plus, RefreshCw, Search, ShieldCheck } from 'lucide-react';
 import { getItemDef, ITEM_IDS } from '../game/catalog.ts';
 import type { ExchangeSnapshot, InventorySlot } from '../game/network.ts';
 import { getItemIconUrl } from '../game/pixelArt.ts';
 import { formatHudFixed, formatHudNumber } from '../game/format.ts';
 import { RedGemIcon } from './RedGemIcon.tsx';
+import { WindowCloseButton } from './WindowCloseButton.tsx';
 
 interface ExchangeModalProps {
   playerId: string;
@@ -110,10 +111,10 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
   return (
     <div
       data-testid="global-exchange-panel"
-      className="flex flex-col h-full min-h-0 gap-2.5 text-[#091e3a]"
+      className="flex flex-col h-full min-h-0 gap-2.5 text-[#ecf6ff]"
     >
       {/* Header Summary Strip */}
-      <div className="pixel-box-header -mx-3 -mt-3 flex flex-wrap items-center justify-between gap-2 px-3 py-2 shrink-0">
+      <div className="pixel-box-header -mx-3 -mt-3 flex items-center justify-between gap-2 px-3 py-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <img
             src={getItemIconUrl(ITEM_IDS.WORLD_LOCK)}
@@ -122,15 +123,15 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
             referrerPolicy="no-referrer"
           />
           <div className="min-w-0">
-            <h2 className="ui-pixel-heading text-xs text-[#091e3a] truncate">Global WL Exchange</h2>
-            <p className="text-[11px] font-mono-num text-[#23476d]">
-              Wallet: <strong className="text-[#92400e]">{formatHudNumber(wlInBag)} WL</strong> ·{' '}
-              <strong className="inline-flex items-center gap-0.5 text-[#991b1b]">
+            <h2 className="ui-pixel-heading text-xs text-[#ecf6ff] truncate">Global WL Exchange</h2>
+            <p className="text-[11px] font-mono-num text-[#96b7d8]">
+              Wallet: <strong className="text-[#fde68a]">{formatHudNumber(wlInBag)} WL</strong> ·{' '}
+              <strong className="inline-flex items-center gap-0.5 text-[#fca5a5]">
                 <RedGemIcon className="w-3 h-3 shrink-0" />
                 <span>{formatHudNumber(gems)}</span>
               </strong>{' '}
-              · Burned: <strong className="text-[#b91c1c]">{formatHudNumber(exchange.totalWlBurned)} WL</strong> /{' '}
-              <span className="inline-flex items-center gap-0.5">
+              · Burned: <strong className="text-[#f87171]">{formatHudNumber(exchange.totalWlBurned)} WL</strong> /{' '}
+              <span className="inline-flex items-center gap-0.5 text-[#cbdcf0]">
                 <span>{formatHudNumber(exchange.totalGemsCleared)}</span>
                 <RedGemIcon className="w-2.5 h-2.5 shrink-0" />
               </span>
@@ -144,7 +145,7 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
               type="button"
               data-testid="exchange-claim-wl-btn"
               onClick={onClaimWl}
-              className="pixel-btn pixel-btn-emerald !py-1.5 !px-3 !text-xs font-mono-num"
+              className="pixel-btn pixel-btn-emerald !py-1.5 !px-3 !text-xs font-mono-num whitespace-nowrap"
             >
               Claim {formatHudNumber(unclaimedWl)} WL
             </button>
@@ -158,14 +159,11 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
             <RefreshCw className="w-4 h-4" />
           </button>
           {onClose && (
-            <button
-              type="button"
-              aria-label="Close Global Exchange"
+            <WindowCloseButton
+              testId="exchange-close-btn"
+              ariaLabel="Close Global Exchange"
               onClick={onClose}
-              className="pixel-btn pixel-btn-wood !p-2"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            />
           )}
         </div>
       </div>
@@ -183,10 +181,10 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
             key={id}
             type="button"
             onClick={() => setTab(id)}
-            className={`py-2 px-2 rounded-[8px] text-[11px] font-pixel uppercase cursor-pointer border-2 transition-colors ${
+            className={`py-2 px-2 rounded-[8px] text-[11px] font-pixel uppercase cursor-pointer border transition-colors whitespace-nowrap ${
               tab === id
-                ? 'bg-white/90 border-[#0284c7] text-[#091e3a]'
-                : 'bg-[#d8ecfc]/70 border-[#4172a3] text-[#23476d] hover:text-[#091e3a]'
+                ? 'bg-[#0c2d4d] border-[#38bdf8] text-[#ecf6ff] shadow-[0_0_10px_rgba(56,189,248,0.2)]'
+                : 'bg-[#081223]/80 border-[#284a70] text-[#96b7d8] hover:text-[#ecf6ff] hover:border-[#4b7fb3]'
             }`}
           >
             {label}
@@ -199,7 +197,7 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
         <div className="flex-1 min-h-0 flex flex-col gap-2">
           <div className="flex flex-col sm:flex-row gap-1.5 shrink-0">
             <div className="relative flex-1">
-              <Search className="w-3.5 h-3.5 text-[#23476d] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-[#7fa4c8] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={search}
@@ -214,10 +212,10 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
                   key={cat}
                   type="button"
                   onClick={() => setCategory(cat)}
-                  className={`px-2.5 py-1.5 rounded-[8px] text-[11px] font-bold capitalize border cursor-pointer transition-colors ${
+                  className={`px-2.5 py-1.5 rounded-[8px] text-[11px] font-bold capitalize border cursor-pointer transition-colors whitespace-nowrap ${
                     category === cat
-                      ? 'bg-[#0284c7] border-[#164e7a] text-white'
-                      : 'bg-[#d8ecfc]/75 border-[#4172a3] text-[#23476d] hover:text-[#091e3a]'
+                      ? 'bg-[#0c3559] border-[#38bdf8] text-[#ecf6ff]'
+                      : 'bg-[#081223]/80 border-[#284a70] text-[#96b7d8] hover:text-[#ecf6ff]'
                   }`}
                 >
                   {cat}
@@ -228,7 +226,7 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
 
           <div className="flex-1 overflow-y-auto flex flex-col gap-1.5 pr-0.5">
             {filteredListings.length === 0 ? (
-              <div className="pixel-slot p-4 text-center text-xs text-[#23476d]">
+              <div className="pixel-slot p-4 text-center text-xs text-[#96b7d8]">
                 No World Lock bundles match this filter. Switch to Post Bundle to list items!
               </div>
             ) : (
@@ -247,18 +245,18 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
                       <img
                         src={getItemIconUrl(l.itemId)}
                         alt={def?.name ?? 'Item'}
-                        className="w-8 h-8 rounded-[6px] pixelated shrink-0 bg-white/80 p-0.5 border border-[#4172a3]"
+                        className="w-8 h-8 rounded-[6px] pixelated shrink-0 bg-[#071122] p-0.5 border border-[#2c537e]"
                         referrerPolicy="no-referrer"
                       />
                       <div className="min-w-0">
-                        <div className="text-xs font-bold text-[#091e3a] truncate">
+                        <div className="text-xs font-bold text-[#ecf6ff] truncate">
                           {formatHudNumber(l.bundleSize)}× {def?.name ?? `#${l.itemId}`}
                         </div>
-                        <div className="text-[11px] font-mono-num text-[#23476d]">
+                        <div className="text-[11px] font-mono-num text-[#96b7d8]">
                           Seller: {l.sellerName} · Stock: {formatHudNumber(l.bundlesAvailable)} bundle(s) · {unitWl} WL/ea
                         </div>
                         {stat && (
-                          <div className="text-[10px] font-mono-num text-[#0e7490] font-semibold">
+                          <div className="text-[10px] font-mono-num text-[#2dd4bf] font-semibold">
                             Avg {formatHudFixed(stat.avgUnitWl, 2)} WL/unit · Vol {formatHudNumber(stat.volumeSold)}
                           </div>
                         )}
@@ -270,7 +268,7 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
                         <button
                           type="button"
                           onClick={() => onCancelListing(l.id)}
-                          className="pixel-btn pixel-btn-ruby !py-1.5 !px-3 !text-xs"
+                          className="pixel-btn pixel-btn-ruby !py-1.5 !px-3 !text-xs whitespace-nowrap"
                         >
                           Cancel ({formatHudNumber(l.priceWl)} WL)
                         </button>
@@ -279,7 +277,7 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
                           type="button"
                           disabled={!canAfford}
                           onClick={() => onBuyListing(l.id)}
-                          className="pixel-btn pixel-btn-gold !py-1.5 !px-3.5 !text-xs font-mono-num disabled:opacity-40"
+                          className="pixel-btn pixel-btn-gold !py-1.5 !px-3.5 !text-xs font-mono-num disabled:opacity-40 whitespace-nowrap"
                         >
                           Buy · {formatHudNumber(l.priceWl)} WL
                         </button>
@@ -297,13 +295,13 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
       {tab === 'sell' && (
         <div className="hud-subpanel !rounded-[10px] p-3 flex flex-col gap-3 overflow-y-auto">
           {listableItems.length === 0 ? (
-            <p className="text-xs text-[#23476d]">
+            <p className="text-xs text-[#96b7d8]">
               You have no stackable tradeable items in your Backpack yet. Gather blocks, seeds, ores, or fish first!
             </p>
           ) : (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <label className="flex flex-col gap-1 text-xs text-[#091e3a] font-semibold">
+                <label className="flex flex-col gap-1 text-xs text-[#cbdcf0] font-semibold">
                   <span>Item to Escrow</span>
                   <select
                     value={activeSellItemId}
@@ -318,7 +316,7 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
                   </select>
                 </label>
 
-                <label className="flex flex-col gap-1 text-xs text-[#091e3a] font-semibold">
+                <label className="flex flex-col gap-1 text-xs text-[#cbdcf0] font-semibold">
                   <span>Items per Bundle</span>
                   <input
                     type="number"
@@ -330,7 +328,7 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
                   />
                 </label>
 
-                <label className="flex flex-col gap-1 text-xs text-[#091e3a] font-semibold">
+                <label className="flex flex-col gap-1 text-xs text-[#cbdcf0] font-semibold">
                   <span>Number of Bundles</span>
                   <input
                     type="number"
@@ -342,7 +340,7 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
                   />
                 </label>
 
-                <label className="flex flex-col gap-1 text-xs text-[#92400e] font-semibold">
+                <label className="flex flex-col gap-1 text-xs text-[#fde68a] font-semibold">
                   <span>Price per Bundle (WL)</span>
                   <input
                     type="number"
@@ -350,21 +348,21 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
                     max={999}
                     value={priceWl}
                     onChange={(e) => setPriceWl(Math.max(1, Math.min(999, Number(e.target.value) || 1)))}
-                    className="hud-input px-2.5 py-2 text-xs font-mono-num font-bold text-[#92400e]"
+                    className="hud-input px-2.5 py-2 text-xs font-mono-num font-bold text-[#fde68a]"
                   />
                 </label>
               </div>
 
-              <div className="bg-[#dff1ff]/80 border border-[#2c5885] rounded-[8px] p-2.5 text-xs flex flex-col gap-1">
-                <div className="flex items-center gap-1.5 font-bold text-[#0369a1]">
+              <div className="bg-[#071528]/85 border border-[#2c537e] rounded-[8px] p-2.5 text-xs flex flex-col gap-1">
+                <div className="flex items-center gap-1.5 font-bold text-[#38bdf8]">
                   <ShieldCheck className="w-4 h-4 shrink-0" />
                   <span>Market Sink &amp; Escrow Summary</span>
                 </div>
-                <p className="text-[11px] font-mono-num text-[#091e3a]">
+                <p className="text-[11px] font-mono-num text-[#ecf6ff]">
                   Escrow Total: {formatHudNumber(bundleSize * bundles)}× {getItemDef(activeSellItemId)?.name ?? 'Item'}
                 </p>
                 {priceWl === 1 ? (
-                  <p className="text-[11px] font-mono-num text-[#b91c1c] font-semibold flex items-center gap-1 flex-wrap">
+                  <p className="text-[11px] font-mono-num text-[#fca5a5] font-semibold flex items-center gap-1 flex-wrap">
                     <span>1-WL Clearing Fee (upfront):</span>
                     <span className="inline-flex items-center gap-0.5">
                       <span>{formatHudNumber(previewClearingGems)}</span>
@@ -378,7 +376,7 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
                     <span>· 0 WL tax on sale</span>
                   </p>
                 ) : (
-                  <p className="text-[11px] font-mono-num text-[#92400e] font-semibold">
+                  <p className="text-[11px] font-mono-num text-[#fde68a] font-semibold">
                     5% WL Sink on Sale: {formatHudNumber(previewTaxWl)} WL burned · You claim {formatHudNumber(priceWl - previewTaxWl)} WL per bundle
                   </p>
                 )}
@@ -409,10 +407,10 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
       {tab === 'orders' && (
         <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto">
           <div className="hud-subpanel flex items-center justify-between p-2.5">
-            <div className="flex items-center gap-2 text-xs text-[#091e3a]">
-              <Coins className="w-4 h-4 text-[#b45309]" />
+            <div className="flex items-center gap-2 text-xs text-[#ecf6ff]">
+              <Coins className="w-4 h-4 text-[#f5b942]" />
               <span>
-                Claim Vault: <strong className="font-mono-num text-[#92400e]">{formatHudNumber(unclaimedWl)} WL</strong>
+                Claim Vault: <strong className="font-mono-num text-[#fde68a]">{formatHudNumber(unclaimedWl)} WL</strong>
               </span>
             </div>
             <button
@@ -426,7 +424,7 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
           </div>
 
           {myOrders.length === 0 ? (
-            <div className="pixel-slot p-4 text-center text-xs text-[#23476d]">
+            <div className="pixel-slot p-4 text-center text-xs text-[#96b7d8]">
               You have no active listings on the Global Exchange.
             </div>
           ) : (
@@ -443,10 +441,10 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
                     referrerPolicy="no-referrer"
                   />
                   <div>
-                    <div className="text-xs font-bold text-[#091e3a]">
+                    <div className="text-xs font-bold text-[#ecf6ff]">
                       {formatHudNumber(l.bundleSize)}× {getItemDef(l.itemId)?.name} ({formatHudNumber(l.bundlesAvailable)} left)
                     </div>
-                    <div className="text-[11px] font-mono-num font-bold text-[#92400e]">
+                    <div className="text-[11px] font-mono-num font-bold text-[#fde68a]">
                       {formatHudNumber(l.priceWl)} WL / bundle
                     </div>
                   </div>
@@ -454,7 +452,7 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onCancelListing(l.id)}
-                  className="pixel-btn pixel-btn-ruby !py-1.5 !px-3 !text-xs"
+                  className="pixel-btn pixel-btn-ruby !py-1.5 !px-3 !text-xs whitespace-nowrap"
                 >
                   Cancel &amp; Refund
                 </button>

@@ -422,6 +422,10 @@ export type ClientMessagePayload =
       action: 'create' | 'update' | 'delete' | 'toggle_pin';
       id?: string;
       announcement?: import('./announcements.ts').AnnouncementMutationInput;
+    }
+  | {
+      type: 'presence_state';
+      state: 'active' | 'background' | 'afk';
     };
 
 export type ClientMessage = ClientMessagePayload & ClientMessageMeta;
@@ -585,7 +589,34 @@ export type ServerMessage =
       type: 'announcements_updated';
       announcements: import('./announcements.ts').GameAnnouncement[];
       notice?: string;
+    }
+  | {
+      type: 'session_kicked';
+      reason: 'other_device' | 'background_timeout' | 'server_shutdown' | 'session_expired';
+      message: string;
+    }
+  | {
+      type: 'world_kicked';
+      reason: 'afk_timeout' | 'world_closed';
+      message: string;
     };
+
+export type ConnectionPhase = 'connected' | 'reconnecting' | 'disconnected';
+export type DisconnectReason =
+  | 'network_lost'
+  | 'other_device'
+  | 'background_timeout'
+  | 'server_shutdown'
+  | 'session_expired'
+  | 'manual';
+
+export interface ConnectionStateInfo {
+  phase: ConnectionPhase;
+  attempt: number;
+  maxAttempts: number;
+  reason?: DisconnectReason;
+  message?: string;
+}
 
 interface QueuedClientMessage {
   msg: ClientMessage;
@@ -598,12 +629,17 @@ interface PendingAckRecord {
   worldName: string | null;
 }
 
+const MAX_RECONNECT_ATTEMPTS = 4;
+const BACKGROUND_CUTOFF_MS = 20_000;
+
 export class GameSocketClient {
   private ws: WebSocket | null = null;
   private listeners = new Set<(msg: ServerMessage) => void>();
   private statusListeners = new Set<(connected: boolean) => void>();
+  private stateListeners = new Set<(state: ConnectionStateInfo) => void>();
   private reconnectTimer: number | null = null;
   private heartbeatTimer: number | null = null;
+  private backgroundTimer: number | null = null;
   private reconnectAttempts = 0;
   private lastMessageReceivedAt = 0;
   private lastPongAt = 0;
@@ -618,20 +654,84 @@ export class GameSocketClient {
   private nextAckSeq = 1;
   private lastAckTimeoutCheckAt = 0;
   private lifecycleBound = false;
+  private suppressAutoReconnect = false;
+  private disconnectBeaconSent = false;
   public connected = false;
+  private connectionState: ConnectionStateInfo = {
+    phase: 'disconnected',
+    attempt: 0,
+    maxAttempts: MAX_RECONNECT_ATTEMPTS,
+  };
 
   private readonly handleOnline = () => {
-    if (this.helloPayload && !this.connected) {
+    if (this.helloPayload && !this.connected && !this.suppressAutoReconnect) {
       this.reconnectNow();
     }
   };
 
-  private readonly handleVisibilityOrFocus = () => {
-    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+  private readonly handleOffline = () => {
     if (!this.helloPayload) return;
+    this.stopHeartbeat();
+    if (this.ws) {
+      try {
+        this.ws.onclose = null;
+        this.ws.onerror = null;
+        this.ws.close(4000, 'Offline');
+      } catch {
+        // ignore
+      }
+      this.ws = null;
+    }
+    this.wsSessionToken = null;
+    this.setConnectedState(false);
+    if (!this.suppressAutoReconnect) {
+      this.setConnectionState({
+        phase: 'reconnecting',
+        attempt: Math.max(1, this.reconnectAttempts + 1),
+        maxAttempts: MAX_RECONNECT_ATTEMPTS,
+        reason: 'network_lost',
+        message: 'Network signal lost. Waiting to reconnect — all progress is saved.',
+      });
+      this.scheduleReconnect();
+    }
+  };
+
+  private readonly handlePageHide = () => {
+    this.sendDisconnectBeacon();
+    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+      try {
+        this.ws.onclose = null;
+        this.ws.close(1000, 'Client page hidden/closed');
+      } catch {
+        // ignore
+      }
+      this.ws = null;
+    }
+  };
+
+  private readonly handleVisibilityOrFocus = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      if (!this.helloPayload) return;
+      if (this.ws && this.ws.readyState === WebSocket.OPEN && this.wsSessionToken) {
+        this.send({ type: 'presence_state', state: 'background' });
+      }
+      this.startBackgroundCutoffTimer();
+      return;
+    }
+
+    // Returned to foreground
+    this.clearBackgroundCutoffTimer();
+    if (!this.helloPayload) return;
+    if (this.suppressAutoReconnect) {
+      // User was cleanly disconnected (e.g. background timeout or other device); let UI show clean Reconnect prompt
+      return;
+    }
     if (!this.connected || !this.ws || this.ws.readyState !== WebSocket.OPEN) {
       this.reconnectNow();
     } else {
+      if (this.wsSessionToken) {
+        this.send({ type: 'presence_state', state: 'active' });
+      }
       // Immediately verify liveness and world revision when tab returns to foreground
       this.sendHeartbeatPing();
     }
@@ -641,11 +741,88 @@ export class GameSocketClient {
     this.bindBrowserLifecycle();
   }
 
+  private clearBackgroundCutoffTimer() {
+    if (this.backgroundTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.backgroundTimer);
+      this.backgroundTimer = null;
+    }
+  }
+
+  private startBackgroundCutoffTimer() {
+    if (typeof window === 'undefined' || this.backgroundTimer !== null) return;
+    this.backgroundTimer = window.setTimeout(() => {
+      this.backgroundTimer = null;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'hidden') return;
+      if (!this.helloPayload) return;
+      // Cleanly save & disconnect after 20s in background (Pixel Worlds / Growtopia mobile style)
+      this.suppressAutoReconnect = true;
+      this.stopHeartbeat();
+      if (this.reconnectTimer !== null) {
+        window.clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = null;
+      }
+      this.sendDisconnectBeacon();
+      if (this.ws) {
+        try {
+          this.ws.onclose = null;
+          this.ws.onerror = null;
+          this.ws.close(1000, 'Background cutoff');
+        } catch {
+          // ignore
+        }
+        this.ws = null;
+      }
+      this.wsSessionToken = null;
+      this.setConnectedState(false);
+      this.setConnectionState({
+        phase: 'disconnected',
+        attempt: 0,
+        maxAttempts: MAX_RECONNECT_ATTEMPTS,
+        reason: 'background_timeout',
+        message: 'Paused while in background. All progress was saved.',
+      });
+    }, BACKGROUND_CUTOFF_MS);
+  }
+
+  private sendDisconnectBeacon() {
+    if (this.disconnectBeaconSent || typeof navigator === 'undefined') return;
+    const token = this.helloPayload?.token;
+    const wsSessionToken = this.wsSessionToken;
+    if (!token && !wsSessionToken) return;
+    this.disconnectBeaconSent = true;
+    const payload = JSON.stringify({
+      ...(wsSessionToken ? { wsSessionToken } : {}),
+      ...(token ? { token } : {}),
+    });
+    try {
+      if (typeof navigator.sendBeacon === 'function') {
+        const blob = new Blob([payload], { type: 'application/json' });
+        navigator.sendBeacon('/api/session/disconnect', blob);
+        return;
+      }
+    } catch {
+      // fall back to keepalive fetch
+    }
+    try {
+      void fetch('/api/session/disconnect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        keepalive: true,
+      }).catch(() => {});
+    } catch {
+      // ignore
+    }
+  }
+
   private bindBrowserLifecycle() {
     if (this.lifecycleBound || typeof window === 'undefined') return;
     this.lifecycleBound = true;
     window.addEventListener('online', this.handleOnline);
+    window.addEventListener('offline', this.handleOffline);
     window.addEventListener('focus', this.handleVisibilityOrFocus);
+    window.addEventListener('pagehide', this.handlePageHide);
+    window.addEventListener('beforeunload', this.handlePageHide);
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this.handleVisibilityOrFocus);
     }
@@ -654,8 +831,12 @@ export class GameSocketClient {
   private unbindBrowserLifecycle() {
     if (!this.lifecycleBound || typeof window === 'undefined') return;
     this.lifecycleBound = false;
+    this.clearBackgroundCutoffTimer();
     window.removeEventListener('online', this.handleOnline);
+    window.removeEventListener('offline', this.handleOffline);
     window.removeEventListener('focus', this.handleVisibilityOrFocus);
+    window.removeEventListener('pagehide', this.handlePageHide);
+    window.removeEventListener('beforeunload', this.handlePageHide);
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.handleVisibilityOrFocus);
     }
@@ -667,6 +848,9 @@ export class GameSocketClient {
     this.bindBrowserLifecycle();
     this.helloPayload = { token: cleanToken };
     this.wsSessionToken = null;
+    this.suppressAutoReconnect = false;
+    this.disconnectBeaconSent = false;
+    this.reconnectAttempts = 0;
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
       if (this.ws.readyState === WebSocket.OPEN) {
         this.ws.send(JSON.stringify({ type: 'hello', token: cleanToken }));
@@ -678,6 +862,9 @@ export class GameSocketClient {
 
   reconnectNow() {
     if (!this.helloPayload) return;
+    this.suppressAutoReconnect = false;
+    this.disconnectBeaconSent = false;
+    this.clearBackgroundCutoffTimer();
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -695,6 +882,13 @@ export class GameSocketClient {
       this.ws = null;
     }
     this.setConnectedState(false);
+    this.setConnectionState({
+      phase: 'reconnecting',
+      attempt: 1,
+      maxAttempts: MAX_RECONNECT_ATTEMPTS,
+      reason: 'network_lost',
+      message: 'Reconnecting to Alteria — all progress is saved.',
+    });
     this.openSocket();
   }
 
@@ -702,6 +896,11 @@ export class GameSocketClient {
     if (this.connected === next) return;
     this.connected = next;
     this.statusListeners.forEach((cb) => cb(next));
+  }
+
+  private setConnectionState(next: ConnectionStateInfo) {
+    this.connectionState = next;
+    this.stateListeners.forEach((cb) => cb(next));
   }
 
   private sendHeartbeatPing() {
@@ -721,10 +920,14 @@ export class GameSocketClient {
     if (typeof window === 'undefined') return;
     this.lastMessageReceivedAt = Date.now();
     this.heartbeatTimer = window.setInterval(() => {
+      if (this.suppressAutoReconnect) {
+        this.stopHeartbeat();
+        return;
+      }
       if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
         if (this.helloPayload && (!this.ws || this.ws.readyState === WebSocket.CLOSED)) {
           this.setConnectedState(false);
-          this.reconnectNow();
+          this.scheduleReconnect();
         }
         return;
       }
@@ -732,7 +935,7 @@ export class GameSocketClient {
       const now = Date.now();
       const silenceMs = now - this.lastMessageReceivedAt;
       if (silenceMs > 12000) {
-        // Stale half-open connection detected — force reconnect
+        // Stale half-open connection detected — force clean reconnect
         this.reconnectNow();
         return;
       }
@@ -769,16 +972,39 @@ export class GameSocketClient {
   }
 
   private scheduleReconnect() {
-    if (typeof window === 'undefined' || !this.helloPayload) return;
+    if (typeof window === 'undefined' || !this.helloPayload || this.suppressAutoReconnect) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      // Do not hammer reconnect attempts while tab/app is hidden in the background
+      return;
+    }
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
     }
-    const baseDelay = Math.min(3500, 450 * Math.pow(1.55, Math.min(6, this.reconnectAttempts)));
-    const jitter = Math.floor(Math.random() * 180);
+    if (this.reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+      this.setConnectionState({
+        phase: 'disconnected',
+        attempt: this.reconnectAttempts,
+        maxAttempts: MAX_RECONNECT_ATTEMPTS,
+        reason: 'network_lost',
+        message: 'Connection lost. All progress was saved — tap Reconnect when ready.',
+      });
+      return;
+    }
+    const delays = [900, 1800, 3200, 5000];
+    const baseDelay = delays[Math.min(delays.length - 1, this.reconnectAttempts)];
+    const jitter = Math.floor(Math.random() * 200);
     this.reconnectAttempts += 1;
+    this.setConnectionState({
+      phase: 'reconnecting',
+      attempt: this.reconnectAttempts,
+      maxAttempts: MAX_RECONNECT_ATTEMPTS,
+      reason: 'network_lost',
+      message: `Connection lost — Reconnecting (${this.reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS})...`,
+    });
     this.reconnectTimer = window.setTimeout(() => {
       this.reconnectTimer = null;
-      if (this.helloPayload) {
+      if (this.helloPayload && !this.suppressAutoReconnect) {
         this.openSocket();
       }
     }, Math.round(baseDelay + jitter));
@@ -836,9 +1062,15 @@ export class GameSocketClient {
     ws.onopen = () => {
       if (this.ws !== ws) return;
       this.reconnectAttempts = 0;
+      this.disconnectBeaconSent = false;
       this.lastMessageReceivedAt = Date.now();
       this.wsSessionToken = null;
       this.setConnectedState(true);
+      this.setConnectionState({
+        phase: 'connected',
+        attempt: 0,
+        maxAttempts: MAX_RECONNECT_ATTEMPTS,
+      });
       this.startHeartbeat();
       if (this.helloPayload) {
         ws.send(JSON.stringify({ type: 'hello', token: this.helloPayload.token }));
@@ -852,6 +1084,9 @@ export class GameSocketClient {
         const msg = JSON.parse(ev.data) as ServerMessage;
         if (msg.type === 'welcome') {
           this.wsSessionToken = msg.sessionToken ?? null;
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+            this.send({ type: 'presence_state', state: 'background' });
+          }
           if (this.activeWorldName) {
             this.send({
               type: 'join_world',
@@ -866,6 +1101,34 @@ export class GameSocketClient {
           this.currentWorldRevision = msg.world.revision ?? 0;
           this.pendingAcks.clear();
           this.flushPendingQueue();
+        } else if (msg.type === 'world_kicked') {
+          this.activeWorldName = null;
+          this.lastLocalPose = undefined;
+          this.currentWorldRevision = 0;
+          this.pendingAcks.clear();
+        } else if (msg.type === 'session_kicked') {
+          this.suppressAutoReconnect = true;
+          this.stopHeartbeat();
+          this.clearBackgroundCutoffTimer();
+          if (this.reconnectTimer !== null && typeof window !== 'undefined') {
+            window.clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = null;
+          }
+          this.wsSessionToken = null;
+          this.pendingAcks.clear();
+          if (msg.reason === 'other_device' || msg.reason === 'session_expired') {
+            this.helloPayload = null;
+            this.activeWorldName = null;
+            this.lastLocalPose = undefined;
+          }
+          this.setConnectedState(false);
+          this.setConnectionState({
+            phase: 'disconnected',
+            attempt: 0,
+            maxAttempts: MAX_RECONNECT_ATTEMPTS,
+            reason: msg.reason,
+            message: msg.message,
+          });
         } else if (msg.type === 'tile_updated') {
           if (typeof msg.revision === 'number' && msg.revision > this.currentWorldRevision) {
             this.currentWorldRevision = msg.revision;
@@ -879,9 +1142,18 @@ export class GameSocketClient {
             ws.send(JSON.stringify({ type: 'hello', token: this.helloPayload.token }));
           }
         } else if (msg.type === 'auth_error') {
+          this.suppressAutoReconnect = true;
           this.wsSessionToken = null;
           this.helloPayload = null;
+          this.activeWorldName = null;
           this.pendingAcks.clear();
+          this.setConnectionState({
+            phase: 'disconnected',
+            attempt: 0,
+            maxAttempts: MAX_RECONNECT_ATTEMPTS,
+            reason: 'session_expired',
+            message: msg.message,
+          });
         }
         this.listeners.forEach((cb) => cb(msg));
       } catch {
@@ -895,7 +1167,9 @@ export class GameSocketClient {
       this.wsSessionToken = null;
       this.stopHeartbeat();
       this.setConnectedState(false);
-      this.scheduleReconnect();
+      if (!this.suppressAutoReconnect) {
+        this.scheduleReconnect();
+      }
     };
 
     ws.onerror = () => {
@@ -966,7 +1240,8 @@ export class GameSocketClient {
       prepared.type !== 'move' &&
       prepared.type !== 'ping' &&
       prepared.type !== 'hello' &&
-      prepared.type !== 'join_world'
+      prepared.type !== 'join_world' &&
+      prepared.type !== 'presence_state'
     ) {
       this.pendingQueue.push({ msg: prepared, queuedAt: Date.now() });
       if (this.pendingQueue.length > 32) {
@@ -988,7 +1263,18 @@ export class GameSocketClient {
     return () => this.statusListeners.delete(cb);
   }
 
+  onConnectionState(cb: (state: ConnectionStateInfo) => void): () => void {
+    this.stateListeners.add(cb);
+    cb(this.connectionState);
+    return () => this.stateListeners.delete(cb);
+  }
+
+  getConnectionState(): ConnectionStateInfo {
+    return this.connectionState;
+  }
+
   disconnect() {
+    this.suppressAutoReconnect = true;
     this.stopHeartbeat();
     this.unbindBrowserLifecycle();
     if (this.reconnectTimer !== null && typeof window !== 'undefined') {
@@ -1003,10 +1289,16 @@ export class GameSocketClient {
     this.pendingQueue = [];
     this.pendingAcks.clear();
     this.setConnectedState(false);
+    this.setConnectionState({
+      phase: 'disconnected',
+      attempt: 0,
+      maxAttempts: MAX_RECONNECT_ATTEMPTS,
+      reason: 'manual',
+    });
     if (this.ws) {
       try {
         this.ws.onclose = null;
-        this.ws.close();
+        this.ws.close(1000, 'Signed out');
       } catch {
         // ignore
       }

@@ -2,6 +2,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { CoalescedSaveScheduler } from './persistence.ts';
+import {
+  evictIdleWorldsFromMemory,
+  readWorldSummaryFromDisk,
+  WorldsSummaryCache,
+} from './cache.ts';
 import {
   ACHIEVEMENTS,
   FURNACE_RECIPES,
@@ -239,6 +245,7 @@ export interface LiveWorld {
   activeCasts: Map<string, ServerFishingCast>;
   chatHistory: ChatMessage[];
   dirty: boolean;
+  lastActiveAt?: number;
 }
 
 const DATA_DIR =
@@ -295,6 +302,8 @@ export class AuthoritativeWorldStore {
   private lastPunchAt = new Map<string, number>();
   private lastChatAt = new Map<string, number>();
   private lastKnownPositions = new Map<string, { pose: ResumePosition; savedAt: number }>();
+  private worldSaveScheduler = new CoalescedSaveScheduler(1500);
+  private worldsSummaryCache = new WorldsSummaryCache(30_000);
 
   constructor() {
     fs.mkdirSync(WORLDS_DIR, { recursive: true });
@@ -1842,6 +1851,7 @@ export class AuthoritativeWorldStore {
       dirty: false,
     };
     this.worlds.set(name, live);
+    live.lastActiveAt = Date.now();
     this.saveWorld(live);
     account.ownedWorldName = name;
     this.savePlayer(account);
@@ -1854,14 +1864,38 @@ export class AuthoritativeWorldStore {
     };
   }
 
+  /**
+   * Marks a world dirty and schedules a coalesced disk/DB checkpoint (1.5s debounce)
+   * so rapid tile break/place/plow bursts coalesce into a single write instead of
+   * blocking the event loop on every single tile mutation.
+   */
+  scheduleWorldSave(live: LiveWorld) {
+    if (live.state.worldKind === 'mine_shaft') {
+      live.dirty = false;
+      return;
+    }
+    live.dirty = true;
+    live.lastActiveAt = Date.now();
+    const worldName = live.state.name;
+    this.worldSaveScheduler.schedule(worldName, () => {
+      const current = this.worlds.get(worldName);
+      if (current && current.dirty) {
+        this.saveWorld(current);
+      }
+    });
+  }
+
   saveWorld(live: LiveWorld) {
     if (live.state.worldKind === 'mine_shaft') {
       live.dirty = false;
       return;
     }
+    this.worldSaveScheduler.cancel(live.state.name);
     const filePath = path.join(WORLDS_DIR, `${live.state.name}.json`);
     fs.writeFileSync(filePath, JSON.stringify(live.state), 'utf8');
     live.dirty = false;
+    live.lastActiveAt = Date.now();
+    this.worldsSummaryCache.invalidate();
     if (isCloudSqlConfigured()) {
       void syncWorldSnapshotToSql(live.state);
     }
@@ -1870,7 +1904,24 @@ export class AuthoritativeWorldStore {
     } catch {}
   }
 
+  invalidateWorldsCache() {
+    this.worldsSummaryCache.invalidate();
+  }
+
+  evictIdleWorlds(idleMs = 10 * 60 * 1000): number {
+    const evicted = evictIdleWorldsFromMemory(this.worlds, (lw) => this.saveWorld(lw), {
+      idleMs,
+    });
+    if (evicted > 0) {
+      this.worldsSummaryCache.invalidate();
+    }
+    return evicted;
+  }
+
   listWorlds(): WorldSummary[] {
+    const cached = this.worldsSummaryCache.get();
+    if (cached) return cached;
+
     const files = fs.readdirSync(WORLDS_DIR).filter((f) => f.endsWith('.json'));
     const names = new Set<string>(['START', 'NEXUS', 'DWELLER', 'FISHING', 'STATION', 'TRADE', 'FARM']);
     for (const f of files) {
@@ -1887,23 +1938,43 @@ export class AuthoritativeWorldStore {
 
     const summaries: WorldSummary[] = [];
     for (const name of names) {
-      const live = this.getOrCreateWorld(name);
-      if (live.state.worldKind === 'mine_shaft') continue;
+      const resident = this.worlds.get(name);
+      if (resident) {
+        if (resident.state.worldKind === 'mine_shaft') continue;
+        let lastSeen = resident.lastActiveAt ?? Date.now();
+        if (resident.players.size > 0) {
+          lastSeen = Date.now();
+        }
+        summaries.push({
+          name: resident.state.name,
+          playerCount: resident.players.size,
+          ownerName: resident.state.worldLock?.ownerName ?? null,
+          ownerId: resident.state.worldLock?.ownerId ?? null,
+          publicAccess: resident.state.worldLock ? resident.state.worldLock.publicAccess : true,
+          worldKind: resident.state.worldKind ?? 'standard',
+          lastSeen,
+          width: resident.state.width,
+          height: resident.state.height,
+          isPersonalRealm: Boolean(resident.state.isPersonalRealm),
+          worldLevel: resident.state.worldLevel ?? 1,
+          worldXp: resident.state.worldXp ?? 0,
+        });
+        continue;
+      }
 
-      let lastSeen = Date.now();
-      const filePath = path.join(WORLDS_DIR, `${live.state.name}.json`);
+      // Unloaded world on disk: read lightweight summary without hydrating full LiveWorld into RAM
+      const filePath = path.join(WORLDS_DIR, `${name}.json`);
       if (fs.existsSync(filePath)) {
-        try {
-          const st = fs.statSync(filePath);
-          lastSeen = st.mtimeMs;
-        } catch {
-          // ignore stat errors
+        const diskSummary = readWorldSummaryFromDisk(filePath, name);
+        if (diskSummary) {
+          summaries.push(diskSummary);
+          continue;
         }
       }
-      if (live.players.size > 0) {
-        lastSeen = Date.now();
-      }
 
+      // Core default world not yet on disk: generate and summarize
+      const live = this.getOrCreateWorld(name);
+      if (live.state.worldKind === 'mine_shaft') continue;
       summaries.push({
         name: live.state.name,
         playerCount: live.players.size,
@@ -1911,7 +1982,7 @@ export class AuthoritativeWorldStore {
         ownerId: live.state.worldLock?.ownerId ?? null,
         publicAccess: live.state.worldLock ? live.state.worldLock.publicAccess : true,
         worldKind: live.state.worldKind ?? 'standard',
-        lastSeen,
+        lastSeen: live.lastActiveAt ?? Date.now(),
         width: live.state.width,
         height: live.state.height,
         isPersonalRealm: Boolean(live.state.isPersonalRealm),
@@ -1919,10 +1990,12 @@ export class AuthoritativeWorldStore {
         worldXp: live.state.worldXp ?? 0,
       });
     }
-    return summaries.sort((a, b) => b.playerCount - a.playerCount || a.name.localeCompare(b.name));
+    const sorted = summaries.sort((a, b) => b.playerCount - a.playerCount || a.name.localeCompare(b.name));
+    return this.worldsSummaryCache.set(sorted);
   }
 
   flushDirtyWorlds(): number {
+    this.worldSaveScheduler.flushAll();
     let flushed = 0;
     for (const live of this.worlds.values()) {
       if (live.dirty && live.state.worldKind !== 'mine_shaft') {
@@ -1931,6 +2004,64 @@ export class AuthoritativeWorldStore {
       }
     }
     return flushed;
+  }
+
+  /**
+   * Explicitly persists a player's latest live progression and any dirty world edits
+   * to disk/SQL/Firestore. Never resets or wipes progress.
+   */
+  persistPlayerAndWorldState(accountId?: string | null, worldName?: string | null): {
+    savedPlayer: boolean;
+    savedWorld: boolean;
+  } {
+    let savedPlayer = false;
+    let savedWorld = false;
+    if (accountId) {
+      const account = this.players.get(accountId);
+      if (account) {
+        this.savePlayer(account);
+        savedPlayer = true;
+      }
+    }
+    if (worldName) {
+      const live = this.worlds.get(worldName);
+      if (live && live.dirty && live.state.worldKind !== 'mine_shaft') {
+        this.saveWorld(live);
+        savedWorld = true;
+      }
+    }
+    return { savedPlayer, savedWorld };
+  }
+
+  /**
+   * Persists all in-memory players and dirty worlds (e.g., on graceful shutdown).
+   * Never wipes progress.
+   */
+  persistAllState(): { savedPlayers: number; savedWorlds: number } {
+    const savedWorlds = this.flushDirtyWorlds();
+    let savedPlayers = 0;
+    for (const account of this.players.values()) {
+      this.savePlayer(account);
+      savedPlayers += 1;
+    }
+    return { savedPlayers, savedWorlds };
+  }
+
+  pushSystemChat(live: LiveWorld, text: string): ChatMessage {
+    const now = Date.now();
+    const msg: ChatMessage = {
+      id: `sys_${now}_${Math.random().toString(36).slice(2, 6)}`,
+      senderId: 'system',
+      senderName: 'System',
+      text,
+      timestamp: now,
+      system: true,
+    };
+    live.chatHistory.push(msg);
+    if (live.chatHistory.length > 60) {
+      live.chatHistory.splice(0, live.chatHistory.length - 60);
+    }
+    return msg;
   }
 
   recordPlayerPose(worldName: string, playerId: string, pose: ResumePosition) {
@@ -1990,7 +2121,7 @@ export class AuthoritativeWorldStore {
     const savedPoseEntry = this.lastKnownPositions.get(posKey);
     const candidatePose =
       resumePosition ??
-      (savedPoseEntry && Date.now() - savedPoseEntry.savedAt < 10 * 60 * 1000
+      (savedPoseEntry && Date.now() - savedPoseEntry.savedAt < 30 * 1000
         ? savedPoseEntry.pose
         : undefined);
 
@@ -2037,6 +2168,8 @@ export class AuthoritativeWorldStore {
       role: account.role,
     };
     live.players.set(account.id, remote);
+    live.lastActiveAt = Date.now();
+    this.worldsSummaryCache.invalidate();
     this.recordPlayerPose(live.state.name, account.id, {
       x: remote.x,
       y: remote.y,
@@ -2048,10 +2181,22 @@ export class AuthoritativeWorldStore {
     return { ok: true, world: live, remote, resumed };
   }
 
-  leaveWorld(worldName: string, playerId: string, explicitExit = false) {
+  leaveWorld(
+    worldName: string,
+    playerId: string,
+    explicitExit = false
+  ): { removed: boolean; hadActiveCast: boolean; remainingCount: number } {
+    // Always persist the player's latest live progression before leaving/disconnecting
+    const account = this.players.get(playerId);
+    if (account) {
+      this.savePlayer(account);
+    }
     const live = this.worlds.get(worldName);
-    if (!live) return;
+    if (!live) {
+      return { removed: false, hadActiveCast: false, remainingCount: 0 };
+    }
     const existing = live.players.get(playerId);
+    const removed = Boolean(existing);
     if (existing && !explicitExit) {
       this.recordPlayerPose(worldName, playerId, {
         x: existing.x,
@@ -2065,14 +2210,18 @@ export class AuthoritativeWorldStore {
       this.lastKnownPositions.delete(`${worldName}:${playerId}`);
     }
     live.players.delete(playerId);
-    live.activeCasts.delete(playerId);
-    if (explicitExit && live.state.worldKind === 'mine_shaft' && live.players.size === 0) {
+    live.lastActiveAt = Date.now();
+    this.worldsSummaryCache.invalidate();
+    const hadActiveCast = live.activeCasts.delete(playerId);
+    const remainingCount = live.players.size;
+    if (explicitExit && live.state.worldKind === 'mine_shaft' && remainingCount === 0) {
       this.worlds.delete(worldName);
-      return;
+      return { removed, hadActiveCast, remainingCount: 0 };
     }
     if (live.dirty) {
       this.saveWorld(live);
     }
+    return { removed, hadActiveCast, remainingCount };
   }
 
   getBackpackSlotCount(account: PlayerAccount): number {
@@ -2331,7 +2480,7 @@ export class AuthoritativeWorldStore {
       live.state.fluidLevel![idx] = 0;
       live.state.revision += 1;
       this.enqueueFluidNeighbors(live, tx, ty);
-      this.saveWorld(live);
+      this.scheduleWorldSave(live);
       return {
         ok: true,
         broken: true,
@@ -2685,7 +2834,7 @@ export class AuthoritativeWorldStore {
     const worldXpGain = suppressDrops ? 0 : (targetDef?.worldXpValue ?? Math.max(1, xpGained));
     const worldXpUpdate = this.awardWorldXp(live, account, worldXpGain);
 
-    this.saveWorld(live);
+    this.scheduleWorldSave(live);
     this.savePlayer(account);
 
     return {
@@ -2751,7 +2900,7 @@ export class AuthoritativeWorldStore {
     const tokenEarned = this.tryAwardCoreToken(live, account, { kind: 'plow_soil' });
     const worldXpUpdate = this.awardWorldXp(live, account, 1);
 
-    this.saveWorld(live);
+    this.scheduleWorldSave(live);
     this.savePlayer(account);
     return {
       ok: true,
@@ -3280,7 +3429,7 @@ export class AuthoritativeWorldStore {
     }
 
     live.state.revision += 1;
-    this.saveWorld(live);
+    this.scheduleWorldSave(live);
     this.savePlayer(account);
     return { ok: true, layer: check.layer, notice };
   }

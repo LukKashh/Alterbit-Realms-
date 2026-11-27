@@ -10,13 +10,13 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts"
+    "test": "tsx --test tests/*.test.ts",
+    "test:fast": "tsx --test tests/catalogArt30.test.ts tests/farmableBlocksArt.test.ts tests/gem-sorting-sizing.test.ts tests/tree-growth.test.ts tests/crack-datasets-trader-worlds.test.ts tests/alteria-wearables-farmables.test.ts",
+    "test:integration": "tsx --test tests/live-connectivity.test.ts tests/admin-tools-browser.test.ts tests/admin-system-world.test.ts tests/ws-hardening.test.ts tests/share-locks.test.ts tests/atm-vaultbox-platform.test.ts tests/crops-worldxp-stands.test.ts tests/expansion.test.ts tests/farmables-matteragen.test.ts tests/vaultbox-portal-wings.test.ts"
   },
   "dependencies": {
-    "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/pg": "^8.23.1",
-    "@types/three": "^0.187.0",
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.1.1",
     "dotenv": "^17.2.3",
@@ -26,11 +26,9 @@
     "firebase": "^13.3.0",
     "firebase-admin": "^14.5.1",
     "lucide-react": "^0.546.0",
-    "motion": "^12.23.24",
     "pg": "^8.23.1",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
-    "three": "^0.187.0",
     "vite": "^8.3.0",
     "ws": "^8.23.0"
   },
@@ -38,7 +36,6 @@
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "autoprefixer": "^10.4.21",
     "esbuild": "^0.28.2",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",

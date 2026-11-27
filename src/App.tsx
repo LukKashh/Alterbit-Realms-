@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BlockgroveEngine, type TileInspectInfo } from './game/engine.ts';
+import { BlockgroveEngine, type SmartContextAction, type TileInspectInfo } from './game/engine.ts';
 import {
   GameSocketClient,
   type ActiveBuff,
   type AuthUserProfile,
   type ChatMessage,
+  type ConnectionStateInfo,
   type ExchangeSnapshot,
   type FishingCastState,
   type FriendEntry,
@@ -39,11 +40,21 @@ import { testFirestoreConnection } from './lib/firebase.ts';
 import {
   publishWorldPresence,
   subscribeWorldPresence,
-  syncUserToFirestore,
+  flushPendingFirestoreSync,
+  scheduleUserSyncToFirestore,
+  scheduleWorldSyncToFirestore,
   syncWorldToFirestore,
 } from './lib/firebaseSync.ts';
 
 type AppState = 'auth' | 'loading' | 'hub' | 'playing' | 'paused';
+
+export interface SystemLogEntry {
+  id: string;
+  text: string;
+  tone: 'info' | 'gold' | 'emerald' | 'ruby';
+  timestamp: number;
+  count: number;
+}
 
 const TOKEN_STORAGE_KEY = 'blockgrove_auth_token';
 const ZOOM_STORAGE_KEY = 'bg_player_zoom';
@@ -160,10 +171,16 @@ export default function App() {
   const [announcements, setAnnouncements] = useState<GameAnnouncement[]>(DEFAULT_ANNOUNCEMENTS);
   const [worldEntities, setWorldEntities] = useState<import('./components/AdminEntityPanel.tsx').WorldEntitiesSnapshot | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [systemLogs, setSystemLogs] = useState<SystemLogEntry[]>([]);
   const [inspectInfo, setInspectInfo] = useState<TileInspectInfo | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [connected, setConnected] = useState<boolean>(false);
+  const [connectionInfo, setConnectionInfo] = useState<ConnectionStateInfo>({
+    phase: 'disconnected',
+    attempt: 0,
+    maxAttempts: 4,
+  });
   const [adminWorldEdit, setAdminWorldEdit] = useState<boolean>(false);
   const [adminBrushItemId, setAdminBrushItemId] = useState<number | null>(null);
   const orientation = useViewportOrientation();
@@ -178,6 +195,31 @@ export default function App() {
     }
     return DEFAULT_VIEW_SCALE;
   });
+  const [contextAction, setContextAction] = useState<SmartContextAction | null>(null);
+  const [showGhostPreview, setShowGhostPreview] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('alteria_ghost_preview') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const [showReachRing, setShowReachRing] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('alteria_reach_ring') !== '0';
+    } catch {
+      return true;
+    }
+  });
+
+  useEffect(() => {
+    engineRef.current?.setCanvasHelpers({ showGhostPreview, showReachRing });
+    try {
+      localStorage.setItem('alteria_ghost_preview', showGhostPreview ? '1' : '0');
+      localStorage.setItem('alteria_reach_ring', showReachRing ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, [showGhostPreview, showReachRing]);
 
 
 
@@ -187,6 +229,35 @@ export default function App() {
       setToastMessage((cur) => (cur === msg ? null : cur));
     }, 2800);
   }, []);
+
+  const appendSystemLog = useCallback(
+    (text: string, tone: 'info' | 'gold' | 'emerald' | 'ruby') => {
+      const clean = text.trim();
+      if (!clean) return;
+      const now = Date.now();
+      setSystemLogs((prev) => {
+        const last = prev[prev.length - 1];
+        if (last && last.text === clean) {
+          const updated: SystemLogEntry = {
+            ...last,
+            tone,
+            timestamp: now,
+            count: last.count + 1,
+          };
+          return [...prev.slice(0, -1), updated];
+        }
+        const entry: SystemLogEntry = {
+          id: `sys_${now}_${Math.random().toString(36).slice(2, 7)}`,
+          text: clean,
+          tone,
+          timestamp: now,
+          count: 1,
+        };
+        return [...prev.slice(-79), entry];
+      });
+    },
+    []
+  );
 
   const syncHotbarWithInventory = useCallback((inv: InventorySlot[]) => {
     setHotbarItemIds((prev) => {
@@ -277,7 +348,7 @@ export default function App() {
         setAdminBrushItemId(null);
         engineRef.current?.setAdminWorldEdit(false, null);
       }
-      void syncUserToFirestore(user, socketRef.current?.getActiveWorldName() ?? '').catch(() => {});
+      scheduleUserSyncToFirestore(user, socketRef.current?.getActiveWorldName() ?? '');
     },
     [syncHotbarWithInventory]
   );
@@ -398,7 +469,8 @@ export default function App() {
       onInspectTile: (info) => setInspectInfo(info),
       onInspectPlayer: (targetPlayerId) =>
         socket.send({ type: 'inspect_player', targetPlayerId }),
-      onCoordsChange: (tx, ty) => setCoords({ tx, ty }),
+      onCoordsChange: (tx, ty) =>
+        setCoords((prev) => (prev.tx === tx && prev.ty === ty ? prev : { tx, ty })),
       onCastFishing: (tx, ty, rodItemId) =>
         socket.send({ type: 'cast_fishing', tx, ty, rodItemId }),
       onReelFishing: () => socket.send({ type: 'reel_fishing' }),
@@ -414,9 +486,12 @@ export default function App() {
           hazard === 'acid' ? 'Burned by Acid!' : 'Hit Spikes!',
           'ruby'
         ),
+      onSystemNotice: (text, tone) => appendSystemLog(text, tone),
+      onContextActionChange: (action) => setContextAction(action),
     });
     engineRef.current = engine;
     engine.setPlayerZoomScale(viewZoom);
+    engine.setCanvasHelpers({ showGhostPreview, showReachRing });
     engine.setMode('title');
 
     let wasDisconnectedWhilePlaying = false;
@@ -424,10 +499,17 @@ export default function App() {
       setConnected(isConn);
       if (!isConn && (modeRef.current === 'playing' || modeRef.current === 'paused')) {
         wasDisconnectedWhilePlaying = true;
+        engine.setMode('paused');
       } else if (isConn && wasDisconnectedWhilePlaying) {
         wasDisconnectedWhilePlaying = false;
+        if (modeRef.current === 'playing') {
+          engine.setMode('playing');
+        }
         showToast('Reconnected to live world state.');
       }
+    });
+    const unsubConnState = socket.onConnectionState((info) => {
+      setConnectionInfo(info);
     });
     const unsubMsg = socket.onMessage((msg) => {
       switch (msg.type) {
@@ -546,7 +628,7 @@ export default function App() {
             engine.setMode('playing');
             setAppState('playing');
           }
-          void syncWorldToFirestore(msg.world).catch(() => {});
+          scheduleWorldSyncToFirestore(msg.world);
           break;
         }
         case 'presence_sync':
@@ -765,6 +847,51 @@ export default function App() {
         case 'mine_shaft_expired':
           showToast(msg.message);
           break;
+        case 'world_kicked': {
+          const ws = engine.getWorldState();
+          if (ws && ws.worldKind !== 'mine_shaft') {
+            void syncWorldToFirestore(ws).catch(() => {});
+          }
+          setInspectInfo(null);
+          setPublicProfile(null);
+          setWorldEntities(null);
+          setFishingCast(null);
+          setFishingBiting(false);
+          setFishingProgress(0);
+          engine.setMode('title');
+          setAppState('hub');
+          void fetchWorldsList();
+          showToast(msg.message);
+          break;
+        }
+        case 'session_kicked': {
+          const ws = engine.getWorldState();
+          if (ws && ws.worldKind !== 'mine_shaft') {
+            void syncWorldToFirestore(ws).catch(() => {});
+          }
+          if (msg.reason === 'other_device' || msg.reason === 'session_expired') {
+            try {
+              localStorage.removeItem(TOKEN_STORAGE_KEY);
+            } catch {
+              // ignore
+            }
+            setInspectInfo(null);
+            setPublicProfile(null);
+            setWorldEntities(null);
+            setFishingCast(null);
+            setFishingBiting(false);
+            setFishingProgress(0);
+            engine.setMode('title');
+            setErrorMessage(msg.message);
+            setAppState('auth');
+          } else {
+            if (modeRef.current === 'playing') {
+              engine.setMode('paused');
+            }
+            showToast(msg.message);
+          }
+          break;
+        }
       }
     });
 
@@ -819,6 +946,7 @@ export default function App() {
 
     return () => {
       unsubStatus();
+      unsubConnState();
       unsubMsg();
       socket.disconnect();
       engine.destroy();
@@ -963,14 +1091,16 @@ export default function App() {
   );
 
   const handleReturnToHub = useCallback(() => {
-            socketRef.current?.leaveWorld();
+    void flushPendingFirestoreSync();
+    socketRef.current?.leaveWorld();
     void fetchWorldsList();
     setInspectInfo(null);
     setAppState('hub');
   }, [fetchWorldsList]);
 
   const handleSignOut = useCallback(async () => {
-            let token: string | null = null;
+    await flushPendingFirestoreSync();
+    let token: string | null = null;
     try {
       token = localStorage.getItem(TOKEN_STORAGE_KEY);
       localStorage.removeItem(TOKEN_STORAGE_KEY);
@@ -1089,16 +1219,22 @@ export default function App() {
       }).catch(() => {});
     };
 
+    const onPageHidePresence = () => {
+      publishNow(false);
+    };
+    window.addEventListener('pagehide', onPageHidePresence);
+
     publishNow(true);
     const interval = window.setInterval(() => {
       publishNow(true);
       const ws = engineRef.current?.getWorldState();
       if (ws && ws.worldKind !== 'mine_shaft') {
-        void syncWorldToFirestore(ws).catch(() => {});
+        scheduleWorldSyncToFirestore(ws);
       }
     }, 8000);
 
     return () => {
+      window.removeEventListener('pagehide', onPageHidePresence);
       window.clearInterval(interval);
       unsubPresence();
       publishNow(false);
@@ -1221,6 +1357,8 @@ export default function App() {
           }
           chatMessages={chatMessages}
           onSendChat={(text) => socketRef.current?.send({ type: 'chat', text })}
+          systemLogs={systemLogs}
+          onClearSystemLogs={() => setSystemLogs([])}
           onSpliceSeeds={(seedA, seedB) =>
             socketRef.current?.send({ type: 'splice_seeds', seedA, seedB })
           }
@@ -1324,8 +1462,79 @@ export default function App() {
           onChangeViewZoom={(nextZoom) =>
             setViewZoom(resolveUnifiedViewScale(nextZoom, DEFAULT_VIEW_SCALE))
           }
+          contextAction={contextAction}
+          onTriggerContextAction={() => engineRef.current?.triggerContextAction()}
+          showGhostPreview={showGhostPreview}
+          showReachRing={showReachRing}
+          onToggleGhostPreview={() => setShowGhostPreview((v) => !v)}
+          onToggleReachRing={() => setShowReachRing((v) => !v)}
         />
       )}
+
+      {/* Pixel Worlds / Growtopia-style Live Connectivity & Zero-Loss Reconnect Overlay */}
+      {((appState === 'playing' || appState === 'paused') && connectionInfo.phase !== 'connected') ||
+      (appState === 'hub' &&
+        connectionInfo.phase === 'disconnected' &&
+        (connectionInfo.reason === 'background_timeout' ||
+          connectionInfo.reason === 'server_shutdown' ||
+          connectionInfo.reason === 'network_lost')) ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#060d18]/78 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Connection status"
+        >
+          <div className="w-full max-w-sm rounded-xl border-2 border-[#38bdf8]/60 bg-gradient-to-b from-[#10203a] to-[#081326] p-5 text-center shadow-[0_18px_50px_rgba(0,0,0,0.75)]">
+            <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-lg border border-[#38bdf8]/40 bg-[#0b182e]">
+              {connectionInfo.phase === 'reconnecting' ? (
+                <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#38bdf8] border-t-transparent" />
+              ) : (
+                <span className="font-pixel text-base text-[#fbbf24]">!</span>
+              )}
+            </div>
+            <h2 className="font-pixel text-xs tracking-wider uppercase text-[#e2f1ff]">
+              {connectionInfo.phase === 'reconnecting'
+                ? `Reconnecting (${connectionInfo.attempt}/${connectionInfo.maxAttempts})`
+                : connectionInfo.reason === 'background_timeout'
+                  ? 'Session Paused'
+                  : 'Connection Lost'}
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-[#94b8db]">
+              {connectionInfo.message ??
+                (connectionInfo.phase === 'reconnecting'
+                  ? 'Restoring live connection to Alteria...'
+                  : 'Disconnected from live servers.')}
+            </p>
+            <div className="mt-3 rounded-md border border-[#34d399]/35 bg-[#06281e]/70 px-3 py-1.5 text-[11px] font-medium text-[#6ee7b7]">
+              All player progress &amp; world edits are safely saved.
+            </div>
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-center">
+              <button
+                type="button"
+                onClick={() => socketRef.current?.reconnectNow()}
+                className="cursor-pointer rounded-lg border-2 border-[#38bdf8] bg-gradient-to-b from-[#0ea5e9] to-[#0284c7] px-4 py-2 font-pixel text-[10px] tracking-wider uppercase text-white shadow hover:brightness-110 active:translate-y-0.5"
+              >
+                {connectionInfo.phase === 'reconnecting' ? 'Retry Now' : 'Reconnect'}
+              </button>
+              {(appState === 'playing' || appState === 'paused') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    socketRef.current?.leaveWorld();
+                    engineRef.current?.setMode('title');
+                    setInspectInfo(null);
+                    setAppState('hub');
+                    socketRef.current?.reconnectNow();
+                  }}
+                  className="cursor-pointer rounded-lg border border-[#3b6594] bg-[#102542] px-4 py-2 font-pixel text-[10px] tracking-wider uppercase text-[#cde5ff] hover:bg-[#163258]"
+                >
+                  Return to Hub
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       </main>
   );

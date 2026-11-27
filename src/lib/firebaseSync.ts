@@ -42,6 +42,76 @@ export function encodeTilesRle(tiles: number[]): string {
   return parts.join(',');
 }
 
+const knownExistingDocs = new Set<string>();
+const knownWorldOwners = new Map<string, string | null>();
+
+let pendingUserSync: { profile: AuthUserProfile; currentWorld: string } | null = null;
+let userSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+const pendingWorldSyncs = new Map<string, WorldState>();
+const worldSyncTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+export function scheduleUserSyncToFirestore(
+  profile: AuthUserProfile,
+  currentWorld: string,
+  delayMs = 2000
+): void {
+  pendingUserSync = { profile, currentWorld };
+  if (userSyncTimer) clearTimeout(userSyncTimer);
+  userSyncTimer = setTimeout(() => {
+    userSyncTimer = null;
+    const job = pendingUserSync;
+    pendingUserSync = null;
+    if (job) {
+      void syncUserToFirestore(job.profile, job.currentWorld).catch(() => {});
+    }
+  }, delayMs);
+}
+
+export function scheduleWorldSyncToFirestore(world: WorldState, delayMs = 3000): void {
+  const worldId = world.name.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32);
+  if (!worldId) return;
+  pendingWorldSyncs.set(worldId, world);
+  const existingTimer = worldSyncTimers.get(worldId);
+  if (existingTimer) clearTimeout(existingTimer);
+  worldSyncTimers.set(
+    worldId,
+    setTimeout(() => {
+      worldSyncTimers.delete(worldId);
+      const latest = pendingWorldSyncs.get(worldId);
+      pendingWorldSyncs.delete(worldId);
+      if (latest) {
+        void syncWorldToFirestore(latest).catch(() => {});
+      }
+    }, delayMs)
+  );
+}
+
+export async function flushPendingFirestoreSync(): Promise<void> {
+  const tasks: Promise<void>[] = [];
+  if (userSyncTimer) {
+    clearTimeout(userSyncTimer);
+    userSyncTimer = null;
+  }
+  if (pendingUserSync) {
+    const job = pendingUserSync;
+    pendingUserSync = null;
+    tasks.push(syncUserToFirestore(job.profile, job.currentWorld).catch(() => {}));
+  }
+  for (const [worldId, timer] of worldSyncTimers.entries()) {
+    clearTimeout(timer);
+    worldSyncTimers.delete(worldId);
+    const latest = pendingWorldSyncs.get(worldId);
+    pendingWorldSyncs.delete(worldId);
+    if (latest) {
+      tasks.push(syncWorldToFirestore(latest).catch(() => {}));
+    }
+  }
+  if (tasks.length > 0) {
+    await Promise.allSettled(tasks);
+  }
+}
+
 export async function syncUserToFirestore(
   profile: AuthUserProfile,
   currentWorld: string
@@ -55,7 +125,6 @@ export async function syncUserToFirestore(
 
   try {
     const publicRef = doc(db, 'users', uid, 'public', 'profile');
-    const publicSnap = await getDoc(publicRef);
     const publicData = {
       uid,
       playerName: profile.playerName.slice(0, 32) || 'Explorer',
@@ -64,7 +133,9 @@ export async function syncUserToFirestore(
       currentWorld: (currentWorld || '').slice(0, 32),
       updatedAt: serverTimestamp(),
     };
-    if (!publicSnap.exists()) {
+    const publicExists =
+      knownExistingDocs.has(publicPath) || (await getDoc(publicRef)).exists();
+    if (!publicExists) {
       await setDoc(publicRef, publicData);
     } else {
       await updateDoc(publicRef, {
@@ -75,13 +146,14 @@ export async function syncUserToFirestore(
         updatedAt: serverTimestamp(),
       });
     }
+    knownExistingDocs.add(publicPath);
   } catch (error) {
+    knownExistingDocs.delete(publicPath);
     handleFirestoreError(error, OperationType.WRITE, publicPath);
   }
 
   try {
     const privateRef = doc(db, 'users', uid, 'private', 'account');
-    const privateSnap = await getDoc(privateRef);
     const payload = {
       uid,
       email: (profile.email || user.email || '').slice(0, 160),
@@ -97,7 +169,9 @@ export async function syncUserToFirestore(
       activeBuffs: (profile.activeBuffs || []).slice(0, 10),
       updatedAt: serverTimestamp(),
     };
-    if (!privateSnap.exists()) {
+    const privateExists =
+      knownExistingDocs.has(privatePath) || (await getDoc(privateRef)).exists();
+    if (!privateExists) {
       await setDoc(privateRef, {
         ...payload,
         createdAt: serverTimestamp(),
@@ -105,7 +179,9 @@ export async function syncUserToFirestore(
     } else {
       await updateDoc(privateRef, payload);
     }
+    knownExistingDocs.add(privatePath);
   } catch (error) {
+    knownExistingDocs.delete(privatePath);
     handleFirestoreError(error, OperationType.WRITE, privatePath);
   }
 }
@@ -120,11 +196,21 @@ export async function syncWorldToFirestore(world: WorldState): Promise<void> {
 
   try {
     const worldRef = doc(db, 'worlds', worldId);
-    const existing = await getDoc(worldRef);
+    let exists = knownExistingDocs.has(worldPath);
+    let ownerUid: string | null = knownWorldOwners.get(worldId) ?? null;
+    if (!exists) {
+      const existing = await getDoc(worldRef);
+      exists = existing.exists();
+      ownerUid = exists ? (existing.data()?.ownerUid ?? null) : null;
+      if (exists) {
+        knownExistingDocs.add(worldPath);
+        knownWorldOwners.set(worldId, ownerUid);
+      }
+    }
     const baseData = {
       worldId,
       name: world.name.slice(0, 24),
-      ownerUid: existing.exists() ? existing.data().ownerUid ?? null : null,
+      ownerUid,
       ownerName: world.worldLock?.ownerName ? world.worldLock.ownerName.slice(0, 32) : null,
       revision: Math.max(0, Math.floor(world.revision || 0)),
       spawnX: Math.max(0, Math.min(99, Math.floor(world.spawnX))),
@@ -138,11 +224,13 @@ export async function syncWorldToFirestore(world: WorldState): Promise<void> {
       updatedAt: serverTimestamp(),
     };
 
-    if (!existing.exists()) {
+    if (!exists) {
       await setDoc(worldRef, {
         ...baseData,
         createdAt: serverTimestamp(),
       });
+      knownExistingDocs.add(worldPath);
+      knownWorldOwners.set(worldId, ownerUid);
     } else {
       await updateDoc(worldRef, {
         ownerUid: baseData.ownerUid,
@@ -160,6 +248,8 @@ export async function syncWorldToFirestore(world: WorldState): Promise<void> {
       });
     }
   } catch (error) {
+    knownExistingDocs.delete(worldPath);
+    knownWorldOwners.delete(worldId);
     handleFirestoreError(error, OperationType.WRITE, worldPath);
   }
 }
@@ -181,7 +271,6 @@ export async function publishWorldPresence(opts: {
 
   try {
     const presenceRef = doc(db, 'worlds', worldId, 'presence', user.uid);
-    const snap = await getDoc(presenceRef);
     const data = {
       uid: user.uid,
       playerName: (opts.playerName || 'Explorer').slice(0, 32),
@@ -192,7 +281,8 @@ export async function publishWorldPresence(opts: {
       online: Boolean(opts.online),
       updatedAt: serverTimestamp(),
     };
-    if (!snap.exists()) {
+    const exists = knownExistingDocs.has(presencePath) || (await getDoc(presenceRef)).exists();
+    if (!exists) {
       await setDoc(presenceRef, data);
     } else {
       await updateDoc(presenceRef, {
@@ -204,7 +294,9 @@ export async function publishWorldPresence(opts: {
         updatedAt: serverTimestamp(),
       });
     }
+    knownExistingDocs.add(presencePath);
   } catch (error) {
+    knownExistingDocs.delete(presencePath);
     handleFirestoreError(error, OperationType.WRITE, presencePath);
   }
 }

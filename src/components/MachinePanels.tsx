@@ -51,14 +51,14 @@ export const FurnacePanel: React.FC<FurnacePanelProps> = ({
   return (
     <div
       data-testid="furnace-panel"
-      className="border-t-2 border-[#4172a3]/35 pt-2 flex flex-col gap-2"
+      className="border-t border-[#2c537e]/60 pt-2 flex flex-col gap-2"
     >
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5 font-bold text-[#c2410c]">
-          <Flame className="w-3.5 h-3.5" />
+        <div className="flex items-center gap-1.5 font-bold text-[#fdba74]">
+          <Flame className="w-3.5 h-3.5 text-[#fb923c]" />
           <span>Stone Furnace</span>
         </div>
-        <span className="text-[11px] font-mono-num text-[#23476d]">
+        <span className="text-[11px] font-mono-num text-[#96b7d8]">
           Coal Fuel: {formatHudNumber(coalQty)}
         </span>
       </div>
@@ -75,7 +75,7 @@ export const FurnacePanel: React.FC<FurnacePanelProps> = ({
                   className="w-7 h-7 pixelated shrink-0"
                   referrerPolicy="no-referrer"
                 />
-                <div className="text-xs font-bold text-[#14532d] truncate">
+                <div className="text-xs font-bold text-[#6ee7b7] truncate">
                   Ready: {furnace.readyOutputQty}×{' '}
                   {getItemDef(furnace.readyOutputItemId)?.name ?? 'Item'}
                 </div>
@@ -91,15 +91,15 @@ export const FurnacePanel: React.FC<FurnacePanelProps> = ({
           ) : (
             <div className="flex-1 flex flex-col gap-1">
               <div className="flex items-center justify-between text-[11px]">
-                <span className="font-bold text-[#92400e]">
+                <span className="font-bold text-[#fde68a]">
                   Smelting {activeRecipe?.name ?? 'Batch'}...
                 </span>
-                <span className="font-mono-num text-[#c2410c] font-bold">
+                <span className="font-mono-num text-[#fdba74] font-bold">
                   {Math.ceil(remainingMs / 1000)}s
                 </span>
               </div>
-              <div className="h-2 rounded-[6px] bg-white/80 overflow-hidden border border-[#4172a3]">
-                <div className="h-full rounded-[4px] bg-[#ea580c]" style={{ width: `${pct}%` }} />
+              <div className="h-2 rounded-[6px] bg-[#060d1b] overflow-hidden border border-[#2c537e]">
+                <div className="h-full rounded-[4px] bg-[#f97316]" style={{ width: `${pct}%` }} />
               </div>
             </div>
           )}
@@ -126,10 +126,10 @@ export const FurnacePanel: React.FC<FurnacePanelProps> = ({
                   referrerPolicy="no-referrer"
                 />
                 <div className="min-w-0">
-                  <div className="text-[11px] font-bold text-[#091e3a] truncate">
+                  <div className="text-[11px] font-bold text-[#ecf6ff] truncate">
                     {recipe.outputQty}× {recipe.name}
                   </div>
-                  <div className="text-[10px] font-mono-num text-[#23476d] truncate">
+                  <div className="text-[10px] font-mono-num text-[#96b7d8] truncate">
                     {recipe.inputs
                       .map((i) => `${i.qty}× ${getItemDef(i.itemId)?.name ?? ''}`)
                       .join(' + ')}
@@ -141,7 +141,7 @@ export const FurnacePanel: React.FC<FurnacePanelProps> = ({
                 type="button"
                 disabled={!canCraft}
                 onClick={() => onCraft(recipe.id)}
-                className="px-2.5 py-1.5 rounded-[8px] bg-[#ea580c] border border-[#9a3412] disabled:bg-[#c5dcf0]/70 disabled:border-[#4172a3]/60 disabled:text-[#23476d] text-white font-bold text-[11px] shrink-0 cursor-pointer"
+                className="px-2.5 py-1.5 rounded-[8px] bg-[#ea580c] border border-[#fb923c]/60 disabled:bg-[#0d1c32] disabled:border-[#243f61] disabled:text-[#6684a6] text-white font-bold text-[11px] shrink-0 cursor-pointer disabled:cursor-not-allowed"
               >
                 {Math.round(recipe.durationMs / 1000)}s
               </button>
@@ -168,27 +168,27 @@ export const BfgPanel: React.FC<BfgPanelProps> = ({
 }) => {
   const totalItems = bfg.storedItems.reduce((s, i) => s + i.qty, 0);
   return (
-    <div data-testid="bfg-panel" className="border-t-2 border-[#4172a3]/35 pt-2 flex flex-col gap-2">
+    <div data-testid="bfg-panel" className="border-t border-[#2c537e]/60 pt-2 flex flex-col gap-2">
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5 font-bold text-[#0e7490]">
+        <div className="flex items-center gap-1.5 font-bold text-[#38bdf8]">
           <Sparkles className="w-3.5 h-3.5" />
           <span>BFG Auto-Collector</span>
         </div>
-        <span className="text-[11px] font-mono-num font-bold text-[#23476d]">
+        <span className={`text-[11px] font-mono-num font-bold ${bfg.active ? 'text-[#6ee7b7]' : 'text-[#96b7d8]'}`}>
           {bfg.active ? 'ACTIVE' : 'PAUSED'}
         </span>
       </div>
 
       <div className="pixel-slot p-2 flex flex-col gap-1.5">
         <div className="flex items-center justify-between text-[11px]">
-          <span className="text-[#23476d]">Buffered Gems</span>
-          <strong className="inline-flex items-center gap-1 font-mono-num font-bold text-[#991b1b]">
+          <span className="text-[#96b7d8]">Buffered Gems</span>
+          <strong className="inline-flex items-center gap-1 font-mono-num font-bold text-[#fca5a5]">
             <RedGemIcon className="w-3.5 h-3.5 shrink-0" />
             <span>{formatHudNumber(bfg.storedGems)}</span>
           </strong>
         </div>
         {bfg.storedItems.length === 0 ? (
-          <div className="text-[11px] text-[#23476d]">
+          <div className="text-[11px] text-[#96b7d8]">
             Harvests mature trees (3 tiles) &amp; magnets drops (5 tiles) into buffer.
           </div>
         ) : (
@@ -196,7 +196,7 @@ export const BfgPanel: React.FC<BfgPanelProps> = ({
             {bfg.storedItems.map((it, idx) => (
               <div
                 key={`${it.itemId}-${idx}`}
-                className="flex items-center gap-1 px-1.5 py-0.5 rounded-[6px] bg-white/80 border border-[#4172a3] text-[#091e3a] text-[10px] font-mono-num"
+                className="flex items-center gap-1 px-1.5 py-0.5 rounded-[6px] bg-[#071122] border border-[#2c537e] text-[#ecf6ff] text-[10px] font-mono-num"
               >
                 <img
                   src={getItemIconUrl(it.itemId)}
@@ -253,25 +253,25 @@ export const AtmPanel: React.FC<AtmPanelProps> = ({ atm, nowMs }) => {
   const pct = Math.min(100, Math.round((elapsedMs / intervalMs) * 100));
 
   return (
-    <div data-testid="atm-panel" className="border-t-2 border-[#4172a3]/35 pt-2 flex flex-col gap-2">
+    <div data-testid="atm-panel" className="border-t border-[#2c537e]/60 pt-2 flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 font-pixel text-[10px] text-[#92400e]">
-          <Coins className="w-3.5 h-3.5 text-[#b45309] shrink-0" />
+        <div className="flex items-center gap-1.5 font-pixel text-[10px] text-[#fde68a]">
+          <Coins className="w-3.5 h-3.5 text-[#f5b942] shrink-0" />
           <span>ATM Machine</span>
         </div>
-        <span className="px-1.5 py-0.5 rounded-[6px] bg-[#fef3c7]/90 border border-[#b45309] text-[9px] font-mono-num font-bold text-[#92400e]">
+        <span className="px-1.5 py-0.5 rounded-[6px] bg-[#3b2506]/75 border border-[#f5b942]/50 text-[9px] font-mono-num font-bold text-[#fde68a]">
           5–125 GEMS
         </span>
       </div>
-      <div className="text-[10px] text-[#23476d]">
+      <div className="text-[10px] text-[#96b7d8]">
         Generates 5–125 Gems every 30m–90m.
       </div>
       {atm.isReady ? (
-        <div className="rounded-[8px] bg-[#dcfce7]/90 border-2 border-[#16a34a] p-2 flex items-center justify-between gap-2">
-          <span className="font-pixel text-[10px] text-[#14532d]">
+        <div className="rounded-[8px] bg-[#052e16]/80 border border-[#34d399]/70 p-2 flex items-center justify-between gap-2">
+          <span className="font-pixel text-[10px] text-[#6ee7b7]">
             READY! PUNCH ATM TO COLLECT!
           </span>
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] bg-[#fef3c7]/90 border border-[#b45309] text-xs font-mono-num font-bold text-[#92400e] shrink-0">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] bg-[#3b2506]/80 border border-[#f5b942]/55 text-xs font-mono-num font-bold text-[#fde68a] shrink-0">
             <RedGemIcon className="w-3.5 h-3.5 shrink-0" />
             <span>+{formatHudNumber(atm.storedGems)}</span>
           </span>
@@ -279,13 +279,13 @@ export const AtmPanel: React.FC<AtmPanelProps> = ({ atm, nowMs }) => {
       ) : (
         <div className="hud-subpanel p-2 flex flex-col gap-1">
           <div className="flex items-center justify-between text-[11px]">
-            <span className="text-[#23476d]">Mint Cycle ({Math.round(intervalMs / 60000)}m)</span>
-            <span className="font-mono-num font-bold text-[#0369a1]">
+            <span className="text-[#96b7d8]">Mint Cycle ({Math.round(intervalMs / 60000)}m)</span>
+            <span className="font-mono-num font-bold text-[#38bdf8]">
               {remMin}m {String(remS).padStart(2, '0')}s
             </span>
           </div>
-          <div className="h-2 rounded-[6px] bg-white/80 border border-[#4172a3] overflow-hidden">
-            <div className="h-full rounded-[4px] bg-[#eab308] transition-[width]" style={{ width: `${pct}%` }} />
+          <div className="h-2 rounded-[6px] bg-[#060d1b] border border-[#2c537e] overflow-hidden">
+            <div className="h-full rounded-[4px] bg-[#f5b942] transition-[width]" style={{ width: `${pct}%` }} />
           </div>
         </div>
       )}
@@ -354,10 +354,10 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
     return (
       <div
         data-testid="vaultbox-inventory-view"
-        className="border-t-2 border-[#4172a3]/35 pt-2 flex flex-col gap-2"
+        className="border-t border-[#2c537e]/60 pt-2 flex flex-col gap-2"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="font-pixel text-[10px] text-[#0369a1]">
+          <span className="font-pixel text-[10px] text-[#38bdf8]">
             Store Item From Backpack
           </span>
           <button
@@ -374,7 +374,7 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
         </div>
 
         {depositable.length === 0 ? (
-          <div className="pixel-slot p-3 text-center text-[11px] text-[#23476d]">
+          <div className="pixel-slot p-3 text-center text-[11px] text-[#96b7d8]">
             No items available in Backpack to store.
           </div>
         ) : (
@@ -402,7 +402,7 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
                     }
                   }}
                   className={`pixel-slot relative h-12 flex flex-col items-center justify-center p-1 cursor-pointer ${
-                    isSelected ? '!border-[#0284c7] !bg-[#dbeafe] ring-2 ring-[#38bdf8]/60' : ''
+                    isSelected ? '!border-[#38bdf8] !bg-[#0c3559] ring-2 ring-[#38bdf8]/50' : ''
                   }`}
                 >
                   <img
@@ -412,7 +412,7 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
                     referrerPolicy="no-referrer"
                   />
                   {!hasDur && (
-                    <span className="absolute bottom-0.5 right-1 text-[8px] font-mono-num font-bold text-[#091e3a] leading-none">
+                    <span className="absolute bottom-0.5 right-1 text-[8px] font-mono-num font-bold text-[#ecf6ff] leading-none">
                       {formatHudNumber(slot.qty)}
                     </span>
                   )}
@@ -428,10 +428,10 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
             className="hud-subpanel p-2 flex flex-col gap-1.5"
           >
             <div className="flex items-center justify-between text-[10px]">
-              <span className="font-bold text-[#091e3a] truncate">
+              <span className="font-bold text-[#ecf6ff] truncate">
                 {getItemDef(selectedDepositEntry.slot.itemId)?.name ?? 'Item'}
               </span>
-              <span className="font-mono-num font-bold text-[#0369a1]">
+              <span className="font-mono-num font-bold text-[#38bdf8]">
                 Owned: ×{formatHudNumber(selectedDepositEntry.slot.qty)}
               </span>
             </div>
@@ -495,25 +495,25 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
   }
 
   return (
-    <div data-testid="vaultbox-panel" className="border-t-2 border-[#4172a3]/35 pt-2 flex flex-col gap-2">
+    <div data-testid="vaultbox-panel" className="border-t border-[#2c537e]/60 pt-2 flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 font-pixel text-[10px] text-[#92400e]">
-          <Package className="w-3.5 h-3.5 text-[#b45309] shrink-0" />
+        <div className="flex items-center gap-1.5 font-pixel text-[10px] text-[#fde68a]">
+          <Package className="w-3.5 h-3.5 text-[#f5b942] shrink-0" />
           <span>Vaultbox</span>
         </div>
-        <span className="px-1.5 py-0.5 rounded-[6px] bg-[#dff1ff]/90 border border-[#0284c7] text-[10px] font-mono-num font-bold text-[#0369a1]">
+        <span className="px-1.5 py-0.5 rounded-[6px] bg-[#0a2744] border border-[#38bdf8]/55 text-[10px] font-mono-num font-bold text-[#7dd3fc]">
           {usedCount}/{VAULTBOX_SLOT_COUNT} Tiles
         </span>
       </div>
 
-      <div className="flex items-center justify-between text-[10px] text-[#23476d]">
+      <div className="flex items-center justify-between text-[10px] text-[#96b7d8]">
         <span>
-          Owner: <strong className="text-[#091e3a]">{vaultbox.ownerName}</strong>
+          Owner: <strong className="text-[#ecf6ff]">{vaultbox.ownerName}</strong>
         </span>
         {isOwner ? (
-          <span className="text-[#047857] font-semibold">Tap item to take or + to add</span>
+          <span className="text-[#6ee7b7] font-semibold">Tap item to take or + to add</span>
         ) : (
-          <span className="flex items-center gap-1 text-[#b91c1c] font-semibold">
+          <span className="flex items-center gap-1 text-[#fca5a5] font-semibold">
             <Lock className="w-3 h-3" />
             <span>Owner Only</span>
           </span>
@@ -545,8 +545,8 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
                 }
               }}
               className={`pixel-slot relative h-12 flex flex-col items-center justify-center p-1 ${
-                isOwner ? 'cursor-pointer hover:!border-[#b45309]' : 'cursor-default'
-              } ${isSelected ? '!border-[#b45309] !bg-[#fef3c7] ring-2 ring-[#fbbf24]/60' : ''}`}
+                isOwner ? 'cursor-pointer hover:!border-[#f5b942]' : 'cursor-default'
+              } ${isSelected ? '!border-[#f5b942] !bg-[#3b2506]/80 ring-2 ring-[#f5b942]/45' : ''}`}
             >
               <img
                 src={getItemIconUrl(slot.itemId)}
@@ -555,14 +555,14 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
                 referrerPolicy="no-referrer"
               />
               {!hasDur && (
-                <span className="absolute bottom-0.5 right-1 text-[8px] font-mono-num font-bold text-[#92400e] leading-none">
+                <span className="absolute bottom-0.5 right-1 text-[8px] font-mono-num font-bold text-[#fde68a] leading-none">
                   {formatHudNumber(slot.qty)}
                 </span>
               )}
               {hasDur && (
-                <div className="absolute inset-x-1 bottom-0.5 h-1 rounded-full bg-[#b8d4ee]">
+                <div className="absolute inset-x-1 bottom-0.5 h-1 rounded-full bg-[#162742]">
                   <div
-                    className="h-full rounded-full bg-[#16a34a]"
+                    className="h-full rounded-full bg-[#34d399]"
                     style={{
                       width: `${Math.round(
                         ((slot.durability ?? slot.maxDurability!) / slot.maxDurability!) * 100
@@ -586,7 +586,7 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
               setSelectedInvKey(null);
               setView('inventory');
             }}
-            className="pixel-slot h-12 flex items-center justify-center border-dashed !border-[#0284c7] text-[#0284c7] hover:!bg-[#dbeafe]/80 cursor-pointer"
+            className="pixel-slot h-12 flex items-center justify-center border-dashed !border-[#38bdf8] text-[#38bdf8] hover:!bg-[#0c3559]/80 cursor-pointer"
           >
             <span className="font-pixel text-xl leading-none font-bold">+</span>
           </button>
@@ -594,7 +594,7 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
       </div>
 
       {!isOwner && usedCount === 0 && (
-        <div className="text-[10px] text-[#23476d] text-center py-1">Vaultbox is empty.</div>
+        <div className="text-[10px] text-[#96b7d8] text-center py-1">Vaultbox is empty.</div>
       )}
 
       {isOwner && selectedWithdrawSlot && selectedWithdrawIdx !== null && (
@@ -603,10 +603,10 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
           className="hud-subpanel p-2 flex flex-col gap-1.5"
         >
           <div className="flex items-center justify-between text-[10px]">
-            <span className="font-bold text-[#091e3a] truncate">
+            <span className="font-bold text-[#ecf6ff] truncate">
               {getItemDef(selectedWithdrawSlot.itemId)?.name ?? 'Stored Item'}
             </span>
-            <span className="font-mono-num font-bold text-[#92400e]">
+            <span className="font-mono-num font-bold text-[#fde68a]">
               Stored: ×{formatHudNumber(selectedWithdrawSlot.qty)}
             </span>
           </div>
