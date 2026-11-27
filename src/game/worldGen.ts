@@ -182,34 +182,34 @@ export const NEXUS_DOOR_DESTINATIONS: NexusDoorDestination[] = [
   {
     id: 'west_greens',
     label: '← Fresh Greens',
-    subtitle: 'West Deck — Sell Harvested Crops for Digibits & Buy Crop Seeds',
-    tx: 28,
-    ty: 27,
+    subtitle: 'West Wing — Sell Harvested Crops for Digibits & Buy Crop Seeds',
+    tx: 39,
+    ty: 29,
   },
   {
     id: 'east_steward',
     label: 'Realm Steward →',
-    subtitle: 'East Deck — Conjure Your 50×40 Personal World & Starter Lootbox',
-    tx: 72,
-    ty: 27,
+    subtitle: 'East Wing — Conjure Your 50×40 Personal World & Starter Lootbox',
+    tx: 61,
+    ty: 29,
   },
   {
     id: 'upper_exchange',
-    label: '↑ Global Exchange',
-    subtitle: 'Upper Deck — Global Exchange & Pixobyte Digichange Terminal',
+    label: '↑ Trading Loft',
+    subtitle: 'Upper Loft — Global Exchange & Pixobyte Digichange Terminal',
     tx: 50,
-    ty: 17,
+    ty: 23,
   },
   {
     id: 'center_plaza',
-    label: '⦿ Center Entry Plaza',
-    subtitle: 'Center Deck — Main NEXUS Spawn Portal & Multi-Way Hub Door',
+    label: '⦿ Arrival Core',
+    subtitle: 'Main Deck — NEXUS Spawn Portal & Gateway Airlock Door',
     tx: 50,
     ty: 29,
   },
 ];
 
-export const NEXUS_LAYOUT_VERSION = 7;
+export const NEXUS_LAYOUT_VERSION = 8;
 
 export function hashWorldSeed(name: string): number {
   let h = 2166136261 >>> 0;
@@ -339,7 +339,9 @@ export function generateWorld(
     };
   }
 
-  // Main System World: NEXUS — Remodeled Sci-fi Infusion Orbital Command Station
+  // Main System World: NEXUS — Compact Hyperspace Cosmic Hub
+  // One unified 33-tile Main Concourse Deck (x = 34..66, y = 30) with categorized NPC wings
+  // and one 15-tile Upper Terminal Loft (x = 43..57, y = 24) directly overhead.
   if (normalized === 'NEXUS') {
     const nWidth = WORLD_WIDTH; // 100
     const nHeight = WORLD_HEIGHT; // 60
@@ -355,172 +357,116 @@ export function generateWorld(
     }
 
     const spawnX = 50;
-    const centerDeckY = 30;
-    const spawnY = centerDeckY - 1; // 29
+    const mainDeckY = 30;
+    const spawnY = mainDeckY - 1; // 29
 
-    // 1. Central Orbital Docking Concourse (x = 39..61, y = 30)
-    for (let x = 39; x <= 61; x++) {
-      const isEdge = x === 39 || x === 61;
-      nFg[centerDeckY * nWidth + x] =
-        x === 45 || x === 55
-          ? ITEM_IDS.BOUNCE_PAD
-          : isEdge
-            ? ITEM_IDS.SCIFI_AIRLOCK_FRAME
-            : x % 4 === 0
+    // 1. Main Concourse Deck (x = 34..66, y = 30)
+    //    West NPC Market Wing (34..44) | Center Arrival Core (45..55) | East NPC Realm Wing (56..66)
+    for (let x = 34; x <= 66; x++) {
+      const isOuterEdge = x === 34 || x === 66;
+      const isBouncePad = x === 45 || x === 55;
+      const isWestStandPad = x >= 38 && x <= 40;
+      const isEastStandPad = x >= 60 && x <= 62;
+      const isCoreConduit = x === 46 || x === 50 || x === 54;
+
+      nFg[mainDeckY * nWidth + x] = isBouncePad
+        ? ITEM_IDS.BOUNCE_PAD
+        : isOuterEdge
+          ? ITEM_IDS.SCIFI_AIRLOCK_FRAME
+          : isWestStandPad
+            ? ITEM_IDS.SCIFI_CRYO_PANEL
+            : isEastStandPad || isCoreConduit
               ? ITEM_IDS.SCIFI_ION_CONDUIT
               : ITEM_IDS.SCIFI_ORBITAL_HULL;
-      nBg[centerDeckY * nWidth + x] = ITEM_IDS.SCIFI_BULKHEAD_BG;
-      nBg[(centerDeckY - 1) * nWidth + x] =
-        x === 50 || x === 53
-          ? ITEM_IDS.SCIFI_POWER_SPINE_BG
-          : x % 3 === 0
-            ? ITEM_IDS.SCIFI_TELEMETRY_BG
-            : ITEM_IDS.SCIFI_BULKHEAD_BG;
-      nBg[(centerDeckY - 2) * nWidth + x] =
-        x % 2 === 0 ? ITEM_IDS.SCIFI_STARFIELD_BG : ITEM_IDS.SCIFI_BULKHEAD_BG;
+
+      // Keep deck trim sleek so the radial hyperspace warp tunnel shines openly behind players
+      nBg[mainDeckY * nWidth + x] = ITEM_IDS.SCIFI_BULKHEAD_BG;
     }
-    for (let x = 41; x <= 59; x++) {
-      nFg[(centerDeckY + 1) * nWidth + x] =
-        x === 44 || x === 50 || x === 56
+
+    // Subtle localized bay backplates directly behind the 3 active station bays (walkways remain open to cosmic warp)
+    // West Market Bay backdrop (x = 38..40, y = 29)
+    nBg[spawnY * nWidth + 38] = ITEM_IDS.SCIFI_QUARANTINE_BG;
+    nBg[spawnY * nWidth + 39] = ITEM_IDS.SCIFI_STARFIELD_BG;
+    nBg[spawnY * nWidth + 40] = ITEM_IDS.SCIFI_QUARANTINE_BG;
+
+    // Center Arrival Core backdrop (x = 48..52, y = 29; single accent behind top of portal at 50, 28)
+    nBg[spawnY * nWidth + 48] = ITEM_IDS.SCIFI_BULKHEAD_BG;
+    nBg[spawnY * nWidth + 49] = ITEM_IDS.SCIFI_TELEMETRY_BG;
+    nBg[spawnY * nWidth + 50] = ITEM_IDS.SCIFI_POWER_SPINE_BG;
+    nBg[(spawnY - 1) * nWidth + 50] = ITEM_IDS.SCIFI_STARFIELD_BG;
+    nBg[spawnY * nWidth + 51] = ITEM_IDS.SCIFI_TELEMETRY_BG;
+
+    // East Realm Steward Bay backdrop (x = 60..62, y = 29)
+    nBg[spawnY * nWidth + 60] = ITEM_IDS.SCIFI_HEX_REACTOR_BG;
+    nBg[spawnY * nWidth + 61] = ITEM_IDS.SCIFI_STARFIELD_BG;
+    nBg[spawnY * nWidth + 62] = ITEM_IDS.SCIFI_HEX_REACTOR_BG;
+
+    // Sleek tapered under-deck hull keel (y = 31: x = 37..63; y = 32: slim center core x = 47..53)
+    for (let x = 37; x <= 63; x++) {
+      nFg[(mainDeckY + 1) * nWidth + x] =
+        x === 39 || x === 45 || x === 50 || x === 55 || x === 61
           ? ITEM_IDS.SCIFI_VIEWGLASS
-          : x === 47 || x === 53
+          : x === 42 || x === 47 || x === 53 || x === 58
             ? ITEM_IDS.SCIFI_CRYO_PANEL
             : ITEM_IDS.SCIFI_SOLAR_LATTICE;
-      nBg[(centerDeckY + 1) * nWidth + x] = ITEM_IDS.SCIFI_HEX_REACTOR_BG;
+      nBg[(mainDeckY + 1) * nWidth + x] = ITEM_IDS.SCIFI_HEX_REACTOR_BG;
     }
-    for (let x = 45; x <= 55; x++) {
-      nFg[(centerDeckY + 2) * nWidth + x] =
+    for (let x = 47; x <= 53; x++) {
+      nFg[(mainDeckY + 2) * nWidth + x] =
         x === 50 ? ITEM_IDS.SCIFI_CRYO_PANEL : ITEM_IDS.SCIFI_ION_CONDUIT;
-      nBg[(centerDeckY + 2) * nWidth + x] = ITEM_IDS.SCIFI_POWER_SPINE_BG;
+      nBg[(mainDeckY + 2) * nWidth + x] = ITEM_IDS.SCIFI_POWER_SPINE_BG;
     }
 
-    // Center Spawn Entrance Portal + Airlock Bulkhead Gateway Door & Pass-Through Signs
+    // Center Arrival Core: Entrance Portal (50, 29), Gateway Airlock Door (52, 29), directional signs (47, 29) & (53, 29)
     nFg[spawnY * nWidth + spawnX] = ITEM_IDS.ENTRANCE_PORTAL;
-    nBg[spawnY * nWidth + 53] = ITEM_IDS.SCIFI_AIRLOCK_DOOR;
-    // 1x2 Pixobyte Digichange Background Terminal on Central Concourse (x = 48, y = 28..29)
-    nBg[(spawnY - 1) * nWidth + 48] = ITEM_IDS.PIXOBYTE_DIGICHANGE;
-    nBg[spawnY * nWidth + 48] = ITEM_IDS.PIXOBYTE_DIGICHANGE;
+    nBg[spawnY * nWidth + 52] = ITEM_IDS.SCIFI_AIRLOCK_DOOR;
     nFg[spawnY * nWidth + 47] = ITEM_IDS.WOODEN_SIGN;
-    nFg[spawnY * nWidth + 52] = ITEM_IDS.WOODEN_SIGN;
-    nFg[spawnY * nWidth + 55] = ITEM_IDS.WOODEN_SIGN;
+    nFg[spawnY * nWidth + 53] = ITEM_IDS.WOODEN_SIGN;
 
-    // Luminous Holo-Beam Catwalk Bridges connecting Concourse to West & East Bays
-    for (const bx of [35, 36, 37, 38, 62, 63, 64, 65]) {
-      nFg[29 * nWidth + bx] = ITEM_IDS.SCIFI_HOLO_CATWALK;
-      nBg[29 * nWidth + bx] = ITEM_IDS.SCIFI_STARFIELD_BG;
-    }
+    // West NPC Market Wing: Fresh Greens Vendor NPC at (39, 29) + info sign at (36, 29)
+    nFg[spawnY * nWidth + 39] = ITEM_IDS.GREENS_VENDOR_NPC;
+    nFg[spawnY * nWidth + 36] = ITEM_IDS.WOODEN_SIGN;
 
-    // 2. West Hydroponics Bay — Fresh Greens Market (x = 15..34, y = 28)
-    const westDeckY = 28;
-    for (let x = 15; x <= 34; x++) {
-      nFg[westDeckY * nWidth + x] =
-        x === 15 || x === 34
-          ? ITEM_IDS.SCIFI_AIRLOCK_FRAME
-          : x >= 22 && x <= 28
-            ? ITEM_IDS.SCIFI_CRYO_PANEL
-            : ITEM_IDS.SCIFI_ORBITAL_HULL;
-      nBg[westDeckY * nWidth + x] = ITEM_IDS.SCIFI_QUARANTINE_BG;
-      nBg[(westDeckY - 1) * nWidth + x] =
-        x % 3 === 0 ? ITEM_IDS.SCIFI_STARFIELD_BG : ITEM_IDS.SCIFI_QUARANTINE_BG;
-      nBg[(westDeckY - 2) * nWidth + x] =
-        x % 2 === 0 ? ITEM_IDS.SCIFI_STARFIELD_BG : ITEM_IDS.SCIFI_TELEMETRY_BG;
-    }
-    for (let x = 17; x <= 32; x++) {
-      nFg[(westDeckY + 1) * nWidth + x] =
-        x === 21 || x === 25 || x === 29
-          ? ITEM_IDS.SCIFI_VIEWGLASS
-          : ITEM_IDS.SCIFI_ION_CONDUIT;
-      nBg[(westDeckY + 1) * nWidth + x] = ITEM_IDS.SCIFI_POWER_SPINE_BG;
-    }
-    nBg[(westDeckY - 1) * nWidth + 31] = ITEM_IDS.SCIFI_AIRLOCK_DOOR;
-    nFg[(westDeckY - 1) * nWidth + 30] = ITEM_IDS.WOODEN_SIGN;
-    nFg[(westDeckY - 1) * nWidth + 25] = ITEM_IDS.GREENS_VENDOR_NPC;
-    nFg[(westDeckY - 1) * nWidth + 19] = ITEM_IDS.WOODEN_SIGN;
+    // East NPC Realm Wing: Realm Steward / Landlord NPC at (61, 29) + info sign at (64, 29)
+    nFg[spawnY * nWidth + 61] = ITEM_IDS.LANDLORD_NPC;
+    nFg[spawnY * nWidth + 64] = ITEM_IDS.WOODEN_SIGN;
 
-    // 3. East Warp Steward Bay — Personal World Conjuring (x = 66..85, y = 28)
-    const eastDeckY = 28;
-    for (let x = 66; x <= 85; x++) {
-      nFg[eastDeckY * nWidth + x] =
-        x === 66 || x === 85
-          ? ITEM_IDS.SCIFI_AIRLOCK_FRAME
-          : x >= 72 && x <= 78
-            ? ITEM_IDS.SCIFI_ION_CONDUIT
-            : ITEM_IDS.SCIFI_ORBITAL_HULL;
-      nBg[eastDeckY * nWidth + x] = ITEM_IDS.SCIFI_HEX_REACTOR_BG;
-      nBg[(eastDeckY - 1) * nWidth + x] =
-        x % 3 === 0 ? ITEM_IDS.SCIFI_POWER_SPINE_BG : ITEM_IDS.SCIFI_BULKHEAD_BG;
-      nBg[(eastDeckY - 2) * nWidth + x] =
-        x % 2 === 0 ? ITEM_IDS.SCIFI_STARFIELD_BG : ITEM_IDS.SCIFI_TELEMETRY_BG;
-    }
-    for (let x = 68; x <= 83; x++) {
-      nFg[(eastDeckY + 1) * nWidth + x] =
-        x === 71 || x === 75 || x === 79
-          ? ITEM_IDS.SCIFI_CRYO_PANEL
-          : ITEM_IDS.SCIFI_SOLAR_LATTICE;
-      nBg[(eastDeckY + 1) * nWidth + x] = ITEM_IDS.SCIFI_HEX_REACTOR_BG;
-    }
-    nBg[(eastDeckY - 1) * nWidth + 69] = ITEM_IDS.SCIFI_AIRLOCK_DOOR;
-    nFg[(eastDeckY - 1) * nWidth + 70] = ITEM_IDS.WOODEN_SIGN;
-    nFg[(eastDeckY - 1) * nWidth + 75] = ITEM_IDS.LANDLORD_NPC;
-    nFg[(eastDeckY - 1) * nWidth + 81] = ITEM_IDS.WOODEN_SIGN;
+    // 2. Upper Terminal Loft (x = 43..57, y = 24 — 6 tiles above Main Deck)
+    //    Pass-through hover landing hatches at x = 44..45 and x = 55..56 aligned directly over the Main Deck bounce pads.
+    const loftDeckY = 24;
+    const loftFloorY = loftDeckY - 1; // 23
+    for (let x = 43; x <= 57; x++) {
+      const isOuterTip = x === 43 || x === 57;
+      const isLandingHatch = x === 44 || x === 45 || x === 55 || x === 56;
+      const isConduit = x === 46 || x === 50 || x === 54;
 
-    // Mid-Air Repulsor Hover Platforms & Jump Boosters (y = 24, x = 44..46 & x = 54..56)
-    for (const lx of [44, 45, 46, 54, 55, 56]) {
-      nFg[24 * nWidth + lx] =
-        lx === 45 || lx === 55 ? ITEM_IDS.BOUNCE_PAD : ITEM_IDS.SCIFI_HOVER_PLATFORM;
-      nBg[24 * nWidth + lx] = ITEM_IDS.SCIFI_POWER_SPINE_BG;
-    }
-
-    // 4. Upper Orbital Command Bridge & Global Exchange (x = 37..63, y = 18)
-    const upperDeckY = 18;
-    for (let x = 37; x <= 63; x++) {
-      const isLandingHatch = (x >= 44 && x <= 46) || (x >= 54 && x <= 56);
-      const isOuterTip = x === 37 || x === 63;
-      nFg[upperDeckY * nWidth + x] = isLandingHatch
+      nFg[loftDeckY * nWidth + x] = isLandingHatch
         ? ITEM_IDS.SCIFI_HOVER_PLATFORM
         : isOuterTip
           ? ITEM_IDS.SCIFI_AIRLOCK_FRAME
-          : x % 5 === 0
+          : isConduit
             ? ITEM_IDS.SCIFI_ION_CONDUIT
             : ITEM_IDS.SCIFI_ORBITAL_HULL;
-      nBg[upperDeckY * nWidth + x] = ITEM_IDS.SCIFI_BULKHEAD_BG;
-      nBg[(upperDeckY - 1) * nWidth + x] =
-        x === 51
-          ? ITEM_IDS.SCIFI_POWER_SPINE_BG
-          : x % 2 === 0
-            ? ITEM_IDS.SCIFI_TELEMETRY_BG
-            : ITEM_IDS.SCIFI_BULKHEAD_BG;
-      nBg[(upperDeckY - 2) * nWidth + x] =
-        x % 2 === 0 ? ITEM_IDS.SCIFI_STARFIELD_BG : ITEM_IDS.SCIFI_TELEMETRY_BG;
-    }
-    for (let x = 39; x <= 61; x++) {
-      if ((x >= 44 && x <= 46) || (x >= 54 && x <= 56)) continue;
-      nFg[(upperDeckY + 1) * nWidth + x] =
-        x === 42 || x === 50 || x === 58
-          ? ITEM_IDS.SCIFI_CRYO_PANEL
-          : ITEM_IDS.SCIFI_SOLAR_LATTICE;
-      nBg[(upperDeckY + 1) * nWidth + x] = ITEM_IDS.SCIFI_HEX_REACTOR_BG;
-    }
-    nFg[(upperDeckY - 1) * nWidth + 43] = ITEM_IDS.EXCHANGE_TERMINAL;
-    nBg[(upperDeckY - 1) * nWidth + 51] = ITEM_IDS.SCIFI_AIRLOCK_DOOR;
-    // 1x2 Pixobyte Digichange Background Terminal on Upper Exchange Deck (x = 57, y = 16..17)
-    nBg[(upperDeckY - 2) * nWidth + 57] = ITEM_IDS.PIXOBYTE_DIGICHANGE;
-    nBg[(upperDeckY - 1) * nWidth + 57] = ITEM_IDS.PIXOBYTE_DIGICHANGE;
-    nFg[(upperDeckY - 1) * nWidth + 50] = ITEM_IDS.WOODEN_SIGN;
 
-    // Upper Observation Gantry Wings (y = 13, x = 40..60) framed overhead
-    for (let x = 40; x <= 60; x++) {
-      if (x >= 47 && x <= 53) {
-        nFg[13 * nWidth + x] = ITEM_IDS.SCIFI_HOLO_CATWALK;
-        nBg[13 * nWidth + x] = ITEM_IDS.SCIFI_STARFIELD_BG;
-      } else if (x === 40 || x === 46 || x === 54 || x === 60) {
-        nFg[13 * nWidth + x] = ITEM_IDS.SCIFI_AIRLOCK_FRAME;
-        nBg[13 * nWidth + x] = ITEM_IDS.SCIFI_POWER_SPINE_BG;
-      } else {
-        nFg[13 * nWidth + x] = ITEM_IDS.SCIFI_SOLAR_LATTICE;
-        nBg[13 * nWidth + x] = ITEM_IDS.SCIFI_STARFIELD_BG;
+      if (!isLandingHatch) {
+        nBg[loftDeckY * nWidth + x] = ITEM_IDS.SCIFI_BULKHEAD_BG;
       }
     }
+
+    // Minimal central loft under-keel (x = 48..52, y = 25) keeping bounce-up chutes completely clear
+    for (let x = 48; x <= 52; x++) {
+      nFg[(loftDeckY + 1) * nWidth + x] =
+        x === 50 ? ITEM_IDS.SCIFI_CRYO_PANEL : ITEM_IDS.SCIFI_SOLAR_LATTICE;
+      nBg[(loftDeckY + 1) * nWidth + x] = ITEM_IDS.SCIFI_POWER_SPINE_BG;
+    }
+
+    // Upper Loft Stations: Global Exchange Terminal (46, 23), Return Gateway Door (50, 23), 1x2 Pixobyte Digichange (54, 22..23), Loft Sign (48, 23)
+    nFg[loftFloorY * nWidth + 46] = ITEM_IDS.EXCHANGE_TERMINAL;
+    nBg[loftFloorY * nWidth + 46] = ITEM_IDS.SCIFI_TELEMETRY_BG;
+    nFg[loftFloorY * nWidth + 48] = ITEM_IDS.WOODEN_SIGN;
+    nBg[loftFloorY * nWidth + 50] = ITEM_IDS.SCIFI_AIRLOCK_DOOR;
+    nBg[(loftFloorY - 1) * nWidth + 54] = ITEM_IDS.PIXOBYTE_DIGICHANGE;
+    nBg[loftFloorY * nWidth + 54] = ITEM_IDS.PIXOBYTE_DIGICHANGE;
 
     return {
       name: normalized,
@@ -550,13 +496,10 @@ export function generateWorld(
       bfgCollectors: {},
       signs: {
         '47,29': '← Fresh Greens',
-        '52,29': '↑ Global Exchange',
-        '55,29': 'Realm Steward →',
-        '30,27': '← Fresh Greens',
-        '19,27': 'Hydroponics Bay: Trade harvested Crops for Digibits & buy Crop Seeds!',
-        '70,27': 'Realm Steward →',
-        '81,27': 'Warp Steward Bay: Conjure your personal 50×40 World with a Starter Supply Lootbox!',
-        '50,17': '↑ Global Exchange',
+        '53,29': 'Realm Steward →',
+        '36,29': 'Fresh Greens Market: Trade harvested Crops for Digibits & buy Crop Seeds!',
+        '64,29': 'Realm Steward: Conjure your 50×40 Personal World & Starter Supply Lootbox!',
+        '48,23': '↑ Trading Loft',
       },
       doorLinks: {},
       worldXp: 0,

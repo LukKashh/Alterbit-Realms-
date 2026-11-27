@@ -14,9 +14,92 @@ export function resolveViewportOrientation(width: number, height: number): Devic
   return height > width ? 'portrait' : 'landscape';
 }
 
+export type ZoomViewIndex = 1 | 2 | 3 | 4 | 5;
+
+export interface ZoomViewPreset {
+  index: ZoomViewIndex;
+  label: string;
+  /** Exact scale multiplier relative to View 2 (System Standard Default = 1.00) */
+  multiplier: number;
+  deltaLabel: string;
+}
+
 /**
- * Resolves a single unified camera FOV zoom scale across both Portrait and Landscape.
- * Viewport orientation and aspect ratio never alter or clamp the player's chosen zoom.
+ * 5-View Instant Frame-Cut Zoom System anchored to View 2 (System Standard Default = 1.00x):
+ * - View 1: +22% zoomed in from View 2 (1.22x)
+ * - View 2: System Standard Average Default (1.00x)
+ * - View 3: 10% zoomed out from View 2 (0.90x)
+ * - View 4: 20% zoomed out from View 2 (0.80x — relative to View 2, not View 3)
+ * - View 5: 27.5% zoomed out from View 2 (0.725x — relative to View 2, not View 4)
+ */
+export const ZOOM_VIEW_PRESETS: readonly ZoomViewPreset[] = [
+  { index: 1, label: '1', multiplier: 1.22, deltaLabel: '+22%' },
+  { index: 2, label: '2', multiplier: 1.0, deltaLabel: 'Default' },
+  { index: 3, label: '3', multiplier: 0.9, deltaLabel: '-10%' },
+  { index: 4, label: '4', multiplier: 0.8, deltaLabel: '-20%' },
+  { index: 5, label: '5', multiplier: 0.725, deltaLabel: '-27.5%' },
+] as const;
+
+export const DEFAULT_ZOOM_VIEW: ZoomViewIndex = 2;
+
+export const CANONICAL_FOV_WIDTH = 1280;
+export const CANONICAL_FOV_HEIGHT = 720;
+
+export function clampZoomViewIndex(value: unknown): ZoomViewIndex {
+  const n = Math.round(Number(value));
+  if (n <= 1) return 1;
+  if (n === 2) return 2;
+  if (n === 3) return 3;
+  if (n === 4) return 4;
+  if (n >= 5) return 5;
+  return DEFAULT_ZOOM_VIEW;
+}
+
+export function getZoomViewPreset(viewIndex: unknown): ZoomViewPreset {
+  const clamped = clampZoomViewIndex(viewIndex);
+  return ZOOM_VIEW_PRESETS[clamped - 1];
+}
+
+/**
+ * Computes an area-normalized scale factor relative to canonical 1280x720 so every
+ * client screen size renders the same universal world field of vision, proportionally resized.
+ */
+export function computeViewportFitFactor(cssWidth: number, cssHeight: number): number {
+  if (
+    !Number.isFinite(cssWidth) ||
+    !Number.isFinite(cssHeight) ||
+    cssWidth <= 0 ||
+    cssHeight <= 0
+  ) {
+    return 1;
+  }
+  const canonicalArea = CANONICAL_FOV_WIDTH * CANONICAL_FOV_HEIGHT;
+  const rawFit = Math.sqrt((cssWidth * cssHeight) / canonicalArea);
+  return Math.max(0.45, Math.min(2.6, rawFit));
+}
+
+/**
+ * Resolves the exact pixel render scale for a given discrete 5-view zoom index and viewport size.
+ * Guarantees universal screen-independent FOV across desktop, laptop, tablet, and mobile sizes.
+ */
+export function resolveUniversalViewScale(
+  viewIndex: unknown,
+  cssWidth: number,
+  cssHeight: number,
+  baseViewScale: number = DEFAULT_VIEW_SCALE
+): number {
+  const preset = getZoomViewPreset(viewIndex);
+  const safeBase =
+    typeof baseViewScale === 'number' && Number.isFinite(baseViewScale) && baseViewScale > 0
+      ? baseViewScale
+      : DEFAULT_VIEW_SCALE;
+  const fit = computeViewportFitFactor(cssWidth, cssHeight);
+  const resolved = safeBase * fit * preset.multiplier;
+  return Math.round(resolved * 1000) / 1000;
+}
+
+/**
+ * Legacy continuous scale helper retained for backwards-compatible tests and config clamping.
  */
 export function resolveUnifiedViewScale(
   playerZoomScale: number | null | undefined,

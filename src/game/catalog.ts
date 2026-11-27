@@ -552,7 +552,7 @@ export const ITEM_IDS = {
   CROP_CORN: 1024,
   CROP_MELON: 1025,
 
-  // Sci-fi Infusion Space Station Pack (1100..1114: 6 Blocks, 6 Backgrounds, 1 Door, 2 Platforms)
+  // Sci-fi Infusion Space Station Pack (1100..1114: Core Pack + 1115..1135: 21-Item Orbital Expansion)
   SCIFI_ORBITAL_HULL: 1100,
   SCIFI_AIRLOCK_FRAME: 1101,
   SCIFI_CRYO_PANEL: 1102,
@@ -568,6 +568,33 @@ export const ITEM_IDS = {
   SCIFI_AIRLOCK_DOOR: 1112,
   SCIFI_HOVER_PLATFORM: 1113,
   SCIFI_HOLO_CATWALK: 1114,
+  // 4 Mergable Solid Blocks
+  SCIFI_AEGIS_ARMOR: 1115,
+  SCIFI_PULSE_CONDUIT: 1116,
+  SCIFI_AMBER_PLATING: 1117,
+  SCIFI_CARBON_LATTICE: 1118,
+  // 2 Single-Chunk Solid Blocks (distinct individual borders)
+  SCIFI_REACTOR_CUBE: 1119,
+  SCIFI_SUPPLY_CRATE: 1120,
+  // 5 Recessed Background Walls
+  SCIFI_RIBBING_BG: 1121,
+  SCIFI_CIRCUIT_BG: 1122,
+  SCIFI_AMBER_BAY_BG: 1123,
+  SCIFI_GRATE_BG: 1124,
+  SCIFI_COOLANT_BG: 1125,
+  // 5 Walkthrough Decorative Props
+  SCIFI_HOLO_PROJECTOR: 1126,
+  SCIFI_RELAY_CONSOLE: 1127,
+  SCIFI_STASIS_POD: 1128,
+  SCIFI_BEACON_LAMP: 1129,
+  SCIFI_COMM_ANTENNA: 1130,
+  // 2 Horizontally Mergable Platforms
+  SCIFI_GRATE_DECK: 1131,
+  SCIFI_MAGRAIL_BRIDGE: 1132,
+  // 3 Wrench-Editable Sci-Fi Signs
+  SCIFI_HOLO_SIGN: 1133,
+  SCIFI_HAZARD_SIGN: 1134,
+  SCIFI_WAYFINDER_SIGN: 1135,
 } as const;
 
 export const CATALOG: Record<number, ItemDefinition> = {
@@ -2901,7 +2928,7 @@ export const CATALOG: Record<number, ItemDefinition> = {
     id: ITEM_IDS.MATTERAGEN_BOTANICAL, key: 'matteragen_botanical', name: 'Botanical Matteragen Engine',
     description: 'Tier 1 Organic Synthesizer. Automatically generates Botanical farmables every 10 minutes. Can be upgraded up to Level 5. Punch to collect yield.',
     category: 'interactive', rarity: 'rare', stackLimit: 20,
-    collision: 'solid', breakable: true, hardness: 6,
+    collision: 'solid', transparent: true, breakable: true, hardness: 6,
     placeable: true, tradeable: true, gemValue: 250, xpValue: 15,
     drops: [{ itemId: ITEM_IDS.MATTERAGEN_BOTANICAL, chance: 1.0, minQty: 1, maxQty: 1 }],
     colorPrimary: '#15803d', colorSecondary: '#166534', colorAccent: '#4ade80',
@@ -2910,7 +2937,7 @@ export const CATALOG: Record<number, ItemDefinition> = {
     id: ITEM_IDS.MATTERAGEN_GEOMINERAL, key: 'matteragen_geomineral', name: 'Geomineral Matteragen Engine',
     description: 'Tier 2 Subterranean Synthesizer. Automatically generates Geomineral farmables every 30 minutes. Can be upgraded up to Level 5. Punch to collect yield.',
     category: 'interactive', rarity: 'rare', stackLimit: 20,
-    collision: 'solid', breakable: true, hardness: 6,
+    collision: 'solid', transparent: true, breakable: true, hardness: 6,
     placeable: true, tradeable: true, gemValue: 350, xpValue: 20,
     drops: [{ itemId: ITEM_IDS.MATTERAGEN_GEOMINERAL, chance: 1.0, minQty: 1, maxQty: 1 }],
     colorPrimary: '#b45309', colorSecondary: '#78350f', colorAccent: '#fde047',
@@ -2919,7 +2946,7 @@ export const CATALOG: Record<number, ItemDefinition> = {
     id: ITEM_IDS.MATTERAGEN_LUMINESCENT, key: 'matteragen_luminescent', name: 'Luminescent Matteragen Engine',
     description: 'Tier 3 Radiant Synthesizer. Automatically generates Luminescent farmables every 1 hour. Can be upgraded up to Level 5. Punch to collect yield.',
     category: 'interactive', rarity: 'rare', stackLimit: 20,
-    collision: 'solid', breakable: true, hardness: 7,
+    collision: 'solid', transparent: true, breakable: true, hardness: 7,
     placeable: true, tradeable: true, gemValue: 500, xpValue: 25,
     drops: [{ itemId: ITEM_IDS.MATTERAGEN_LUMINESCENT, chance: 1.0, minQty: 1, maxQty: 1 }],
     colorPrimary: '#0284c7', colorSecondary: '#0369a1', colorAccent: '#38bdf8',
@@ -2928,7 +2955,7 @@ export const CATALOG: Record<number, ItemDefinition> = {
     id: ITEM_IDS.MATTERAGEN_ARCANE, key: 'matteragen_arcane', name: 'Arcane Matteragen Engine',
     description: 'Tier 4 Etheric Synthesizer. Automatically generates Arcane farmables every 2 hours. Can be upgraded up to Level 5. Punch to collect yield.',
     category: 'interactive', rarity: 'epic', stackLimit: 20,
-    collision: 'solid', breakable: true, hardness: 7,
+    collision: 'solid', transparent: true, breakable: true, hardness: 7,
     placeable: true, tradeable: true, gemValue: 750, xpValue: 35,
     drops: [{ itemId: ITEM_IDS.MATTERAGEN_ARCANE, chance: 1.0, minQty: 1, maxQty: 1 }],
     colorPrimary: '#7e22ce', colorSecondary: '#581c87', colorAccent: '#d8b4fe',
@@ -2937,10 +2964,10 @@ export const CATALOG: Record<number, ItemDefinition> = {
     id: ITEM_IDS.MATTERAGEN_COSMIC, key: 'matteragen_cosmic', name: 'Cosmic Matteragen Engine',
     description: 'Tier 5 Stellar Synthesizer. Automatically generates Apex Cosmic farmables every 5 hours. Can be upgraded up to Level 5. Punch to collect yield.',
     category: 'interactive', rarity: 'epic', stackLimit: 20,
-    collision: 'solid', breakable: true, hardness: 8,
+    collision: 'solid', transparent: true, breakable: true, hardness: 8,
     placeable: true, tradeable: true, gemValue: 1200, xpValue: 50,
     drops: [{ itemId: ITEM_IDS.MATTERAGEN_COSMIC, chance: 1.0, minQty: 1, maxQty: 1 }],
-    colorPrimary: '#be185d', colorSecondary: '#831843', colorAccent: '#f472b6',
+    colorPrimary: '#f59e0b', colorSecondary: '#92400e', colorAccent: '#fde047',
   },
   [ITEM_IDS.ATM_MACHINE]: {
     id: ITEM_IDS.ATM_MACHINE, key: 'atm_machine', name: 'ATM Machine',
@@ -4192,7 +4219,7 @@ const SCIFI_INFUSION_SPECS: Array<{
   key: string;
   name: string;
   description: string;
-  category: 'foreground' | 'background';
+  category: 'foreground' | 'background' | 'interactive';
   rarity: 'common' | 'uncommon' | 'rare';
   collision: 'solid' | 'platform' | 'none';
   hardness: number;
@@ -4400,6 +4427,295 @@ const SCIFI_INFUSION_SPECS: Array<{
     colorSecondary: '#0e7490',
     colorAccent: '#ecfeff',
   },
+  // --- Orbital Space Station Expansion: 4 Mergable Solid Blocks (1115..1118) ---
+  {
+    id: ITEM_IDS.SCIFI_AEGIS_ARMOR,
+    key: 'scifi_aegis_armor',
+    name: 'Aegis Deck Armor',
+    description: 'Brushed orbital steel armor plating that merges seamlessly across hull sections.',
+    category: 'foreground',
+    rarity: 'common',
+    collision: 'solid',
+    hardness: 4,
+    colorPrimary: '#64748b',
+    colorSecondary: '#334155',
+    colorAccent: '#94a3b8',
+  },
+  {
+    id: ITEM_IDS.SCIFI_PULSE_CONDUIT,
+    key: 'scifi_pulse_conduit',
+    name: 'Pulse Conduit Steel',
+    description: 'Seamless alloy casing threaded with luminous cyan orbital energy veins.',
+    category: 'foreground',
+    rarity: 'uncommon',
+    collision: 'solid',
+    hardness: 4,
+    colorPrimary: '#475569',
+    colorSecondary: '#1e293b',
+    colorAccent: '#22d3ee',
+  },
+  {
+    id: ITEM_IDS.SCIFI_AMBER_PLATING,
+    key: 'scifi_amber_plating',
+    name: 'Amber Caution Plating',
+    description: 'Continuous docking-bay deck plating finished with high-visibility amber trim.',
+    category: 'foreground',
+    rarity: 'common',
+    collision: 'solid',
+    hardness: 4,
+    colorPrimary: '#475569',
+    colorSecondary: '#1e293b',
+    colorAccent: '#f59e0b',
+  },
+  {
+    id: ITEM_IDS.SCIFI_CARBON_LATTICE,
+    key: 'scifi_carbon_lattice',
+    name: 'Carbon Hull Lattice',
+    description: 'Dark composite orbital frame block that joins seamlessly into sleek hulls.',
+    category: 'foreground',
+    rarity: 'uncommon',
+    collision: 'solid',
+    hardness: 4,
+    colorPrimary: '#334155',
+    colorSecondary: '#0f172a',
+    colorAccent: '#38bdf8',
+  },
+  // --- Orbital Space Station Expansion: 2 Single-Chunk Solid Blocks (1119..1120) ---
+  {
+    id: ITEM_IDS.SCIFI_REACTOR_CUBE,
+    key: 'scifi_reactor_cube',
+    name: 'Reactor Containment Cube',
+    description: 'Standalone armored power cell with bolted corner guards and a glowing cyan core.',
+    category: 'foreground',
+    rarity: 'rare',
+    collision: 'solid',
+    hardness: 4,
+    colorPrimary: '#475569',
+    colorSecondary: '#0f172a',
+    colorAccent: '#38bdf8',
+  },
+  {
+    id: ITEM_IDS.SCIFI_SUPPLY_CRATE,
+    key: 'scifi_supply_crate',
+    name: 'Orbital Supply Crate',
+    description: 'Individual reinforced station cargo block secured with amber docking clasps.',
+    category: 'foreground',
+    rarity: 'common',
+    collision: 'solid',
+    hardness: 3,
+    colorPrimary: '#64748b',
+    colorSecondary: '#1e293b',
+    colorAccent: '#f59e0b',
+  },
+  // --- Orbital Space Station Expansion: 5 Recessed Background Walls (1121..1125) ---
+  {
+    id: ITEM_IDS.SCIFI_RIBBING_BG,
+    key: 'scifi_ribbing_bg',
+    name: 'Orbital Ribbing Wall',
+    description: 'Recessed horizontal matte-steel corridor wall with structural shadow ribs.',
+    category: 'background',
+    rarity: 'common',
+    collision: 'none',
+    hardness: 3,
+    colorPrimary: '#475569',
+    colorSecondary: '#1e293b',
+    colorAccent: '#94a3b8',
+  },
+  {
+    id: ITEM_IDS.SCIFI_CIRCUIT_BG,
+    key: 'scifi_circuit_bg',
+    name: 'Cyan Circuit Backing',
+    description: 'Recessed slate sub-hull wall traced with quiet cyan data bus pathways.',
+    category: 'background',
+    rarity: 'uncommon',
+    collision: 'none',
+    hardness: 3,
+    colorPrimary: '#1e293b',
+    colorSecondary: '#0f172a',
+    colorAccent: '#22d3ee',
+  },
+  {
+    id: ITEM_IDS.SCIFI_AMBER_BAY_BG,
+    key: 'scifi_amber_bay_bg',
+    name: 'Amber Bay Warning Wall',
+    description: 'Recessed hangar bulkhead wall banded with muted amber safety stripes.',
+    category: 'background',
+    rarity: 'common',
+    collision: 'none',
+    hardness: 3,
+    colorPrimary: '#334155',
+    colorSecondary: '#0f172a',
+    colorAccent: '#f59e0b',
+  },
+  {
+    id: ITEM_IDS.SCIFI_GRATE_BG,
+    key: 'scifi_grate_bg',
+    name: 'Reinforced Grate Wall',
+    description: 'Recessed titanium ventilation mesh wall revealing dark sub-hull framing.',
+    category: 'background',
+    rarity: 'common',
+    collision: 'none',
+    hardness: 3,
+    colorPrimary: '#475569',
+    colorSecondary: '#090e17',
+    colorAccent: '#94a3b8',
+  },
+  {
+    id: ITEM_IDS.SCIFI_COOLANT_BG,
+    key: 'scifi_coolant_bg',
+    name: 'Cryo Coolant Conduit Wall',
+    description: 'Recessed station lab wall carrying vertical frosted cyan coolant tubes.',
+    category: 'background',
+    rarity: 'uncommon',
+    collision: 'none',
+    hardness: 3,
+    colorPrimary: '#1e3a5f',
+    colorSecondary: '#0f172a',
+    colorAccent: '#38bdf8',
+  },
+  // --- Orbital Space Station Expansion: 5 Walkthrough Decorative Props (1126..1130) ---
+  {
+    id: ITEM_IDS.SCIFI_HOLO_PROJECTOR,
+    key: 'scifi_holo_projector',
+    name: 'Holo-Globe Projector',
+    description: 'Walkthrough steel pedestal projecting a luminous cyan orbital planetoid.',
+    category: 'foreground',
+    rarity: 'rare',
+    collision: 'none',
+    hardness: 3,
+    transparent: true,
+    colorPrimary: '#64748b',
+    colorSecondary: '#1e293b',
+    colorAccent: '#22d3ee',
+  },
+  {
+    id: ITEM_IDS.SCIFI_RELAY_CONSOLE,
+    key: 'scifi_relay_console',
+    name: 'Diagnostic Relay Console',
+    description: 'Walkthrough orbital telemetry terminal with glowing cyan screens and amber LEDs.',
+    category: 'foreground',
+    rarity: 'uncommon',
+    collision: 'none',
+    hardness: 3,
+    transparent: true,
+    colorPrimary: '#475569',
+    colorSecondary: '#0f172a',
+    colorAccent: '#38bdf8',
+  },
+  {
+    id: ITEM_IDS.SCIFI_STASIS_POD,
+    key: 'scifi_stasis_pod',
+    name: 'Stasis Specimen Pod',
+    description: 'Walkthrough cylindrical titanium-and-glass orbital cryo containment pod.',
+    category: 'foreground',
+    rarity: 'rare',
+    collision: 'none',
+    hardness: 3,
+    transparent: true,
+    colorPrimary: '#64748b',
+    colorSecondary: '#0f172a',
+    colorAccent: '#67e8f9',
+  },
+  {
+    id: ITEM_IDS.SCIFI_BEACON_LAMP,
+    key: 'scifi_beacon_lamp',
+    name: 'Orbital Beacon Lamp',
+    description: 'Walkthrough alloy stanchion topped with a dual amber-and-cyan docking lantern.',
+    category: 'foreground',
+    rarity: 'common',
+    collision: 'none',
+    hardness: 3,
+    transparent: true,
+    colorPrimary: '#64748b',
+    colorSecondary: '#1e293b',
+    colorAccent: '#fbbf24',
+  },
+  {
+    id: ITEM_IDS.SCIFI_COMM_ANTENNA,
+    key: 'scifi_comm_antenna',
+    name: 'Comm-Dish Antenna',
+    description: 'Walkthrough compact orbital telemetry transceiver mast with pulsing cyan tip.',
+    category: 'foreground',
+    rarity: 'uncommon',
+    collision: 'none',
+    hardness: 3,
+    transparent: true,
+    colorPrimary: '#94a3b8',
+    colorSecondary: '#334155',
+    colorAccent: '#38bdf8',
+  },
+  // --- Orbital Space Station Expansion: 2 Horizontally Mergable Platforms (1131..1132) ---
+  {
+    id: ITEM_IDS.SCIFI_GRATE_DECK,
+    key: 'scifi_grate_deck',
+    name: 'Titanium Grate Decking',
+    description: 'Jump-through steel catwalk with amber guide rails that fuse seamlessly side-to-side.',
+    category: 'foreground',
+    rarity: 'common',
+    collision: 'platform',
+    hardness: 3,
+    transparent: true,
+    colorPrimary: '#64748b',
+    colorSecondary: '#1e293b',
+    colorAccent: '#f59e0b',
+  },
+  {
+    id: ITEM_IDS.SCIFI_MAGRAIL_BRIDGE,
+    key: 'scifi_magrail_bridge',
+    name: 'Mag-Rail Bridge',
+    description: 'Jump-through alloy levitation bridge with cyan plasma tracks that merge horizontally.',
+    category: 'foreground',
+    rarity: 'uncommon',
+    collision: 'platform',
+    hardness: 3,
+    transparent: true,
+    colorPrimary: '#334155',
+    colorSecondary: '#0f172a',
+    colorAccent: '#22d3ee',
+  },
+  // --- Orbital Space Station Expansion: 3 Wrench-Editable Sci-Fi Signs (1133..1135) ---
+  {
+    id: ITEM_IDS.SCIFI_HOLO_SIGN,
+    key: 'scifi_holo_sign',
+    name: 'Holo-Text Display Sign',
+    description: 'Walkthrough Wrench-editable emitter projecting a crisp cyan holographic message.',
+    category: 'interactive',
+    rarity: 'uncommon',
+    collision: 'none',
+    hardness: 3,
+    transparent: true,
+    colorPrimary: '#475569',
+    colorSecondary: '#0f172a',
+    colorAccent: '#22d3ee',
+  },
+  {
+    id: ITEM_IDS.SCIFI_HAZARD_SIGN,
+    key: 'scifi_hazard_sign',
+    name: 'Orbital Hazard Sign',
+    description: 'Walkthrough Wrench-editable steel warning signboard framed with amber chevrons.',
+    category: 'interactive',
+    rarity: 'common',
+    collision: 'none',
+    hardness: 3,
+    transparent: true,
+    colorPrimary: '#475569',
+    colorSecondary: '#1e293b',
+    colorAccent: '#f59e0b',
+  },
+  {
+    id: ITEM_IDS.SCIFI_WAYFINDER_SIGN,
+    key: 'scifi_wayfinder_sign',
+    name: 'Wayfinder Arrow Sign',
+    description: 'Walkthrough Wrench-editable directional corridor signpost with cyan guide arrows.',
+    category: 'interactive',
+    rarity: 'common',
+    collision: 'none',
+    hardness: 3,
+    transparent: true,
+    colorPrimary: '#64748b',
+    colorSecondary: '#1e293b',
+    colorAccent: '#38bdf8',
+  },
 ];
 
 for (const sf of SCIFI_INFUSION_SPECS) {
@@ -4445,11 +4761,14 @@ export function isStandardBaselineBlock(def: ItemDefinition): boolean {
     def.id === ITEM_IDS.GP_SIGN ||
     def.id === ITEM_IDS.GP_CRAPPY_SIGN ||
     def.id === ITEM_IDS.GP_POINTY_SIGN ||
-    def.id === ITEM_IDS.GP_DANGER_SIGN
+    def.id === ITEM_IDS.GP_DANGER_SIGN ||
+    def.id === ITEM_IDS.SCIFI_HOLO_SIGN ||
+    def.id === ITEM_IDS.SCIFI_HAZARD_SIGN ||
+    def.id === ITEM_IDS.SCIFI_WAYFINDER_SIGN
   );
 }
 
-// Hydrate Farmablock tier drops and convert 950..989 into Miscellaneous non-placeable drops,
+// Hydrate Farmablock tier drops and remove all 40 retired Farmablock Specimen Misc items (950..989),
 // prune all non-Crop legacy seeds from CATALOG, enforce 500 max stack cap,
 // and apply uniform 12.5% single-block return on standard blocks.
 for (const spec of FARMABLE_SPECS) {
@@ -4463,27 +4782,9 @@ for (const spec of FARMABLE_SPECS) {
     delete blockDef.treeHarvestYield;
     blockDef.drops = [
       { itemId: spec.id, chance: spec.blockDropRate, minQty: 1, maxQty: 1 },
-      { itemId: spec.seedId, chance: spec.seedDropRate, minQty: 1, maxQty: 1 },
     ];
   }
-  const miscDef = CATALOG[spec.seedId];
-  if (miscDef) {
-    delete miscDef.spliceIngredients;
-    delete miscDef.producesTileId;
-    delete miscDef.growthTimeMs;
-    delete miscDef.treeHarvestYield;
-    delete miscDef.wearableSlot;
-    miscDef.category = 'misc';
-    miscDef.name = miscDef.name.replace(/\s+Seed$/i, ' Specimen');
-    miscDef.description = `Tier ${spec.tier} Farmablock Miscellaneous item (${spec.branch}). Not wearable, consumable, or placeable — reserved for future use.`;
-    miscDef.farmableTier = spec.tier;
-    miscDef.gemValue = Math.max(1, Math.round(spec.gemValue * 0.5));
-    miscDef.xpValue = spec.xpValue;
-    miscDef.collision = 'none';
-    miscDef.breakable = false;
-    miscDef.hardness = 0;
-    miscDef.placeable = false;
-  }
+  delete CATALOG[spec.seedId];
 }
 
 for (const def of Object.values(CATALOG)) {
@@ -4979,6 +5280,18 @@ export const FURNACE_RECIPES: FurnaceRecipe[] = [
 
 export type StoreSection = 'locks' | 'blocks' | 'seeds' | 'wearables' | 'tools';
 
+export interface GemStoreRandomPoolEntry {
+  itemId: number;
+  minQty: number;
+  maxQty: number;
+  weight?: number;
+}
+
+export interface GemStoreRandomPool {
+  rolls: number;
+  entries: GemStoreRandomPoolEntry[];
+}
+
 export interface GemStoreListing {
   id: string;
   section: StoreSection;
@@ -4987,6 +5300,49 @@ export interface GemStoreListing {
   iconItemId: number;
   gemPrice: number;
   grants: { itemId: number; qty: number }[];
+  randomPool?: GemStoreRandomPool;
+}
+
+/**
+ * Performs weighted sampling without replacement from a GemStoreRandomPool so each
+ * pack purchase awards distinct variety items with rolled integer quantities.
+ */
+export function rollStoreRandomPool(
+  pool: GemStoreRandomPool | undefined,
+  rng: () => number = Math.random
+): { itemId: number; qty: number }[] {
+  if (!pool || !Array.isArray(pool.entries) || pool.entries.length === 0) return [];
+  const validEntries = pool.entries.filter((e) => Boolean(CATALOG[e.itemId]));
+  if (validEntries.length === 0) return [];
+
+  const targetRolls = Math.max(1, Math.min(validEntries.length, Math.round(pool.rolls || 1)));
+  const remaining = validEntries.map((e) => ({
+    ...e,
+    weight: Math.max(0.01, Number(e.weight ?? 1)),
+  }));
+  const picked: { itemId: number; qty: number }[] = [];
+
+  for (let r = 0; r < targetRolls && remaining.length > 0; r++) {
+    let totalWeight = 0;
+    for (const item of remaining) totalWeight += item.weight;
+    let cursor = Math.max(0, Math.min(0.9999999, rng())) * totalWeight;
+    let chosenIdx = remaining.length - 1;
+    for (let i = 0; i < remaining.length; i++) {
+      cursor -= remaining[i].weight;
+      if (cursor <= 0) {
+        chosenIdx = i;
+        break;
+      }
+    }
+    const [chosen] = remaining.splice(chosenIdx, 1);
+    const minQ = Math.max(1, Math.round(chosen.minQty || 1));
+    const maxQ = Math.max(minQ, Math.round(chosen.maxQty || minQ));
+    const span = maxQ - minQ + 1;
+    const qty = minQ + Math.min(span - 1, Math.floor(Math.max(0, Math.min(0.9999999, rng())) * span));
+    picked.push({ itemId: chosen.itemId, qty });
+  }
+
+  return picked;
 }
 
 export const GEM_STORE_LISTINGS: GemStoreListing[] = [
@@ -5139,31 +5495,58 @@ export const GEM_STORE_LISTINGS: GemStoreListing[] = [
     id: 'store_scifi_infusion_hull',
     section: 'blocks',
     name: 'Sci-fi Infusion Station Hull Pack',
-    description: '10 Orbital Hull Plating, 10 Starship Bulkhead Wall, 5 Hover-Grate Platforms, 5 Reinforced Viewglass & 2 Airlock Doors.',
+    description: 'Core: 5 Orbital Hull, 5 Bulkhead Wall, 2 Airlock Doors + 4 random orbital hull, wall, decking, prop & hazard drops.',
     iconItemId: ITEM_IDS.SCIFI_ORBITAL_HULL,
     gemPrice: 85,
     grants: [
-      { itemId: ITEM_IDS.SCIFI_ORBITAL_HULL, qty: 10 },
-      { itemId: ITEM_IDS.SCIFI_BULKHEAD_BG, qty: 10 },
-      { itemId: ITEM_IDS.SCIFI_HOVER_PLATFORM, qty: 5 },
-      { itemId: ITEM_IDS.SCIFI_VIEWGLASS, qty: 5 },
+      { itemId: ITEM_IDS.SCIFI_ORBITAL_HULL, qty: 5 },
+      { itemId: ITEM_IDS.SCIFI_BULKHEAD_BG, qty: 5 },
       { itemId: ITEM_IDS.SCIFI_AIRLOCK_DOOR, qty: 2 },
     ],
+    randomPool: {
+      rolls: 4,
+      entries: [
+        { itemId: ITEM_IDS.SCIFI_AEGIS_ARMOR, minQty: 5, maxQty: 10, weight: 12 },
+        { itemId: ITEM_IDS.SCIFI_AMBER_PLATING, minQty: 5, maxQty: 10, weight: 12 },
+        { itemId: ITEM_IDS.SCIFI_CARBON_LATTICE, minQty: 5, maxQty: 10, weight: 12 },
+        { itemId: ITEM_IDS.SCIFI_SUPPLY_CRATE, minQty: 3, maxQty: 6, weight: 10 },
+        { itemId: ITEM_IDS.SCIFI_RIBBING_BG, minQty: 5, maxQty: 10, weight: 12 },
+        { itemId: ITEM_IDS.SCIFI_AMBER_BAY_BG, minQty: 5, maxQty: 10, weight: 11 },
+        { itemId: ITEM_IDS.SCIFI_GRATE_BG, minQty: 5, maxQty: 10, weight: 11 },
+        { itemId: ITEM_IDS.SCIFI_GRATE_DECK, minQty: 3, maxQty: 5, weight: 10 },
+        { itemId: ITEM_IDS.SCIFI_BEACON_LAMP, minQty: 1, maxQty: 2, weight: 8 },
+        { itemId: ITEM_IDS.SCIFI_COMM_ANTENNA, minQty: 1, maxQty: 2, weight: 8 },
+        { itemId: ITEM_IDS.SCIFI_HAZARD_SIGN, minQty: 1, maxQty: 2, weight: 8 },
+      ],
+    },
   },
   {
     id: 'store_scifi_infusion_command',
     section: 'blocks',
     name: 'Sci-fi Infusion Command Pack',
-    description: '10 Cryo-Core Panels, 10 Starfield Viewport Walls, 5 Holo-Beam Catwalks, 5 Telemetry Arrays & 5 Ion Conduit Trims.',
+    description: 'Core: 5 Cryo-Core Panels, 5 Starfield Walls, 3 Holo-Catwalks + 4 random conduit, reactor, lab prop, mag-rail & sign drops.',
     iconItemId: ITEM_IDS.SCIFI_CRYO_PANEL,
     gemPrice: 110,
     grants: [
-      { itemId: ITEM_IDS.SCIFI_CRYO_PANEL, qty: 10 },
-      { itemId: ITEM_IDS.SCIFI_STARFIELD_BG, qty: 10 },
-      { itemId: ITEM_IDS.SCIFI_HOLO_CATWALK, qty: 5 },
-      { itemId: ITEM_IDS.SCIFI_TELEMETRY_BG, qty: 5 },
-      { itemId: ITEM_IDS.SCIFI_ION_CONDUIT, qty: 5 },
+      { itemId: ITEM_IDS.SCIFI_CRYO_PANEL, qty: 5 },
+      { itemId: ITEM_IDS.SCIFI_STARFIELD_BG, qty: 5 },
+      { itemId: ITEM_IDS.SCIFI_HOLO_CATWALK, qty: 3 },
     ],
+    randomPool: {
+      rolls: 4,
+      entries: [
+        { itemId: ITEM_IDS.SCIFI_PULSE_CONDUIT, minQty: 5, maxQty: 10, weight: 12 },
+        { itemId: ITEM_IDS.SCIFI_REACTOR_CUBE, minQty: 3, maxQty: 6, weight: 10 },
+        { itemId: ITEM_IDS.SCIFI_CIRCUIT_BG, minQty: 5, maxQty: 10, weight: 12 },
+        { itemId: ITEM_IDS.SCIFI_COOLANT_BG, minQty: 5, maxQty: 10, weight: 12 },
+        { itemId: ITEM_IDS.SCIFI_HOLO_PROJECTOR, minQty: 1, maxQty: 2, weight: 9 },
+        { itemId: ITEM_IDS.SCIFI_RELAY_CONSOLE, minQty: 1, maxQty: 2, weight: 9 },
+        { itemId: ITEM_IDS.SCIFI_STASIS_POD, minQty: 1, maxQty: 2, weight: 9 },
+        { itemId: ITEM_IDS.SCIFI_MAGRAIL_BRIDGE, minQty: 3, maxQty: 5, weight: 10 },
+        { itemId: ITEM_IDS.SCIFI_HOLO_SIGN, minQty: 1, maxQty: 2, weight: 8 },
+        { itemId: ITEM_IDS.SCIFI_WAYFINDER_SIGN, minQty: 1, maxQty: 2, weight: 8 },
+      ],
+    },
   },
   {
     id: 'store_explorer_set',
@@ -5483,7 +5866,7 @@ export function validateCatalogReferences(): { valid: boolean; warnings: string[
     }
   }
   for (const farm of FARMABLE_SPECS) {
-    if (!CATALOG[farm.id] || !CATALOG[farm.seedId]) {
+    if (!CATALOG[farm.id]) {
       warnings.push(`FarmableSpec "${farm.key}" has missing catalog entry.`);
     }
   }

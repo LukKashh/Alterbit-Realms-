@@ -105,7 +105,7 @@ function makeTrackedCanvas(w = 48, h = 105, onFill?: (color: string) => void): T
   return canvas;
 }
 
-test('Farmablocks T1-T8 have distinct visible tier outline frames, exact drop rates, preserved XP/Gems, and non-seed Misc replicas 950..989', () => {
+test('Farmablocks T1-T8 have distinct visible tier outline frames, exact self-drop rates, preserved XP/Gems, and removed Misc replicas 950..989', () => {
   const expectedTierDrops: Record<number, { blockBack: number; itsDrop: number }> = {
     1: { blockBack: 0.085, itsDrop: 0.0305 },
     2: { blockBack: 0.06825, itsDrop: 0.02825 },
@@ -138,21 +138,20 @@ test('Farmablocks T1-T8 have distinct visible tier outline frames, exact drop ra
     assert.equal(spec.seedDropRate, rates.itsDrop, `T${spec.tier} itsDrop mismatch`);
 
     const blockDef = CATALOG[spec.id];
-    const miscDef = CATALOG[spec.seedId];
+    assert.ok(blockDef, `Block #${spec.id} must exist`);
+    assert.equal(CATALOG[spec.seedId], undefined, `Removed Misc replica #${spec.seedId} must not exist in CATALOG`);
     assert.equal(blockDef.xpValue, spec.xpValue, `Block #${spec.id} must retain its XP value`);
     assert.equal(blockDef.gemValue, spec.gemValue, `Block #${spec.id} must retain its Gem value`);
+    assert.deepEqual(blockDef.drops, [
+      { itemId: spec.id, chance: rates.blockBack, minQty: 1, maxQty: 1 },
+    ]);
 
-    assert.equal(miscDef.category, 'misc');
-    assert.equal(miscDef.placeable, false);
-    assert.equal(miscDef.buffEffect, undefined);
-    assert.equal(miscDef.wearableSlot, undefined);
-    assert.equal(isFarmableSeed(miscDef.id), false);
-    assert.equal(isCropSeed(miscDef.id), false);
-    assert.equal(isFarmableMiscItem(miscDef.id), true);
+    assert.equal(isFarmableSeed(spec.seedId), false);
+    assert.equal(isCropSeed(spec.seedId), false);
+    assert.equal(isFarmableMiscItem(spec.seedId), true);
 
     assert.equal(drawFarmableBlockRaw48(mockCtx, spec.id, blockDef), true);
     drawFarmableTierFrame48(mockCtx, spec.id, blockDef);
-    assert.equal(drawFarmableSeedRaw48(mockCtx, spec.seedId, miscDef), true);
   }
 
   for (let t = 1; t <= 8; t++) {
@@ -162,7 +161,7 @@ test('Farmablocks T1-T8 have distinct visible tier outline frames, exact drop ra
     );
   }
 
-  // Verify world rules & store reject placing or equipping any 950..989 Miscellaneous item
+  // Verify world rules & store reject placing or equipping removed 950..989 IDs
   const testWorld = generateWorld('TEST_MISC', false, { isPersonalWorld: true });
   const placeRes = canPlaceTile(
     testWorld,
@@ -172,7 +171,7 @@ test('Farmablocks T1-T8 have distinct visible tier outline frames, exact drop ra
     testWorld.spawnY,
     8
   );
-  assert.equal(placeRes.ok, false, 'Miscellaneous item #950 must not be placeable even with adminEdit');
+  assert.equal(placeRes.ok, false, 'Removed Misc ID #950 must not be placeable even with adminEdit');
 
   const store = new AuthoritativeWorldStore();
   const suffix = Math.random().toString(36).slice(2, 8);
@@ -185,7 +184,7 @@ test('Farmablocks T1-T8 have distinct visible tier outline frames, exact drop ra
   if (reg.ok) {
     store.addInventory(reg.account, ITEM_IDS.SEED_FARM_SUGAR_CANE, 1);
     const equipRes = store.handleEquipWearable(reg.account, ITEM_IDS.SEED_FARM_SUGAR_CANE);
-    assert.equal(equipRes.ok, false, 'Miscellaneous item #950 must not be equippable as a wearable');
+    assert.equal(equipRes.ok, false, 'Removed Misc ID #950 must not be equippable as a wearable');
   }
 });
 

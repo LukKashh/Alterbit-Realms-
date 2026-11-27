@@ -24,6 +24,7 @@ export class TileSpriteAtlas {
   private pages: HTMLCanvasElement[] = [];
   private pageCtxs: CanvasRenderingContext2D[] = [];
   private regions = new Map<number, AtlasRegion>();
+  private itemSlots = new Map<number, number>();
   private nextSlot = 0;
 
   private ensurePage(pageIdx: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
@@ -43,14 +44,19 @@ export class TileSpriteAtlas {
 
   /**
    * Returns a cached atlas region for `itemId`, lazily packing `sourceSprite`
-   * into the shared offscreen atlas on first request.
+   * into the shared offscreen atlas on first request (or reusing its slot after invalidation).
    */
   getOrPack(itemId: number, getSourceSprite: (id: number) => HTMLCanvasElement): AtlasRegion | null {
     const existing = this.regions.get(itemId);
     if (existing) return existing;
     if (typeof document === 'undefined') return null;
 
-    const slot = this.nextSlot;
+    let slot = this.itemSlots.get(itemId);
+    if (slot === undefined) {
+      slot = this.nextSlot;
+      this.itemSlots.set(itemId, slot);
+      this.nextSlot += 1;
+    }
     const pageIdx = Math.floor(slot / ATLAS_CAPACITY);
     const localSlot = slot % ATLAS_CAPACITY;
     const col = localSlot % ATLAS_COLS;
@@ -72,7 +78,6 @@ export class TileSpriteAtlas {
       sh: ATLAS_CELL_SIZE,
     };
     this.regions.set(itemId, region);
-    this.nextSlot += 1;
     return region;
   }
 
@@ -92,10 +97,15 @@ export class TileSpriteAtlas {
     }
   }
 
+  invalidateItem(itemId: number): void {
+    this.regions.delete(itemId);
+  }
+
   clear(): void {
     this.pages = [];
     this.pageCtxs = [];
     this.regions.clear();
+    this.itemSlots.clear();
     this.nextSlot = 0;
   }
 

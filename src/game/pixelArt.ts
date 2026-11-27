@@ -13,6 +13,16 @@ import {
   getFarmableTexture32,
 } from './farmableArt.ts';
 import { renderHighDefPlayerSprite } from './playerSpriteHD.ts';
+import {
+  getLiveTextureOverrideCanvas,
+  registerTextureCacheInvalidator,
+} from './textureOverrides.ts';
+import {
+  getEnhancedGeneratorCanvas,
+  isEnhancedGeneratorItem,
+  preloadEnhancedGeneratorSprites,
+} from './generatorSprites.ts';
+import { sharedTileAtlas } from './tileAtlas.ts';
 
 export type PlayerPose =
   | 'idle'
@@ -62,9 +72,33 @@ export interface EquippedWearables {
 const TILE_PX = THEME.tileTextureSize; // 60x60 (exact 2x multiple of 30-bit 30x30 textures)
 
 const tileCache = new Map<number, HTMLCanvasElement>();
+const defaultTileCache = new Map<number, HTMLCanvasElement>();
 const iconDataUrls = new Map<number, string>();
 const playerFrames = new Map<string, HTMLCanvasElement>();
 const crackFrames: HTMLCanvasElement[] = [];
+
+export function invalidateItemTextureCaches(itemIds?: number[]): void {
+  if (!itemIds || itemIds.length === 0) {
+    tileCache.clear();
+    defaultTileCache.clear();
+    iconDataUrls.clear();
+    sharedTileAtlas.clear();
+    return;
+  }
+  for (const id of itemIds) {
+    tileCache.delete(id);
+    if (isEnhancedGeneratorItem(id)) {
+      defaultTileCache.delete(id);
+    }
+    iconDataUrls.delete(id);
+    sharedTileAtlas.invalidateItem(id);
+  }
+}
+
+registerTextureCacheInvalidator(invalidateItemTextureCaches);
+if (typeof window !== 'undefined') {
+  preloadEnhancedGeneratorSprites();
+}
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
@@ -75,13 +109,13 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
   return [c, ctx];
 }
 
-// High-detail tile & item sprites (32-bit for Farmables 900..939/950..989; 30-bit for all other catalogue items)
+// High-detail tile & item sprites (32-bit for Farmables 900..939; 30-bit for all other catalogue items)
 function drawTile48(itemId: number): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(TILE_PX, TILE_PX);
   const def = CATALOG[itemId];
   if (!def && itemId !== 3 && !(itemId >= 600 && itemId <= 609)) return c;
 
-  // Dedicated 32-bit downscaled pixel art renderers for 40 Farmables (900..939) and 40 Seeds (950..989)
+  // Dedicated 32-bit downscaled pixel art renderers for 40 Farmables (900..939)
   if (itemId >= 900 && itemId <= 939) {
     if (drawFarmableBlock32(ctx, itemId, def, TILE_PX, TILE_PX)) {
       return c;
@@ -98,10 +132,22 @@ function drawTile48(itemId: number): HTMLCanvasElement {
   return c;
 }
 
-export function getTileSprite(itemId: number): HTMLCanvasElement {
-  let cached = tileCache.get(itemId);
+/**
+ * Returns the unmodified built-in default sprite for `itemId` (ignoring any Admin Texture Studio override).
+ * Used for Onion-Skin reference and Reset-to-Default inside AdminTextureStudio.
+ */
+export function getDefaultTileSprite(itemId: number): HTMLCanvasElement {
+  let cached = defaultTileCache.get(itemId);
   if (!cached) {
-    // 1. 32-bit pixel art farmable blocks and seeds render directly from the native 32x32 texture
+    if (isEnhancedGeneratorItem(itemId)) {
+      const enhanced = getEnhancedGeneratorCanvas(itemId, TILE_PX);
+      if (enhanced) {
+        cached = enhanced;
+        defaultTileCache.set(itemId, cached);
+        return cached;
+      }
+    }
+
     if ((itemId >= 900 && itemId <= 939) || (itemId >= 950 && itemId <= 989)) {
       const tex32 = getFarmableTexture32(itemId, CATALOG[itemId]);
       if (tex32) {
@@ -112,12 +158,11 @@ export function getTileSprite(itemId: number): HTMLCanvasElement {
         sCtx.imageSmoothingEnabled = false;
         sCtx.drawImage(tex32, 0, 0, 32, 32, 0, 0, TILE_PX, TILE_PX);
         cached = scaled;
-        tileCache.set(itemId, cached);
+        defaultTileCache.set(itemId, cached);
         return cached;
       }
     }
 
-    // 2. 30-bit pixel art non-farmable catalogue items render directly from the native 30x30 texture
     const tex30 = getCatalogItemTexture30(itemId, CATALOG[itemId]);
     if (tex30) {
       const scaled = document.createElement('canvas');
@@ -137,7 +182,7 @@ export function getTileSprite(itemId: number): HTMLCanvasElement {
         TILE_PX
       );
       cached = scaled;
-      tileCache.set(itemId, cached);
+      defaultTileCache.set(itemId, cached);
       return cached;
     }
 
@@ -149,6 +194,39 @@ export function getTileSprite(itemId: number): HTMLCanvasElement {
     sCtx.imageSmoothingEnabled = false;
     sCtx.drawImage(raw, 0, 0, raw.width, raw.height, 0, 0, TILE_PX, TILE_PX);
     cached = scaled;
+    defaultTileCache.set(itemId, cached);
+  }
+  return cached;
+}
+
+export function getTileSprite(itemId: number): HTMLCanvasElement {
+  let cached = tileCache.get(itemId);
+  if (!cached) {
+    // 0. Live Admin Texture Studio override takes top priority
+    const liveOverride = getLiveTextureOverrideCanvas(itemId);
+    if (liveOverride) {
+      const scaled = document.createElement('canvas');
+      scaled.width = TILE_PX;
+      scaled.height = TILE_PX;
+      const sCtx = scaled.getContext('2d')!;
+      sCtx.imageSmoothingEnabled = false;
+      sCtx.drawImage(
+        liveOverride,
+        0,
+        0,
+        liveOverride.width,
+        liveOverride.height,
+        0,
+        0,
+        TILE_PX,
+        TILE_PX
+      );
+      cached = scaled;
+      tileCache.set(itemId, cached);
+      return cached;
+    }
+
+    cached = getDefaultTileSprite(itemId);
     tileCache.set(itemId, cached);
   }
   return cached;

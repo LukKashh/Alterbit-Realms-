@@ -28,6 +28,15 @@ export interface GameMechanicsConfig {
   globalGemDropChance: number;
 }
 
+export interface TextureOverrideConfig {
+  /** Compact base64 PNG data URL (30×30 or 32×32 native pixel canvas) */
+  dataUrl: string;
+  width: number;
+  height: number;
+  updatedAt: number;
+  updatedBy?: string;
+}
+
 export interface ItemConfigOverride {
   hardness?: number;
   rarity?: ItemRarity;
@@ -37,6 +46,7 @@ export interface ItemConfigOverride {
   drops?: DropEntry[];
   treeHarvestYield?: { minBlocks: number; maxBlocks: number; seedChance: number };
   bonusHarvestDrops?: DropEntry[];
+  textureOverride?: TextureOverrideConfig;
 }
 
 export interface FishingMechanicsConfig {
@@ -434,7 +444,35 @@ export function sanitizeGameConfig(raw: Partial<GameConfig> | null | undefined):
       if (Array.isArray(ov.bonusHarvestDrops)) {
         cleanOv.bonusHarvestDrops = sanitizeDropEntries(ov.bonusHarvestDrops);
       }
-      itemOverrides[id] = cleanOv;
+      if (ov.textureOverride && typeof ov.textureOverride === 'object') {
+        const rawUrl = typeof ov.textureOverride.dataUrl === 'string' ? ov.textureOverride.dataUrl.trim() : '';
+        if (
+          rawUrl.startsWith('data:image/png;base64,') &&
+          rawUrl.length > 32 &&
+          rawUrl.length <= 24_000
+        ) {
+          const w = Math.round(clamp(ov.textureOverride.width, 30, 8, 64));
+          const h = Math.round(clamp(ov.textureOverride.height, 30, 8, 64));
+          const updatedAt = Number.isFinite(Number(ov.textureOverride.updatedAt))
+            ? Math.max(0, Math.round(Number(ov.textureOverride.updatedAt)))
+            : Date.now();
+          const updatedBy =
+            typeof ov.textureOverride.updatedBy === 'string' &&
+            ov.textureOverride.updatedBy.trim().length > 0
+              ? ov.textureOverride.updatedBy.trim().slice(0, 48)
+              : undefined;
+          cleanOv.textureOverride = {
+            dataUrl: rawUrl,
+            width: w,
+            height: h,
+            updatedAt,
+            ...(updatedBy ? { updatedBy } : {}),
+          };
+        }
+      }
+      if (Object.keys(cleanOv).length > 0) {
+        itemOverrides[id] = cleanOv;
+      }
     }
   }
 
@@ -447,6 +485,27 @@ export function sanitizeGameConfig(raw: Partial<GameConfig> | null | undefined):
       'store_advanced_farmapack',
     ]);
     const ALLOWED_SEED_SECTION_IDS = new Set(['store_seed_pot', 'store_seed_pot_bundle']);
+    const defaultById = new Map<string, GemStoreListing>(
+      GEM_STORE_LISTINGS.map((d) => [d.id, d])
+    );
+
+    const sanitizeRandomPool = (
+      pool: GemStoreListing['randomPool'] | undefined
+    ): GemStoreListing['randomPool'] | undefined => {
+      if (!pool || typeof pool !== 'object' || !Array.isArray(pool.entries)) return undefined;
+      const entries = pool.entries
+        .filter((e) => e && typeof e === 'object' && Boolean(CATALOG[Number(e.itemId)]))
+        .map((e) => {
+          const minQty = Math.max(1, Math.min(500, Math.round(Number(e.minQty) || 1)));
+          const maxQty = Math.max(minQty, Math.min(500, Math.round(Number(e.maxQty) || minQty)));
+          const weight = Math.max(1, Math.min(1000, Math.round(Number(e.weight) || 1)));
+          return { itemId: Number(e.itemId), minQty, maxQty, weight };
+        });
+      if (entries.length === 0) return undefined;
+      const rolls = Math.max(1, Math.min(entries.length, Math.round(Number(pool.rolls) || 1)));
+      return { rolls, entries };
+    };
+
     storeListings = raw.storeListings
       .filter(
         (l) =>
@@ -461,22 +520,56 @@ export function sanitizeGameConfig(raw: Partial<GameConfig> | null | undefined):
           l.grants.length > 0 &&
           l.grants.every((g) => Boolean(CATALOG[Number(g.itemId)]))
       )
-      .map((l, idx) => ({
-        id: String(l.id).trim().slice(0, 48) || `store_${idx}`,
-        section: (['locks', 'blocks', 'seeds', 'wearables', 'tools'].includes(l.section)
-          ? l.section
-          : 'blocks') as GemStoreListing['section'],
-        name: String(l.name ?? 'Store Item').slice(0, 48),
-        description: String(l.description ?? '').slice(0, 160),
-        iconItemId: Number(l.iconItemId),
-        gemPrice: Math.max(1, Math.min(100000, Math.round(Number(l.gemPrice) || 10))),
-        grants: l.grants.map((g) => ({
+      .map((l, idx) => {
+        const cleanId = String(l.id).trim().slice(0, 48) || `store_${idx}`;
+        const defListing = defaultById.get(cleanId);
+        let randomPool = sanitizeRandomPool(l.randomPool);
+        let grants = l.grants.map((g) => ({
           itemId: Number(g.itemId),
           qty: Math.max(1, Math.min(500, Math.round(Number(g.qty) || 1))),
-        })),
-      }));
+        }));
+        let description = String(l.description ?? '').slice(0, 160);
+
+        // Backfill expanded randomized pools onto previously persisted Sci-Fi packs
+        if (
+          !randomPool &&
+          defListing?.randomPool &&
+          (cleanId === 'store_scifi_infusion_hull' || cleanId === 'store_scifi_infusion_command')
+        ) {
+          randomPool = {
+            rolls: defListing.randomPool.rolls,
+            entries: defListing.randomPool.entries.map((e) => ({ ...e })),
+          };
+          grants = defListing.grants.map((g) => ({ ...g }));
+          description = defListing.description;
+        }
+
+        return {
+          id: cleanId,
+          section: (['locks', 'blocks', 'seeds', 'wearables', 'tools'].includes(l.section)
+            ? l.section
+            : 'blocks') as GemStoreListing['section'],
+          name: String(l.name ?? 'Store Item').slice(0, 48),
+          description,
+          iconItemId: Number(l.iconItemId),
+          gemPrice: Math.max(1, Math.min(100000, Math.round(Number(l.gemPrice) || 10))),
+          grants,
+          ...(randomPool ? { randomPool } : {}),
+        };
+      });
     if (storeListings.length === 0) {
-      storeListings = [...GEM_STORE_LISTINGS];
+      storeListings = GEM_STORE_LISTINGS.map((d) => ({
+        ...d,
+        grants: d.grants.map((g) => ({ ...g })),
+        ...(d.randomPool
+          ? {
+              randomPool: {
+                rolls: d.randomPool.rolls,
+                entries: d.randomPool.entries.map((e) => ({ ...e })),
+              },
+            }
+          : {}),
+      }));
     } else {
       const existingIds = new Set(storeListings.map((l) => l.id));
       for (const def of GEM_STORE_LISTINGS) {
@@ -484,6 +577,14 @@ export function sanitizeGameConfig(raw: Partial<GameConfig> | null | undefined):
           storeListings.push({
             ...def,
             grants: def.grants.map((g) => ({ ...g })),
+            ...(def.randomPool
+              ? {
+                  randomPool: {
+                    rolls: def.randomPool.rolls,
+                    entries: def.randomPool.entries.map((e) => ({ ...e })),
+                  },
+                }
+              : {}),
           });
         }
       }

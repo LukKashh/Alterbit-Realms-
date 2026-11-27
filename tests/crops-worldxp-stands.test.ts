@@ -34,18 +34,16 @@ test('Seed Pruning, Splicing Removal & 12.5% Standard Block Baseline Integrity',
   // 2. Splicing recipes are completely removed
   assert.equal(SPLICE_RECIPES.length, 0, 'SPLICE_RECIPES should be empty');
 
-  // 3. Only Crop Seeds (1000..1005) remain in category 'seed'; Farmable items (950..989) are non-placeable 'misc'
+  // 3. Only Crop Seeds (1000..1005) remain in category 'seed'; all Misc counterpart drops (950..989) are removed
   const allSeeds = Object.values(CATALOG).filter((item) => item.category === 'seed');
   assert.equal(allSeeds.length, 6, 'Expected exactly 6 Crop Seeds (all Farmablock seeds removed from seed category)');
   for (const seed of allSeeds) {
     assert.equal(seed.id >= 1000 && seed.id <= 1005, true, `Unexpected non-crop seed in CATALOG: #${seed.id} (${seed.name})`);
   }
   const farmMiscItems = Object.values(CATALOG).filter((item) => item.id >= 950 && item.id <= 989);
-  assert.equal(farmMiscItems.length, 40, 'Expected all 40 Farmable specimen drops in CATALOG');
-  for (const misc of farmMiscItems) {
-    assert.equal(misc.category, 'misc');
-    assert.equal(misc.placeable, false);
-  }
+  assert.equal(farmMiscItems.length, 0, 'Expected all 40 Farmable Misc counterpart drops (950..989) removed from CATALOG');
+  const anyMiscItems = Object.values(CATALOG).filter((item) => item.category === 'misc');
+  assert.equal(anyMiscItems.length, 0, 'Expected zero Misc category items remaining in CATALOG');
 
   // 4. Standard baseline blocks have 12.5% self-drop, 0 Gems, 1 XP, and no seedId
   for (const item of Object.values(CATALOG)) {
@@ -77,7 +75,7 @@ test('All placeable signs are walkthrough (collision: none) while remaining plac
   }
 });
 
-test('NEXUS Sci-Fi Floating Platform Hub spawns Center Entry Deck, West Market Deck, East Steward Deck & Upper Command Deck', () => {
+test('NEXUS Compact Cosmic Hub spawns Main Concourse Deck with Categorized NPC Wings & Upper Terminal Loft', () => {
   const nexus = generateWorld('NEXUS');
   assert.equal(nexus.width, 100);
   assert.equal(nexus.height, 60);
@@ -85,45 +83,49 @@ test('NEXUS Sci-Fi Floating Platform Hub spawns Center Entry Deck, West Market D
   assert.equal(nexus.spawnY, 29);
   assert.equal(nexus.nexusLayoutVersion, NEXUS_LAYOUT_VERSION);
 
-  // Center Entry Portal at (50, 29), Single Multi-Way Background Door at (53, 29), and adjacent pass-through WOODEN_SIGN blocks
+  // Center Arrival Core: Entrance Portal (50, 29), Gateway Airlock Door (52, 29), and directional WOODEN_SIGN blocks
   assert.equal(nexus.fg[tileIndexIn(nexus, 50, 29)], ITEM_IDS.ENTRANCE_PORTAL);
-  assert.equal(nexus.bg[tileIndexIn(nexus, 53, 29)], ITEM_IDS.SCIFI_AIRLOCK_DOOR);
-  assert.equal(nexus.fg[tileIndexIn(nexus, 53, 29)], ITEM_IDS.AIR);
+  assert.equal(nexus.bg[tileIndexIn(nexus, 52, 29)], ITEM_IDS.SCIFI_AIRLOCK_DOOR);
+  assert.equal(nexus.fg[tileIndexIn(nexus, 52, 29)], ITEM_IDS.AIR);
   assert.equal(nexus.fg[tileIndexIn(nexus, 47, 29)], ITEM_IDS.WOODEN_SIGN);
-  assert.equal(nexus.fg[tileIndexIn(nexus, 52, 29)], ITEM_IDS.WOODEN_SIGN);
-  assert.equal(nexus.fg[tileIndexIn(nexus, 55, 29)], ITEM_IDS.WOODEN_SIGN);
+  assert.equal(nexus.fg[tileIndexIn(nexus, 53, 29)], ITEM_IDS.WOODEN_SIGN);
   assert.equal(nexus.signs?.['47,29'], '← Fresh Greens');
-  assert.equal(nexus.signs?.['52,29'], '↑ Global Exchange');
-  assert.equal(nexus.signs?.['55,29'], 'Realm Steward →');
+  assert.equal(nexus.signs?.['53,29'], 'Realm Steward →');
 
-  // Return background doors on West (31, 27), East (69, 27), and Upper (51, 17) decks
-  assert.equal(nexus.bg[tileIndexIn(nexus, 31, 27)], ITEM_IDS.SCIFI_AIRLOCK_DOOR);
-  assert.equal(nexus.bg[tileIndexIn(nexus, 69, 27)], ITEM_IDS.SCIFI_AIRLOCK_DOOR);
-  assert.equal(nexus.bg[tileIndexIn(nexus, 51, 17)], ITEM_IDS.SCIFI_AIRLOCK_DOOR);
+  // Flanking Bounce Pads aligned directly below Upper Loft Hover Hatches
+  assert.equal(nexus.fg[tileIndexIn(nexus, 45, 30)], ITEM_IDS.BOUNCE_PAD);
+  assert.equal(nexus.fg[tileIndexIn(nexus, 55, 30)], ITEM_IDS.BOUNCE_PAD);
+  assert.equal(nexus.fg[tileIndexIn(nexus, 45, 24)], ITEM_IDS.SCIFI_HOVER_PLATFORM);
+  assert.equal(nexus.fg[tileIndexIn(nexus, 55, 24)], ITEM_IDS.SCIFI_HOVER_PLATFORM);
 
-  // West Marketplace Deck: Fresh Greens Vendor at (25, 27)
-  const greensAnchorX = 25;
-  const greensAnchorY = 27;
+  // West NPC Market Wing: Fresh Greens Vendor at (39, 29)
+  const greensAnchorX = 39;
+  const greensAnchorY = 29;
   assert.equal(
     nexus.fg[tileIndexIn(nexus, greensAnchorX, greensAnchorY)],
     ITEM_IDS.GREENS_VENDOR_NPC,
-    'Fresh Greens Vendor NPC anchor should be at (25, 27) on the West Deck'
+    'Fresh Greens Vendor NPC anchor should be at (39, 29) on the West Wing'
   );
 
-  // East Realm Steward Deck: Landlord NPC at (75, 27)
-  const landlordAnchorX = 75;
-  const landlordAnchorY = 27;
+  // East NPC Realm Wing: Realm Steward / Landlord NPC at (61, 29)
+  const landlordAnchorX = 61;
+  const landlordAnchorY = 29;
   assert.equal(
     nexus.fg[tileIndexIn(nexus, landlordAnchorX, landlordAnchorY)],
     ITEM_IDS.LANDLORD_NPC,
-    'Landlord NPC anchor should be at (75, 27) on the East Deck'
+    'Landlord NPC anchor should be at (61, 29) on the East Wing'
   );
 
-  // Upper Command Deck: Global Exchange Terminal at (43, 17); Stone Furnace removed from NEXUS
-  assert.equal(nexus.fg[tileIndexIn(nexus, 43, 17)], ITEM_IDS.EXCHANGE_TERMINAL);
-  assert.equal(nexus.fg[tileIndexIn(nexus, 57, 17)], ITEM_IDS.AIR);
+  // Upper Terminal Loft (y = 24): Exchange Terminal (46, 23), Return Gateway Door (50, 23), 1x2 Digichange (54, 22..23), Loft Sign (48, 23)
+  assert.equal(nexus.fg[tileIndexIn(nexus, 46, 23)], ITEM_IDS.EXCHANGE_TERMINAL);
+  assert.equal(nexus.bg[tileIndexIn(nexus, 50, 23)], ITEM_IDS.SCIFI_AIRLOCK_DOOR);
+  assert.equal(nexus.fg[tileIndexIn(nexus, 50, 23)], ITEM_IDS.AIR);
+  assert.equal(nexus.bg[tileIndexIn(nexus, 54, 22)], ITEM_IDS.PIXOBYTE_DIGICHANGE);
+  assert.equal(nexus.bg[tileIndexIn(nexus, 54, 23)], ITEM_IDS.PIXOBYTE_DIGICHANGE);
+  assert.equal(nexus.fg[tileIndexIn(nexus, 48, 23)], ITEM_IDS.WOODEN_SIGN);
+  assert.equal(nexus.signs?.['48,23'], '↑ Trading Loft');
 
-  // Verify 3x2 market stand hitboxes on West and East decks
+  // Verify 3x2 market stand hitboxes on West and East wings
   for (let dy = -1; dy <= 0; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
       const lStand = getMarketStandAt(nexus, landlordAnchorX + dx, landlordAnchorY + dy);
@@ -772,22 +774,15 @@ test('35-DB Crop Rebalance, 1x2 Pixobyte Digichange Background Terminal in NEXUS
     [16, 36, 80, 172, 400, 1015]
   );
 
-  // 3. Verify 1x2 Pixobyte Digichange background terminal placement in NEXUS
+  // 3. Verify 1x2 Pixobyte Digichange background terminal placement on Upper Terminal Loft in NEXUS
   const nexus = generateWorld('NEXUS');
-  const digiConcourseTop = getPixobyteDigichangeAt(nexus, 48, 28);
-  const digiConcourseBot = getPixobyteDigichangeAt(nexus, 48, 29);
-  assert.ok(digiConcourseTop && digiConcourseBot, 'Pixobyte Digichange 1x2 should exist at x=48, y=28..29');
-  assert.equal(digiConcourseTop.anchorX, 48);
-  assert.equal(digiConcourseTop.topY, 28);
-  assert.equal(digiConcourseTop.bottomY, 29);
-  assert.equal(digiConcourseBot.bottomY, 29);
-
-  const digiUpperTop = getPixobyteDigichangeAt(nexus, 57, 16);
-  const digiUpperBot = getPixobyteDigichangeAt(nexus, 57, 17);
-  assert.ok(digiUpperTop && digiUpperBot, 'Pixobyte Digichange 1x2 should exist at x=57, y=16..17');
-  assert.equal(digiUpperTop.anchorX, 57);
-  assert.equal(digiUpperTop.topY, 16);
-  assert.equal(digiUpperTop.bottomY, 17);
+  const digiLoftTop = getPixobyteDigichangeAt(nexus, 54, 22);
+  const digiLoftBot = getPixobyteDigichangeAt(nexus, 54, 23);
+  assert.ok(digiLoftTop && digiLoftBot, 'Pixobyte Digichange 1x2 should exist at x=54, y=22..23 on Upper Loft');
+  assert.equal(digiLoftTop.anchorX, 54);
+  assert.equal(digiLoftTop.topY, 22);
+  assert.equal(digiLoftTop.bottomY, 23);
+  assert.equal(digiLoftBot.bottomY, 23);
 
   // 4. Verify Pixostatic Market rate bounds around 1,325 DB midpoint (-29.5% floor = 935, +17.5% ceiling = 1,556)
   assert.equal(PIXOBYTE_BASE_RATE, 1325);

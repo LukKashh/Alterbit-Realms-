@@ -34,3 +34,18 @@ export const COSMIC_AETHER_CANVAS = {
   coralSoft: 'rgba(248, 113, 113, 0.2)',
   coralStrong: '#ef4444',
 } as const;
+
+export const COSMIC_FONT_FAMILIES = {
+  display: '"Pixelify Sans", "Plus Jakarta Sans", system-ui, sans-serif',
+  ui: '"Plus Jakarta Sans", system-ui, sans-serif',
+  mono: '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace',
+} as const;
+
+export const COSMIC_CANVAS_FONTS = {
+  display: (px: number, weight: 600 | 700 = 700) =>
+    `${weight} ${px}px ${COSMIC_FONT_FAMILIES.display}`,
+  ui: (px: number, weight: 500 | 600 | 700 = 600) =>
+    `${weight} ${px}px ${COSMIC_FONT_FAMILIES.ui}`,
+  mono: (px: number, weight: 600 | 700 = 700) =>
+    `${weight} ${px}px ${COSMIC_FONT_FAMILIES.mono}`,
+} as const;

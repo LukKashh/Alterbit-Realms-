@@ -30,17 +30,18 @@ import {
   type PlayerStatKey,
   type StoreSection,
 } from '../game/catalog.ts';
+import { MAX_INVENTORY_SLOTS } from '../game/constants.ts';
 import {
-  DEFAULT_VIEW_SCALE,
-  MAX_INVENTORY_SLOTS,
-  MAX_PLAYER_ZOOM,
-  MIN_PLAYER_ZOOM,
-} from '../game/constants.ts';
-import {
+  DEFAULT_ZOOM_VIEW,
+  getZoomViewPreset,
   useViewportOrientation,
+  ZOOM_VIEW_PRESETS,
   type DeviceOrientation,
+  type ZoomViewIndex,
 } from '../game/orientation.ts';
 import { getItemIconUrl, type EquippedWearables } from '../game/pixelArt.ts';
+import { preloadEnhancedGeneratorSprites } from '../game/generatorSprites.ts';
+import { subscribeTextureUpdates } from '../game/textureOverrides.ts';
 import {
   masteryXpForNextLevel,
   VAULTBOX_UPGRADE_DIGIBITS_COST,
@@ -279,8 +280,8 @@ interface GameHudProps {
     summon?: boolean;
   }) => void;
   orientation?: DeviceOrientation;
-  viewZoom?: number;
-  onChangeViewZoom?: (scale: number) => void;
+  zoomViewIndex?: ZoomViewIndex;
+  onChangeZoomView?: (viewIndex: ZoomViewIndex) => void;
   contextAction?: SmartContextAction | null;
   onTriggerContextAction?: () => void;
   showGhostPreview?: boolean;
@@ -624,8 +625,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   onRefreshEntities,
   onTeleportEntity,
   orientation,
-  viewZoom = DEFAULT_VIEW_SCALE,
-  onChangeViewZoom,
+  zoomViewIndex = DEFAULT_ZOOM_VIEW,
+  onChangeZoomView,
   contextAction = null,
   onTriggerContextAction,
   showGhostPreview = true,
@@ -641,6 +642,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   const [showPanelView, setShowPanelView] = useState<boolean>(true);
   const [zoomOpen, setZoomOpen] = useState<boolean>(false);
   const zoomContainerRef = useRef<HTMLDivElement | null>(null);
+  const [, setTextureRev] = useState<number>(0);
   const [worldInput, setWorldInput] = useState('');
   const [newWorldName, setNewWorldName] = useState('');
   const [useTerraBlast, setUseTerraBlast] = useState(false);
@@ -649,7 +651,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   const [unreadSystemCount, setUnreadSystemCount] = useState<number>(0);
   const [unreadSystemTone, setUnreadSystemTone] = useState<'info' | 'gold' | 'emerald' | 'ruby'>('info');
   const lastSeenSystemSignatureRef = useRef<string>('');
-  const [bagFilter, setBagFilter] = useState<'all' | 'farmable' | 'seed' | 'block' | 'misc'>('all');
+  const [bagFilter, setBagFilter] = useState<'all' | 'farmable' | 'seed' | 'block'>('all');
   const [assignSlot, setAssignSlot] = useState<number>(1);
   const [storeCategory, setStoreCategory] = useState<StoreSection>('seeds');
   const [profileTab, setProfileTab] = useState<'wallet' | 'achievements' | 'wardrobe'>('wallet');
@@ -689,6 +691,11 @@ export const GameHud: React.FC<GameHudProps> = ({
       setUnreadSystemCount(0);
     }
   }, [isViewingSystemTab, unreadSystemCount]);
+
+  useEffect(() => {
+    preloadEnhancedGeneratorSprites();
+    return subscribeTextureUpdates(() => setTextureRev((rev) => rev + 1));
+  }, []);
 
   useEffect(() => {
     if (!zoomOpen) return;
@@ -836,7 +843,6 @@ export const GameHud: React.FC<GameHudProps> = ({
       : null;
 
   const nextXp = xpForNextLevel(level);
-  const xpPct = Math.min(100, Math.round((xp / nextXp) * 100));
   const selectedDef = getItemDef(selectedItemId);
   const wearablesInBag = inventory.filter(
     (s) => getItemDef(s.itemId)?.category === 'wearable' && s.qty > 0
@@ -884,9 +890,9 @@ export const GameHud: React.FC<GameHudProps> = ({
           {showPanelView && (
             <div
               data-testid="hud-panel-view"
-              className="pointer-events-auto flex items-center gap-1.5 max-w-full"
+              className="hud-profile-stem-wrapper animate-hud-slide-down max-w-full"
             >
-              {/* Player Profile Box (Role-themed Outer Frame & Shared Metallic Nameplate Styling) */}
+              {/* Compact Top-Left Inner Profile Cell Only (Icon + Nameplate) */}
               <button
                 type="button"
                 tabIndex={-1}
@@ -897,73 +903,42 @@ export const GameHud: React.FC<GameHudProps> = ({
                   e.currentTarget.blur();
                   togglePanel('profile');
                 }}
-                className={`pixel-box relative flex flex-col justify-between gap-1 text-left animate-hud-slide-down ${
-                  role === 'admin' ? 'hud-admin-frame' : ''
-                } ${
-                  isPortrait ? 'min-w-[168px] min-h-[54px]' : 'min-w-[196px] min-h-[56px]'
-                } p-1.5 transition-all cursor-pointer ${
+                className={`relative flex items-center gap-1.5 rounded-t-[9px] rounded-br-[9px] rounded-bl-none backdrop-blur-md px-2.5 py-1.5 transition-all cursor-pointer ${
+                  isPortrait ? 'min-w-[138px]' : 'min-w-[162px]'
+                } ${role === 'admin' ? 'hud-admin-namebox' : 'hud-metallic-player'} ${
                   activePanel === 'profile'
                     ? role === 'admin'
-                      ? '!border-[#9a3412] ring-2 ring-[#f59e0b]/55'
-                      : '!border-[#0284c7] ring-2 ring-[#38bdf8]/45'
-                    : 'hover:brightness-[1.03]'
+                      ? 'ring-2 ring-[#f59e0b]/60'
+                      : 'ring-2 ring-[#38bdf8]/50'
+                    : 'hover:brightness-[1.06]'
                 }`}
               >
                 <div
-                  data-testid="hud-profile-identity-row"
-                  className={`flex items-center gap-1.5 w-full flex-1 min-w-0 rounded-[9px] backdrop-blur-md px-2 py-0.5 my-0.5 ${
-                    role === 'admin' ? 'hud-admin-namebox' : 'hud-metallic-player'
-                  }`}
+                  data-testid="hud-profile-icon-box"
+                  className="flex items-center justify-center shrink-0"
                 >
-                  <div
-                    data-testid="hud-profile-icon-box"
-                    className="flex items-center justify-center shrink-0"
-                  >
-                    <RoleBadgeIcon
-                      kind={role === 'admin' ? 'admin' : worldOwner === playerId ? 'owner' : 'guest'}
-                      className={isPortrait ? 'w-6 h-6 shrink-0' : 'w-7 h-7 shrink-0'}
-                    />
-                  </div>
-                  <div
-                    data-testid="hud-profile-nameplate-box"
-                    className="flex-1 min-w-0 flex items-center justify-center"
-                  >
-                    <span
-                      className={`hud-nameplate-text ${
-                        isPortrait ? 'text-[19px]' : 'text-[22px]'
-                      } font-extrabold tracking-wide ${
-                        role === 'admin' ? 'text-[#fde047]' : 'text-[#ffffff]'
-                      } whitespace-nowrap truncate leading-none text-center w-full`}
-                    >
-                      {playerName}
-                    </span>
-                  </div>
+                  <RoleBadgeIcon
+                    kind={role === 'admin' ? 'admin' : worldOwner === playerId ? 'owner' : 'guest'}
+                    className={isPortrait ? 'w-5 h-5 shrink-0' : 'w-6 h-6 shrink-0'}
+                  />
                 </div>
-                <div className="flex items-center gap-1.5 w-full px-0.5">
-                  <div
-                    data-testid="hud-profile-xp-bar"
-                    className={`flex-1 h-1.5 rounded-[5px] bg-[#060d1b] border ${
-                      role === 'admin' ? 'border-[#f5b942]/60' : 'border-[#2c537e]'
-                    } overflow-hidden`}
-                  >
-                    <div
-                      className={`h-full rounded-[4px] transition-[width] duration-150 ${
-                        role === 'admin' ? 'bg-[#f5b942]' : 'bg-[#38bdf8]'
-                      }`}
-                      style={{ width: `${xpPct}%` }}
-                    />
-                  </div>
+                <div
+                  data-testid="hud-profile-nameplate-box"
+                  className="flex-1 min-w-0 flex items-center"
+                >
                   <span
-                    className={`text-[10px] font-mono-num font-bold whitespace-nowrap leading-none ${
-                      role === 'admin' ? 'text-[#fde68a]' : 'text-[#ecf6ff]'
-                    }`}
+                    className={`hud-nameplate-text ${
+                      isPortrait ? 'text-[16px]' : 'text-[18px]'
+                    } font-extrabold tracking-wide ${
+                      role === 'admin' ? 'text-[#fde047]' : 'text-[#ffffff]'
+                    } whitespace-nowrap truncate leading-none`}
                   >
-                    Lv.{formatHudNumber(level)}
+                    {playerName}
                   </span>
                 </div>
               </button>
 
-              {/* Separated Tight-Fit Gem Balance Box (drastically compact, grows rightward for larger balances) */}
+              {/* Merged Left-Edge Backgroundless Gem Frame Stemming from Profile Cell Above */}
               <button
                 type="button"
                 tabIndex={-1}
@@ -974,17 +949,17 @@ export const GameHud: React.FC<GameHudProps> = ({
                   e.currentTarget.blur();
                   togglePanel('store');
                 }}
-                className={`pixel-box !rounded-[10px] w-fit shrink-0 px-2 py-1 flex items-center gap-1 transition-all whitespace-nowrap cursor-pointer ${
-                  activePanel === 'store'
-                    ? '!border-[#38bdf8] ring-2 ring-[#38bdf8]/40'
-                    : 'hover:brightness-[1.08]'
+                className={`hud-profile-stem-gem ${
+                  role === 'admin' ? 'hud-profile-stem-gem--admin' : ''
+                } whitespace-nowrap ${
+                  activePanel === 'store' ? '!border-[#38bdf8] ring-1 ring-[#38bdf8]/40' : ''
                 }`}
               >
-                <RedGemIcon className="w-4 h-4 shrink-0" />
+                <RedGemIcon className="w-4 h-4 shrink-0 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]" />
                 <AnimatedCurrencyValue
                   value={gems}
                   testId="hud-gem-ticker"
-                  className="text-[11px] font-mono-num font-bold text-[#ecf6ff] leading-none"
+                  className="text-[12px] alteria-type-numeric font-bold text-[#f8fafc] leading-none [text-shadow:0_1px_3px_rgba(0,0,0,0.92),0_0_6px_rgba(4,9,20,0.85)]"
                 />
               </button>
             </div>
@@ -1078,7 +1053,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             </button>
           )}
 
-          {/* Upper-Right Expandable View Zoom Box */}
+          {/* Upper-Right 5-View Instant Frame-Cut Zoom Switcher */}
           <div
             ref={zoomContainerRef}
             className="relative flex items-center justify-end shrink-0"
@@ -1088,21 +1063,24 @@ export const GameHud: React.FC<GameHudProps> = ({
                 type="button"
                 tabIndex={-1}
                 data-testid="hud-zoom-toggle"
-                aria-label="View Zoom"
+                aria-label={`View Zoom (View ${getZoomViewPreset(zoomViewIndex).label})`}
                 aria-expanded={false}
-                title={`View Zoom (${viewZoom.toFixed(2).replace(/0$/, '')}×)`}
+                title={`View ${getZoomViewPreset(zoomViewIndex).label} · ${getZoomViewPreset(zoomViewIndex).deltaLabel}`}
                 onClick={(e) => {
                   e.currentTarget.blur();
                   setZoomOpen(true);
                 }}
-                className="pixel-box !rounded-[9px] w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center text-[#ecf6ff] hover:text-[#38bdf8] cursor-pointer"
+                className="pixel-box !rounded-[9px] h-8 sm:h-9 px-2 flex items-center justify-center gap-1 text-[#ecf6ff] hover:text-[#38bdf8] cursor-pointer whitespace-nowrap"
               >
-                <ZoomIn className="w-4 h-4" />
+                <ZoomIn className="w-3.5 h-3.5 shrink-0" />
+                <span className="text-[11px] alteria-type-numeric font-bold leading-none">
+                  {zoomViewIndex}
+                </span>
               </button>
             ) : (
               <div
                 data-testid="hud-zoom-popover"
-                className="pixel-box !rounded-[10px] h-8 sm:h-9 px-2.5 flex items-center gap-1.5 shrink-0"
+                className="pixel-box !rounded-[10px] h-8 sm:h-9 px-2 flex items-center gap-1.5 shrink-0"
               >
                 <button
                   type="button"
@@ -1113,32 +1091,34 @@ export const GameHud: React.FC<GameHudProps> = ({
                 >
                   <ZoomIn className="w-3.5 h-3.5" />
                 </button>
-                <div className="relative flex items-center w-20 sm:w-28">
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute left-1/2 -translate-x-1/2 w-0.5 h-3 rounded-full bg-[#38bdf8]/60"
-                  />
-                  <input
-                    type="range"
-                    data-testid="hud-zoom-slider"
-                    aria-label="View Zoom"
-                    min={MIN_PLAYER_ZOOM}
-                    max={MAX_PLAYER_ZOOM}
-                    step={0.05}
-                    value={viewZoom}
-                    onChange={(e) => onChangeViewZoom?.(Number(e.target.value))}
-                    className="hud-zoom-range relative z-10 w-full cursor-pointer"
-                  />
-                </div>
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  title="Reset zoom to default (1.5×)"
-                  onClick={() => onChangeViewZoom?.(DEFAULT_VIEW_SCALE)}
-                  className="text-[10px] font-mono-num font-bold text-[#ecf6ff] hover:text-[#38bdf8] w-8 text-right shrink-0 cursor-pointer"
+                <div
+                  role="radiogroup"
+                  aria-label="Camera Zoom Views"
+                  className="hud-zoom-switch"
                 >
-                  {viewZoom.toFixed(2).replace(/0$/, '')}×
-                </button>
+                  {ZOOM_VIEW_PRESETS.map((preset) => {
+                    const isActive = zoomViewIndex === preset.index;
+                    return (
+                      <button
+                        key={preset.index}
+                        type="button"
+                        role="radio"
+                        aria-checked={isActive}
+                        tabIndex={-1}
+                        data-testid={`hud-zoom-view-${preset.index}`}
+                        data-active={isActive ? 'true' : 'false'}
+                        title={`View ${preset.label} (${preset.deltaLabel})`}
+                        onClick={(e) => {
+                          e.currentTarget.blur();
+                          onChangeZoomView?.(preset.index);
+                        }}
+                        className="hud-zoom-step-btn"
+                      >
+                        {preset.index}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>
@@ -2727,8 +2707,13 @@ export const GameHud: React.FC<GameHudProps> = ({
                       referrerPolicy="no-referrer"
                     />
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-[#ecf6ff] truncate">{listing.name}</div>
-                      <div className="text-[10px] text-[#96b7d8] leading-tight">{listing.description}</div>
+                      <div className="text-xs font-bold text-[#ecf6ff] leading-tight">{listing.name}</div>
+                      <div className="text-[10px] text-[#96b7d8] leading-tight mt-0.5">{listing.description}</div>
+                      {listing.randomPool && listing.randomPool.entries.length > 0 && (
+                        <div className="text-[10px] text-[#7dd3fc] font-mono-num leading-tight mt-0.5">
+                          Core + {listing.randomPool.rolls} random drops from {listing.randomPool.entries.length} items
+                        </div>
+                      )}
                     </div>
                   </div>
                   <button
@@ -2778,7 +2763,6 @@ export const GameHud: React.FC<GameHudProps> = ({
                   { id: 'farmable', label: 'Crops' },
                   { id: 'seed', label: 'Seeds' },
                   { id: 'block', label: 'Blocks' },
-                  { id: 'misc', label: 'Misc' },
                 ] as const
               ).map((tab) => (
                 <button
@@ -2864,9 +2848,6 @@ export const GameHud: React.FC<GameHudProps> = ({
                     def.category === 'background'
                   );
                 }
-                if (bagFilter === 'misc') {
-                  return def.category === 'misc';
-                }
                 return true;
               })
               .map((slot, idx) => {
@@ -2881,7 +2862,6 @@ export const GameHud: React.FC<GameHudProps> = ({
                   ? Math.max(0, Math.min(1, (slot.durability ?? slot.maxDurability!) / slot.maxDurability!))
                   : 1;
                 const isFarmable = def.category === 'farmable';
-                const isMisc = def.category === 'misc';
                 const isProtectedTool =
                   slot.itemId === ITEM_IDS.FIST || slot.itemId === ITEM_IDS.WRENCH;
                 const canTrash =
@@ -2891,7 +2871,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                   <button
                     key={slot.rodInstanceId ?? `${slot.itemId}-${idx}`}
                     type="button"
-                    title={`${def.name} (${formatHudNumber(slot.qty)})${isFarmable ? ` · T${def.farmableTier ?? 1}` : ''}${isMisc ? ` · Misc${def.farmableTier ? ` T${def.farmableTier}` : ''}` : ''}`}
+                    title={`${def.name} (${formatHudNumber(slot.qty)})${isFarmable ? ` · T${def.farmableTier ?? 1}` : ''}`}
                     onClick={() => {
                       if (def.category === 'wearable') {
                         onEquipWearable(slot.itemId);
@@ -2900,8 +2880,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                       onSelectItem(slot.itemId);
                       if (
                         slot.itemId !== ITEM_IDS.FIST &&
-                        slot.itemId !== ITEM_IDS.WRENCH &&
-                        def.category !== 'misc'
+                        slot.itemId !== ITEM_IDS.WRENCH
                       ) {
                         const targetIdx =
                           assignSlot >= 1 && assignSlot < hotbarItemIds.length ? assignSlot : 1;
@@ -2915,19 +2894,13 @@ export const GameHud: React.FC<GameHudProps> = ({
                           ? 'bg-[#0c3559] border-[#38bdf8]'
                           : isFarmable
                             ? 'bg-[#062a26]/85 border-[#2dd4bf]/70 hover:border-[#5eead4]'
-                            : isMisc
-                              ? 'bg-[#211338]/85 border-[#a78bfa]/65 hover:border-[#c4b5fd]'
-                              : 'bg-[#091529]/90 border-[#284a70] hover:border-[#38bdf8]'
+                            : 'bg-[#091529]/90 border-[#284a70] hover:border-[#38bdf8]'
                     }`}
                   >
                     <div className="flex items-center justify-between w-full px-0.5">
                       {isFarmable ? (
                         <span className="text-[8px] font-mono-num font-bold text-[#fde68a]">
                           T{def.farmableTier ?? 1}
-                        </span>
-                      ) : isMisc ? (
-                        <span className="text-[7px] font-mono-num font-bold uppercase text-[#c4b5fd]">
-                          MISC
                         </span>
                       ) : <span />}
                       {!isProtectedTool && !hasDur && (

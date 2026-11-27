@@ -2477,6 +2477,430 @@ export function drawCatalogItemRaw30(
       return true;
     }
 
+    // =========================================================================
+    // SCI-FI ORBITAL SPACE STATION EXPANSION (1115..1135)
+    // =========================================================================
+
+    // --- 4 Mergable Solid Blocks (1115..1118) ---
+    case 1115: {
+      // Aegis Deck Armor — Heavy brushed orbital steel with cyan weld channels & corner bolts
+      bevel30(ctx, 0, 0, 30, 30, '#475569', '#94a3b8', '#1e293b', out);
+      bevel30(ctx, 3, 3, 24, 24, '#334155', '#64748b', '#0f172a', out);
+      // Recessed cyan weld groove cross
+      rect(ctx, 4, 14, 22, 2, '#0c4a6e');
+      rect(ctx, 5, 14, 20, 1, '#38bdf8');
+      rect(ctx, 14, 4, 2, 22, '#0c4a6e');
+      rect(ctx, 14, 5, 1, 20, '#38bdf8');
+      // Center titanium junction cap
+      bevel30(ctx, 11, 11, 8, 8, '#64748b', '#cbd5e1', '#1e293b', out);
+      rect(ctx, 14, 14, 2, 2, '#67e8f9');
+      // Corner rivets
+      for (const [rx, ry] of [[5, 5], [23, 5], [5, 23], [23, 23]] as const) {
+        rect(ctx, rx, ry, 2, 2, '#0f172a');
+        px(ctx, rx, ry, '#cbd5e1');
+      }
+      return true;
+    }
+    case 1116: {
+      // Pulse Conduit Steel — Armored bulkhead framing twin horizontal cyan plasma conduits
+      bevel30(ctx, 0, 0, 30, 30, '#1e293b', '#64748b', '#090d16', out);
+      // Upper and lower steel rail plates
+      bevel30(ctx, 2, 2, 26, 6, '#334155', '#94a3b8', '#0f172a', out);
+      bevel30(ctx, 2, 22, 26, 6, '#334155', '#94a3b8', '#0f172a', out);
+      // Recessed energy bay
+      rect(ctx, 2, 8, 26, 14, '#020617');
+      // Twin cyan plasma rails
+      rect(ctx, 2, 10, 26, 4, '#0284c7');
+      rect(ctx, 2, 11, 26, 2, '#22d3ee');
+      rect(ctx, 2, 11, 26, 1, '#e0f2fe');
+      rect(ctx, 2, 16, 26, 4, '#0284c7');
+      rect(ctx, 2, 17, 26, 2, '#22d3ee');
+      // Vertical clamp ribs with amber status LEDs
+      for (const cx of [7, 20]) {
+        bevel30(ctx, cx, 8, 3, 14, '#475569', '#cbd5e1', '#1e293b', out);
+        px(ctx, cx + 1, 14, '#f59e0b');
+      }
+      return true;
+    }
+    case 1117: {
+      // Amber Caution Plating — Industrial orbital hull with amber hazard bands & steel decking
+      bevel30(ctx, 0, 0, 30, 30, '#334155', '#94a3b8', '#0f172a', out);
+      // Top & bottom amber-black chevron hazard stripes
+      for (let x = 2; x < 28; x++) {
+        const stripeTop = (((x + 2) >> 2) & 1) === 0 ? '#f59e0b' : '#0f172a';
+        const stripeBot = (((x + 5) >> 2) & 1) === 0 ? '#f59e0b' : '#0f172a';
+        rect(ctx, x, 2, 1, 4, stripeTop);
+        rect(ctx, x, 24, 1, 4, stripeBot);
+        if (stripeTop === '#f59e0b') px(ctx, x, 2, '#fde68a');
+        if (stripeBot === '#f59e0b') px(ctx, x, 24, '#fde68a');
+      }
+      // Central brushed steel core panel
+      bevel30(ctx, 2, 7, 26, 16, '#475569', '#cbd5e1', '#1e293b', out);
+      rect(ctx, 5, 11, 20, 1, '#1e293b');
+      rect(ctx, 5, 18, 20, 1, '#1e293b');
+      // Amber indicator slit + cyan diagnostic dot
+      rect(ctx, 9, 14, 10, 2, '#b45309');
+      rect(ctx, 10, 14, 8, 1, '#fbbf24');
+      rect(ctx, 21, 14, 2, 2, '#38bdf8');
+      return true;
+    }
+    case 1118: {
+      // Carbon Hull Lattice — Dark reinforced carbon-steel mesh with diagonal ribs & cyan nodal pins
+      bevel30(ctx, 0, 0, 30, 30, '#1e293b', '#475569', '#090d16', out);
+      rect(ctx, 2, 2, 26, 26, '#0f172a');
+      // Carbon diamond weave
+      for (let y = 3; y < 27; y++) {
+        for (let x = 3; x < 27; x++) {
+          const d1 = (x + y) % 6;
+          const d2 = (x - y + 30) % 6;
+          if (d1 === 0 || d2 === 0) {
+            px(ctx, x, y, '#334155');
+          } else if (d1 === 1 || d2 === 1) {
+            px(ctx, x, y, '#475569');
+          }
+        }
+      }
+      // Structural steel cross-frame
+      rect(ctx, 13, 2, 4, 26, '#334155');
+      rect(ctx, 2, 13, 26, 4, '#334155');
+      rect(ctx, 14, 2, 1, 26, '#64748b');
+      rect(ctx, 2, 14, 26, 1, '#64748b');
+      // Glowing cyan center node & amber micro-bolts
+      drawDisc30(ctx, 15, 15, 2.5, '#0284c7', '#67e8f9', '#0c4a6e', out);
+      px(ctx, 5, 5, '#f59e0b');
+      px(ctx, 24, 5, '#f59e0b');
+      px(ctx, 5, 24, '#f59e0b');
+      px(ctx, 24, 24, '#f59e0b');
+      return true;
+    }
+
+    // --- 2 Single-Chunk Solid Blocks (1119..1120) ---
+    case 1119: {
+      // Reactor Containment Cube — Standalone armored cyan energy core module with corner clamps
+      bevel30(ctx, 0, 0, 30, 30, '#334155', '#94a3b8', '#0f172a', out);
+      // Heavy corner armor bumpers
+      for (const [bx, by] of [[1, 1], [21, 1], [1, 21], [21, 21]] as const) {
+        bevel30(ctx, bx, by, 8, 8, '#64748b', '#e2e8f0', '#1e293b', out);
+      }
+      // Dark containment cavity
+      bevel30(ctx, 6, 6, 18, 18, '#082f49', '#38bdf8', '#020617', out);
+      // Inner cyan plasma core orb
+      drawDisc30(ctx, 15, 15, 5.5, '#06b6d4', '#cffafe', '#0369a1', out);
+      rect(ctx, 13, 13, 3, 3, '#ffffff');
+      // Amber safety lock tabs on cardinal midpoints
+      rect(ctx, 12, 2, 6, 3, '#f59e0b');
+      rect(ctx, 12, 25, 6, 3, '#f59e0b');
+      rect(ctx, 2, 12, 3, 6, '#f59e0b');
+      rect(ctx, 25, 12, 3, 6, '#f59e0b');
+      px(ctx, 13, 2, '#fef08a');
+      px(ctx, 2, 13, '#fef08a');
+      return true;
+    }
+    case 1120: {
+      // Orbital Supply Crate — Standalone reinforced cargo container with amber latches & stencil
+      bevel30(ctx, 0, 0, 30, 30, '#475569', '#94a3b8', '#1e293b', out);
+      // Chamfered corner guards
+      for (const [cx, cy] of [[1, 1], [23, 1], [1, 23], [23, 23]] as const) {
+        bevel30(ctx, cx, cy, 6, 6, '#334155', '#cbd5e1', '#0f172a', out);
+      }
+      // Recessed cargo lid bay
+      bevel30(ctx, 5, 5, 20, 20, '#3b4a5e', '#64748b', '#1e293b', out);
+      // Horizontal reinforcement ribs
+      rect(ctx, 6, 9, 18, 2, '#1e293b');
+      rect(ctx, 6, 19, 18, 2, '#1e293b');
+      // Amber cargo lock clasp & security seal
+      bevel30(ctx, 11, 11, 8, 8, '#d97706', '#fde68a', '#78350f', out);
+      rect(ctx, 14, 13, 2, 4, '#0f172a');
+      // Cyan manifest telemetry strip
+      rect(ctx, 7, 6, 6, 2, '#0284c7');
+      rect(ctx, 8, 6, 4, 1, '#67e8f9');
+      rect(ctx, 17, 22, 6, 1, '#f59e0b');
+      return true;
+    }
+
+    // --- 5 Recessed Background Walls (1121..1125) ---
+    case 1121: {
+      // Orbital Ribbing Wall — Horizontal ribbed station bulkhead backing
+      bevel30(ctx, 0, 0, 30, 30, '#1e293b', '#475569', '#090d16', out);
+      for (let ry = 3; ry <= 23; ry += 5) {
+        bevel30(ctx, 2, ry, 26, 4, '#334155', '#64748b', '#0f172a', out);
+      }
+      // Vertical tie spine & muted cyan status pin
+      rect(ctx, 14, 2, 2, 26, '#0f172a');
+      rect(ctx, 14, 14, 2, 2, '#38bdf8');
+      return true;
+    }
+    case 1122: {
+      // Cyan Circuit Backing — Dark telemetry wall etched with glowing cyan data traces
+      bevel30(ctx, 0, 0, 30, 30, '#0f172a', '#334155', '#020617', out);
+      rect(ctx, 2, 2, 26, 26, '#0a1628');
+      // Etched circuit pathways
+      rect(ctx, 4, 7, 10, 2, '#0369a1');
+      rect(ctx, 12, 7, 2, 10, '#0369a1');
+      rect(ctx, 12, 15, 14, 2, '#0369a1');
+      rect(ctx, 6, 21, 18, 2, '#0369a1');
+      // Bright cyan trace core
+      rect(ctx, 5, 7, 8, 1, '#22d3ee');
+      rect(ctx, 13, 8, 1, 8, '#22d3ee');
+      rect(ctx, 13, 15, 12, 1, '#22d3ee');
+      rect(ctx, 7, 21, 16, 1, '#22d3ee');
+      // Circuit solder nodes
+      for (const [nx, ny] of [[4, 7], [13, 15], [24, 15], [6, 21], [22, 21]] as const) {
+        rect(ctx, nx, ny, 2, 2, '#e0f2fe');
+      }
+      // Amber diagnostic chip
+      bevel30(ctx, 18, 5, 6, 6, '#1e293b', '#475569', '#020617', out);
+      rect(ctx, 20, 7, 2, 2, '#f59e0b');
+      return true;
+    }
+    case 1123: {
+      // Amber Bay Warning Wall — Hangar bay interior wall with amber caution stripe
+      bevel30(ctx, 0, 0, 30, 30, '#1e293b', '#475569', '#090d16', out);
+      rect(ctx, 2, 2, 26, 26, '#273449');
+      // Mid-height amber hangar stripe
+      rect(ctx, 2, 11, 26, 8, '#0f172a');
+      for (let x = 2; x < 28; x++) {
+        const c = (((x + 1) >> 2) & 1) === 0 ? '#d97706' : '#1e293b';
+        rect(ctx, x, 12, 1, 6, c);
+        if (c === '#d97706') px(ctx, x, 12, '#fbbf24');
+      }
+      // Subtle panel seams above & below
+      rect(ctx, 14, 2, 2, 9, '#0f172a');
+      rect(ctx, 14, 19, 2, 9, '#0f172a');
+      px(ctx, 5, 5, '#64748b');
+      px(ctx, 24, 5, '#64748b');
+      px(ctx, 5, 24, '#64748b');
+      px(ctx, 24, 24, '#64748b');
+      return true;
+    }
+    case 1124: {
+      // Reinforced Grate Wall — Industrial perforated steel ventilation backing
+      bevel30(ctx, 0, 0, 30, 30, '#334155', '#64748b', '#0f172a', out);
+      rect(ctx, 3, 3, 24, 24, '#090d16');
+      // Metallic ventilation louver bars
+      for (let y = 4; y < 26; y += 3) {
+        rect(ctx, 4, y, 22, 2, '#334155');
+        rect(ctx, 4, y, 22, 1, '#64748b');
+      }
+      // Vertical steel cross-braces
+      rect(ctx, 10, 3, 2, 24, '#475569');
+      rect(ctx, 18, 3, 2, 24, '#475569');
+      // Faint cyan airflow glow inside vent
+      rect(ctx, 13, 12, 4, 6, '#0c4a6e');
+      rect(ctx, 14, 14, 2, 2, '#38bdf8');
+      return true;
+    }
+    case 1125: {
+      // Cryo Coolant Conduit Wall — Twin recessed vertical cryo pipes along steel backing
+      bevel30(ctx, 0, 0, 30, 30, '#1e293b', '#475569', '#090d16', out);
+      rect(ctx, 2, 2, 26, 26, '#172334');
+      // Twin vertical cryo coolant pipes
+      for (const px0 of [7, 18]) {
+        bevel30(ctx, px0, 1, 5, 28, '#0284c7', '#7dd3fc', '#0c4a6e', out);
+        rect(ctx, px0 + 2, 2, 1, 26, '#e0f2fe');
+        // Pipe collar clamps
+        rect(ctx, px0 - 1, 8, 7, 3, '#475569');
+        rect(ctx, px0 - 1, 19, 7, 3, '#475569');
+        px(ctx, px0 + 2, 9, '#f59e0b');
+        px(ctx, px0 + 2, 20, '#f59e0b');
+      }
+      return true;
+    }
+
+    // --- 5 Walkthrough Decorative Props (1126..1130) ---
+    case 1126: {
+      // Holo-Globe Projector — Steel pedestal projecting a glowing cyan orbital hologram
+      // Pedestal base
+      bevel30(ctx, 5, 22, 20, 7, '#475569', '#94a3b8', '#1e293b', out);
+      bevel30(ctx, 8, 19, 14, 4, '#334155', '#cbd5e1', '#0f172a', out);
+      rect(ctx, 10, 24, 10, 2, '#f59e0b');
+      // Emitter lens & vertical holo cone
+      rect(ctx, 11, 18, 8, 2, '#38bdf8');
+      rect(ctx, 12, 15, 6, 3, 'rgba(34,211,238,0.45)');
+      // Floating holographic orbital globe + ring
+      drawDisc30(ctx, 15, 9, 5.5, '#0891b2', '#a5f3fc', '#0e7490', '#06b6d4');
+      rect(ctx, 12, 7, 6, 1, '#ecfeff');
+      rect(ctx, 11, 10, 8, 1, '#67e8f9');
+      // Tilted orbital ring
+      drawLine30(ctx, 6, 11, 24, 7, '#67e8f9', 1);
+      px(ctx, 23, 7, '#ffffff');
+      return true;
+    }
+    case 1127: {
+      // Diagnostic Relay Console — Angled station terminal with glowing cyan telemetry screen
+      // Floor base & support column
+      bevel30(ctx, 5, 24, 20, 5, '#334155', '#94a3b8', '#0f172a', out);
+      bevel30(ctx, 10, 16, 10, 9, '#475569', '#94a3b8', '#1e293b', out);
+      // Angled keyboard deck
+      bevel30(ctx, 4, 14, 22, 5, '#64748b', '#cbd5e1', '#1e293b', out);
+      rect(ctx, 6, 16, 5, 1, '#38bdf8');
+      rect(ctx, 13, 16, 5, 1, '#f59e0b');
+      rect(ctx, 20, 16, 3, 1, '#38bdf8');
+      // Monitor housing & glowing cyan telemetry display
+      bevel30(ctx, 4, 3, 22, 12, '#334155', '#94a3b8', '#0f172a', out);
+      rect(ctx, 6, 5, 18, 8, '#082f49');
+      // Telemetry waveform bars
+      rect(ctx, 8, 9, 2, 3, '#22d3ee');
+      rect(ctx, 11, 7, 2, 5, '#38bdf8');
+      rect(ctx, 14, 8, 2, 4, '#67e8f9');
+      rect(ctx, 17, 6, 2, 6, '#22d3ee');
+      rect(ctx, 20, 10, 2, 2, '#f59e0b');
+      px(ctx, 8, 6, '#e0f2fe');
+      return true;
+    }
+    case 1128: {
+      // Stasis Specimen Pod — Vertical cryo glass chamber with steel endcaps & floating cyan orb
+      // Bottom & top steel endcaps
+      bevel30(ctx, 5, 23, 20, 6, '#475569', '#cbd5e1', '#1e293b', out);
+      bevel30(ctx, 5, 1, 20, 6, '#475569', '#cbd5e1', '#1e293b', out);
+      rect(ctx, 10, 25, 10, 2, '#f59e0b');
+      rect(ctx, 10, 3, 10, 2, '#38bdf8');
+      // Glass cylinder frame
+      rect(ctx, 7, 7, 16, 16, '#0c4a6e');
+      rect(ctx, 8, 7, 14, 16, '#0891b2');
+      // Side steel struts
+      rect(ctx, 6, 7, 2, 16, '#334155');
+      rect(ctx, 22, 7, 2, 16, '#334155');
+      // Floating stasis core & glass sheen
+      drawDisc30(ctx, 15, 15, 3.5, '#67e8f9', '#ffffff', '#0284c7', '#0e7490');
+      rect(ctx, 9, 8, 1, 14, '#e0f2fe');
+      px(ctx, 19, 10, '#cffafe');
+      px(ctx, 18, 18, '#cffafe');
+      return true;
+    }
+    case 1129: {
+      // Orbital Beacon Lamp — Sleek steel stanchion topped with glowing amber-cyan beacon housing
+      // Weighted base & tapered post
+      bevel30(ctx, 8, 25, 14, 4, '#334155', '#94a3b8', '#0f172a', out);
+      bevel30(ctx, 12, 13, 6, 13, '#475569', '#cbd5e1', '#1e293b', out);
+      rect(ctx, 14, 16, 2, 7, '#0f172a');
+      // Lantern cage & glowing beacon core
+      bevel30(ctx, 9, 3, 12, 11, '#334155', '#94a3b8', '#0f172a', out);
+      rect(ctx, 11, 5, 8, 7, '#fbbf24');
+      rect(ctx, 12, 6, 6, 5, '#fef08a');
+      rect(ctx, 13, 7, 4, 3, '#ffffff');
+      // Top cyan cap antenna & collar glow
+      rect(ctx, 13, 1, 4, 2, '#38bdf8');
+      rect(ctx, 10, 12, 10, 1, '#38bdf8');
+      return true;
+    }
+    case 1130: {
+      // Comm-Dish Antenna — Orbital telemetry dish mounted on a braced steel tripod
+      // Base mount & tripod legs
+      bevel30(ctx, 7, 25, 16, 4, '#334155', '#94a3b8', '#0f172a', out);
+      drawLine30(ctx, 10, 25, 15, 15, '#64748b', 2);
+      drawLine30(ctx, 20, 25, 15, 15, '#475569', 2);
+      rect(ctx, 13, 15, 4, 10, '#475569');
+      // Parabolic dish arc facing upper-right
+      drawDisc30(ctx, 14, 11, 7, '#94a3b8', '#e2e8f0', '#334155', out);
+      drawDisc30(ctx, 17, 9, 5.2, '#0f172a', '#1e293b', '#020617', '#475569');
+      // Feed horn boom & glowing cyan/amber signal emitter
+      drawLine30(ctx, 14, 11, 22, 5, '#cbd5e1', 1);
+      rect(ctx, 21, 4, 3, 3, '#38bdf8');
+      px(ctx, 22, 5, '#ffffff');
+      // Signal arcs
+      px(ctx, 25, 3, '#67e8f9');
+      px(ctx, 26, 5, '#67e8f9');
+      px(ctx, 24, 2, '#f59e0b');
+      return true;
+    }
+
+    // --- 2 Horizontally Mergable Platforms (1131..1132) ---
+    case 1131: {
+      // Titanium Grate Decking — Thin steel catwalk deck with perforated slots & amber safety edge
+      // Top continuous deck slab (full 0..30 width for crisp horizontal joining)
+      bevel30(ctx, 0, 0, 30, 8, '#475569', '#cbd5e1', '#1e293b', out);
+      // Perforated grate slots along deck
+      for (let gx = 3; gx <= 25; gx += 4) {
+        rect(ctx, gx, 2, 2, 3, '#0f172a');
+        px(ctx, gx, 2, '#38bdf8');
+      }
+      // Amber trim underside lip
+      rect(ctx, 1, 6, 28, 1, '#f59e0b');
+      // Under-deck support trusses
+      rect(ctx, 4, 8, 3, 3, '#334155');
+      rect(ctx, 23, 8, 3, 3, '#334155');
+      rect(ctx, 5, 8, 1, 2, '#94a3b8');
+      rect(ctx, 24, 8, 1, 2, '#94a3b8');
+      return true;
+    }
+    case 1132: {
+      // Mag-Rail Bridge — Sleek steel bridge beam with continuous cyan mag-lev core strip
+      bevel30(ctx, 0, 0, 30, 9, '#334155', '#94a3b8', '#0f172a', out);
+      // Continuous glowing cyan magnetic core channel (joins cleanly edge-to-edge)
+      rect(ctx, 1, 3, 28, 3, '#0284c7');
+      rect(ctx, 1, 4, 28, 1, '#67e8f9');
+      // Mag-lev clamp emitters beneath bridge
+      bevel30(ctx, 4, 8, 6, 4, '#475569', '#cbd5e1', '#1e293b', out);
+      bevel30(ctx, 20, 8, 6, 4, '#475569', '#cbd5e1', '#1e293b', out);
+      rect(ctx, 6, 11, 2, 2, '#22d3ee');
+      rect(ctx, 22, 11, 2, 2, '#22d3ee');
+      // Amber safety studs on top deck
+      px(ctx, 7, 1, '#f59e0b');
+      px(ctx, 22, 1, '#f59e0b');
+      return true;
+    }
+
+    // --- 3 Wrench-Editable Sci-Fi Signs (1133..1135) ---
+    case 1133: {
+      // Holo-Text Display Sign — Steel floor emitter projecting a glowing cyan holo-message screen
+      // Emitter base pedestal
+      bevel30(ctx, 8, 23, 14, 6, '#334155', '#94a3b8', '#0f172a', out);
+      rect(ctx, 10, 21, 10, 2, '#0284c7');
+      rect(ctx, 11, 21, 8, 1, '#67e8f9');
+      // Floating holographic text panel
+      bevel30(ctx, 3, 4, 24, 15, '#0c4a6e', '#67e8f9', '#0369a1', '#22d3ee');
+      rect(ctx, 5, 6, 20, 11, '#082f49');
+      // Glowing cyan text glyph lines
+      rect(ctx, 7, 8, 14, 2, '#67e8f9');
+      rect(ctx, 7, 11, 16, 1, '#38bdf8');
+      rect(ctx, 7, 14, 11, 1, '#38bdf8');
+      // Amber status corner pip
+      rect(ctx, 22, 8, 2, 2, '#f59e0b');
+      // Projection beams
+      drawLine30(ctx, 11, 21, 6, 19, '#22d3ee', 1);
+      drawLine30(ctx, 19, 21, 24, 19, '#22d3ee', 1);
+      return true;
+    }
+    case 1134: {
+      // Orbital Hazard Sign — Steel stanchion holding an amber-and-charcoal warning placard
+      // Support post & base
+      bevel30(ctx, 9, 25, 12, 4, '#334155', '#94a3b8', '#0f172a', out);
+      bevel30(ctx, 13, 18, 4, 8, '#475569', '#cbd5e1', '#1e293b', out);
+      // Warning placard board with amber border
+      bevel30(ctx, 3, 4, 24, 15, '#d97706', '#fde68a', '#92400e', out);
+      rect(ctx, 5, 6, 20, 11, '#1e293b');
+      // Hazard stripe top bar
+      for (let x = 5; x < 25; x++) {
+        px(ctx, x, 6, ((x >> 1) & 1) === 0 ? '#f59e0b' : '#0f172a');
+        px(ctx, x, 7, ((x >> 1) & 1) === 0 ? '#f59e0b' : '#0f172a');
+      }
+      // Exclamation icon + caption lines
+      rect(ctx, 8, 9, 2, 4, '#fbbf24');
+      rect(ctx, 8, 14, 2, 2, '#fbbf24');
+      rect(ctx, 12, 10, 11, 2, '#e2e8f0');
+      rect(ctx, 12, 13, 8, 1, '#94a3b8');
+      return true;
+    }
+    case 1135: {
+      // Wayfinder Arrow Sign — Illuminated orbital directional board with cyan chevron & sector label
+      // Mounting pole & flange
+      bevel30(ctx, 9, 25, 12, 4, '#334155', '#94a3b8', '#0f172a', out);
+      bevel30(ctx, 13, 18, 4, 8, '#475569', '#cbd5e1', '#1e293b', out);
+      // Directional dark-steel display board
+      bevel30(ctx, 2, 5, 26, 14, '#334155', '#94a3b8', '#0f172a', out);
+      rect(ctx, 4, 7, 22, 10, '#090d16');
+      // Glowing cyan directional arrow pointing right
+      rect(ctx, 6, 11, 11, 2, '#22d3ee');
+      drawLine30(ctx, 14, 8, 18, 12, '#67e8f9', 1);
+      drawLine30(ctx, 14, 15, 18, 11, '#67e8f9', 1);
+      rect(ctx, 17, 11, 2, 2, '#ffffff');
+      // Amber sector number readout dots on right
+      rect(ctx, 21, 9, 3, 2, '#f59e0b');
+      rect(ctx, 21, 13, 3, 2, '#38bdf8');
+      return true;
+    }
+
     default: {
       // Dynamic / custom item fallback in full 30-bit resolution
       const ramp = deriveColorRamp(p);

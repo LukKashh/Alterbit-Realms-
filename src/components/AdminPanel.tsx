@@ -21,6 +21,7 @@ import { useViewportOrientation, type DeviceOrientation } from '../game/orientat
 import { AdminWorldsBrowser } from './AdminWorldsBrowser.tsx';
 import { AdminDatasetPanel } from './AdminDatasetPanel.tsx';
 import { AdminEntityPanel, type WorldEntitiesSnapshot } from './AdminEntityPanel.tsx';
+import { AdminTextureStudio } from './AdminTextureStudio.tsx';
 import { RedGemIcon } from './RedGemIcon.tsx';
 import { WindowCloseButton } from './WindowCloseButton.tsx';
 import { isOpeningFrameTickLocked, openingFrameTick } from '../game/openingFrameTick.ts';
@@ -35,13 +36,13 @@ import {
   RotateCcw,
   AlertTriangle,
   Undo2,
-  RefreshCw,
   Wand2,
   Globe,
   ArrowLeft,
   Layers,
   ChevronRight,
   Users,
+  Paintbrush,
 } from 'lucide-react';
 
 export interface AdminActionPayload {
@@ -93,7 +94,7 @@ export interface AdminPanelProps {
     summon?: boolean;
   }) => void;
   orientation?: DeviceOrientation;
-  initialView?: 'selection' | 'catalog' | 'worlds' | 'datasets' | 'entities';
+  initialView?: 'selection' | 'catalog' | 'worlds' | 'datasets' | 'entities' | 'textures';
   onClose: () => void;
 }
 
@@ -103,7 +104,6 @@ type FilterCategory =
   | 'farmable'
   | 'crop'
   | 'seed'
-  | 'misc'
   | 'background'
   | 'interactive'
   | 'wearable'
@@ -141,11 +141,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const isPortrait = activeOrientation === 'portrait';
 
   const [adminView, setAdminView] = useState<
-    'selection' | 'catalog' | 'worlds' | 'datasets' | 'entities'
+    'selection' | 'catalog' | 'worlds' | 'datasets' | 'entities' | 'textures'
   >(initialView);
+  const [textureStudioItemId, setTextureStudioItemId] = useState<number | null>(null);
 
   const switchAdminView = (
-    nextView: 'selection' | 'catalog' | 'worlds' | 'datasets' | 'entities'
+    nextView: 'selection' | 'catalog' | 'worlds' | 'datasets' | 'entities' | 'textures'
   ) => {
     if (isOpeningFrameTickLocked()) return;
     openingFrameTick();
@@ -235,8 +236,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           return isCropBlock(item.id) || isCropItem(item.id) || isCropSeed(item.id);
         case 'seed':
           return item.category === 'seed';
-        case 'misc':
-          return item.category === 'misc';
         case 'background':
           return item.category === 'background';
         case 'interactive':
@@ -447,200 +446,33 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const anyBatchFieldChecked =
     applyHardness || applyRarity || applyXp || applyGems || applyDrops;
 
-  // Persistent Top Tab Dock rendered across all Admin Views
-  const renderPersistentTopTabDock = () => (
-    <div
-      data-testid="admin-persistent-top-dock"
-      data-orientation={activeOrientation}
-      className="px-2.5 py-1.5 bg-[#0c162b]/95 text-[#ecf6ff] border-b border-[#f5b942]/45 flex flex-wrap items-center justify-between gap-1.5 shrink-0"
-    >
-      {/* Primary Navigation Tabs */}
-      <div className="flex items-center gap-1 overflow-x-auto py-0.5">
-        <button
-          type="button"
-          data-testid="admin-dock-tab-selection"
-          onClick={() => switchAdminView('selection')}
-          className={`px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors shrink-0 border ${
-            adminView === 'selection'
-              ? 'bg-[#f5b942]/22 text-[#fde68a] border-[#f5b942]'
-              : 'bg-[#101f3d] text-[#96b7d8] border-[#2c537e] hover:text-[#ecf6ff] hover:border-[#38bdf8]/60'
-          }`}
-        >
-          <Shield size={11} />
-          <span>Hub</span>
-        </button>
-
-        <button
-          type="button"
-          data-testid="admin-dock-tab-catalog"
-          onClick={() => switchAdminView('catalog')}
-          className={`px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors shrink-0 border ${
-            adminView === 'catalog'
-              ? 'bg-[#34d399]/22 text-[#6ee7b7] border-[#34d399]'
-              : 'bg-[#101f3d] text-[#96b7d8] border-[#2c537e] hover:text-[#ecf6ff] hover:border-[#38bdf8]/60'
-          }`}
-        >
-          <Layers size={11} />
-          <span>Catalogue</span>
-        </button>
-
-        <button
-          type="button"
-          data-testid="admin-dock-tab-datasets"
-          onClick={() => switchAdminView('datasets')}
-          className={`px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors shrink-0 border ${
-            adminView === 'datasets'
-              ? 'bg-[#a78bfa]/22 text-[#ddd6fe] border-[#a78bfa]'
-              : 'bg-[#101f3d] text-[#96b7d8] border-[#2c537e] hover:text-[#ecf6ff] hover:border-[#38bdf8]/60'
-          }`}
-        >
-          <Sliders size={11} />
-          <span>DataSets</span>
-        </button>
-
-        <button
-          type="button"
-          data-testid="admin-dock-tab-worlds"
-          onClick={() => switchAdminView('worlds')}
-          className={`px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors shrink-0 border ${
-            adminView === 'worlds'
-              ? 'bg-[#38bdf8]/22 text-[#7dd3fc] border-[#38bdf8]'
-              : 'bg-[#101f3d] text-[#96b7d8] border-[#2c537e] hover:text-[#ecf6ff] hover:border-[#38bdf8]/60'
-          }`}
-        >
-          <Globe size={11} />
-          <span>Worlds</span>
-        </button>
-
-        <button
-          type="button"
-          data-testid="admin-dock-tab-entities"
-          onClick={() => switchAdminView('entities')}
-          className={`px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors shrink-0 border ${
-            adminView === 'entities'
-              ? 'bg-[#2dd4bf]/22 text-[#99f6e4] border-[#2dd4bf]'
-              : 'bg-[#101f3d] text-[#96b7d8] border-[#2c537e] hover:text-[#ecf6ff] hover:border-[#38bdf8]/60'
-          }`}
-        >
-          <Users size={11} />
-          <span>Entities</span>
-        </button>
-      </div>
-
-      {/* Quick Admin Actions & Mandatory Top-Right Close */}
-      <div className="flex items-center gap-1 overflow-x-auto py-0.5">
-        <button
-          type="button"
-          data-testid={adminView === 'selection' ? 'admin-sysedit-toggle-hub' : 'admin-sysedit-toggle'}
-          onClick={() => onToggleAdminWorldEdit?.(!adminWorldEdit, adminBrushItemId)}
-          title="Bypass world ownership & lock restrictions to edit any world freely"
-          className={`px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider border transition-colors flex items-center gap-1 cursor-pointer shrink-0 ${
-            adminWorldEdit
-              ? 'bg-[#f5b942]/24 text-[#fde68a] border-[#f5b942]'
-              : 'bg-[#132548] text-[#ecf6ff] border-[#2c537e] hover:border-[#38bdf8]/60'
-          }`}
-        >
-          <Wand2 size={10} />
-          <span>{adminWorldEdit ? 'SysEdit ON' : 'SysEdit'}</span>
-        </button>
-
-        {lastBatchSnapshot && (
-          <button
-            type="button"
-            data-testid="admin-undo-batch-btn"
-            onClick={handleUndoLastBatch}
-            className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-[#f5b942]/20 text-[#fde68a] border border-[#f5b942]/60 hover:bg-[#f5b942]/30 flex items-center gap-1 cursor-pointer shrink-0"
-            title="Undo last item or batch property update"
-          >
-            <Undo2 size={10} />
-            <span>Undo ({lastBatchSnapshot.length})</span>
-          </button>
-        )}
-
-        <button
-          type="button"
-          onClick={() => {
-            onAdminAction?.({ action: 'grant_gems', gems: 500 });
-            showToast('Granted +500 Gems');
-          }}
-          className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-[#132548] text-[#fde68a] border border-[#f5b942]/40 hover:bg-[#1a3360] inline-flex items-center gap-1 cursor-pointer shrink-0"
-        >
-          <span>+500</span>
-          <RedGemIcon className="w-3 h-3 shrink-0" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            onAdminAction?.({ action: 'grow_all_trees' });
-            showToast(`Matured all plants in ${worldName ?? 'world'}`);
-          }}
-          className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-[#132548] text-[#6ee7b7] border border-[#34d399]/40 hover:bg-[#1a3360] cursor-pointer shrink-0"
-        >
-          Grow
-        </button>
-
-        <button
-          type="button"
-          data-testid="admin-rebuild-nexus-btn"
-          onClick={() => {
-            onAdminAction?.({ action: 'rebuild_nexus' });
-            showToast('Rebuilt NEXUS hub to latest Sci-Fi deck layout');
-          }}
-          className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-[#132548] text-[#7dd3fc] border border-[#38bdf8]/40 hover:bg-[#1a3360] flex items-center gap-1 cursor-pointer shrink-0"
-        >
-          <RefreshCw size={10} />
-          <span>NEXUS</span>
-        </button>
-
-        <button
-          type="button"
-          data-testid="admin-clear-inventory-btn"
-          onClick={() => {
-            onAdminAction?.({ action: 'clear_inventory' });
-            showToast('Cleared inventory (retained Fist & Wrench)');
-          }}
-          className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-[#f87171]/14 text-[#fca5a5] border border-[#f87171]/45 hover:bg-[#f87171]/25 flex items-center gap-1 cursor-pointer shrink-0"
-        >
-          <Trash2 size={10} />
-          <span>Clear Inv</span>
-        </button>
-
-        <WindowCloseButton
-          size="sm"
-          testId="admin-close-btn"
-          ariaLabel="Close Admin Panel"
-          onClick={onClose}
-          className="ml-0.5"
-        />
-      </div>
-    </div>
-  );
-
-  // View 1: Server Worlds Browser Window
+  // View 1: Server Worlds Browser Window (Single clean header with relocated world tools)
   if (adminView === 'worlds') {
     return (
       <div className="flex flex-col h-full w-full bg-[#091326] overflow-hidden rounded-[8px]">
-        {renderPersistentTopTabDock()}
         <div className="flex-1 min-h-0 overflow-hidden">
           <AdminWorldsBrowser
             worlds={worlds}
+            worldName={worldName}
+            adminWorldEdit={adminWorldEdit}
+            onToggleAdminWorldEdit={() => onToggleAdminWorldEdit?.(!adminWorldEdit, adminBrushItemId)}
+            onRebuildNexus={() => onAdminAction?.({ action: 'rebuild_nexus' })}
+            onGrowAllPlants={() => onAdminAction?.({ action: 'grow_all_trees' })}
             onRefreshWorlds={onRefreshWorlds}
             onWarpWorld={onWarpWorld}
             onBackToMenu={() => switchAdminView('selection')}
-            onSwitchToCatalog={() => switchAdminView('catalog')}
             orientation={activeOrientation}
+            onClose={onClose}
           />
         </div>
       </div>
     );
   }
 
-  // View 1B: DataSet Value Panel Window
+  // View 1B: DataSet Value Panel Window (Single clean header)
   if (adminView === 'datasets') {
     return (
       <div className="flex flex-col h-full w-full bg-[#091326] overflow-hidden rounded-[8px]">
-        {renderPersistentTopTabDock()}
         <div className="flex-1 min-h-0 overflow-hidden">
           <AdminDatasetPanel
             config={gameConfig}
@@ -652,41 +484,98 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             onSaveConfig={onSaveConfig}
             onBackToHub={() => switchAdminView('selection')}
             orientation={activeOrientation}
+            onClose={onClose}
           />
         </div>
       </div>
     );
   }
 
-  // View 1C: Entity Management Window
+  // View 1C: Entity Management Window (Single clean header with relocated Gems & Clear Inv)
   if (adminView === 'entities') {
     return (
       <div className="flex flex-col h-full w-full bg-[#091326] overflow-hidden rounded-[8px]">
-        {renderPersistentTopTabDock()}
         <div className="flex-1 min-h-0 overflow-hidden">
           <AdminEntityPanel
             worldName={worldName}
             coords={coords}
             entitiesSnapshot={entitiesSnapshot}
             onRefreshEntities={onRefreshEntities}
+            onGrantGems={() => onAdminAction?.({ action: 'grant_gems', gems: 500 })}
+            onClearInventory={() => onAdminAction?.({ action: 'clear_inventory' })}
             onTeleportEntity={onTeleportEntity}
             orientation={activeOrientation}
             onBackToMenu={() => switchAdminView('selection')}
+            onClose={onClose}
           />
         </div>
       </div>
     );
   }
 
-  // View 2: Admin Tools Selection Menu (Hub)
+  // View 1D: Live Texture Studio Window (Full pixel editor, sliders, presets, PNG upload, live sync)
+  if (adminView === 'textures') {
+    return (
+      <div className="flex flex-col h-full w-full bg-[#091326] overflow-hidden rounded-[8px]">
+        <div className="flex-1 min-h-0 overflow-hidden">
+          <AdminTextureStudio
+            gameConfig={gameConfig}
+            onSaveConfig={onSaveConfig}
+            initialItemId={textureStudioItemId}
+            orientation={activeOrientation}
+            onBackToMenu={() => switchAdminView('selection')}
+            onClose={onClose}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // View 2: Admin Tools Selection Menu (Hub — Single minimal header, zero redundant quick bars)
   if (adminView === 'selection') {
+    const customTextureCount = Object.values(gameConfig.itemOverrides ?? {}).filter(
+      (ov) => Boolean(ov?.textureOverride?.dataUrl)
+    ).length;
+
     return (
       <div
         data-testid="admin-tools-selection-menu"
         data-orientation={activeOrientation}
         className="flex flex-col h-full w-full bg-[#091326] text-[#ecf6ff] select-none overflow-hidden rounded-[8px]"
       >
-        {renderPersistentTopTabDock()}
+        {/* Single Minimal Hub Header */}
+        <div className="px-3 py-2 bg-[#0e1c36]/95 border-b border-[#f5b942]/45 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <Shield size={16} className="text-[#f5b942] shrink-0" />
+            <h2 className="alteria-type-heading text-xs sm:text-sm uppercase text-[#fde68a] truncate">
+              Admin Tools Hub
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              data-testid="admin-sysedit-toggle-hub"
+              onClick={() => onToggleAdminWorldEdit?.(!adminWorldEdit, adminBrushItemId)}
+              title="Bypass world ownership & lock restrictions to edit any world freely"
+              className={`px-2 py-1 rounded-[6px] alteria-type-control text-[10px] uppercase border transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                adminWorldEdit
+                  ? 'bg-[#f5b942]/24 text-[#fde68a] border-[#f5b942]'
+                  : 'bg-[#132548] text-[#ecf6ff] border-[#2c537e] hover:border-[#38bdf8]/60'
+              }`}
+            >
+              <Wand2 size={11} />
+              <span>{adminWorldEdit ? 'SysEdit ON' : 'SysEdit'}</span>
+            </button>
+
+            <WindowCloseButton
+              size="sm"
+              testId="admin-close-btn"
+              ariaLabel="Close Admin Panel"
+              onClick={onClose}
+            />
+          </div>
+        </div>
 
         {/* Status Toast */}
         {statusToast && (
@@ -702,19 +591,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           </div>
         )}
 
-        {/* Selection Menu Body (Auto-reflows 1 col in Portrait, 2x2 grid in Landscape) */}
+        {/* Selection Menu Body */}
         <div className="flex-1 overflow-y-auto p-3 sm:p-4 flex flex-col gap-3">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div>
-              <h2 className="text-sm font-bold text-[#fde68a] uppercase tracking-wide">
-                Admin Tool Windows ({isPortrait ? 'Portrait Layout' : 'Landscape Layout'})
-              </h2>
-              <p className="text-[11px] text-[#96b7d8]">
-                Select a specialized administrator tool or use the persistent top tab dock at any time.
-              </p>
-            </div>
-          </div>
-
           <div
             className={`grid gap-3 ${
               isPortrait ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'
@@ -733,22 +611,52 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-bold text-sm text-[#ecf6ff] group-hover:text-[#6ee7b7] transition-colors">
+                    <h3 className="alteria-type-heading text-sm text-[#ecf6ff] group-hover:text-[#6ee7b7] transition-colors">
                       Game Item Catalogue
                     </h3>
-                    <span className="px-1.5 py-0.5 rounded-[5px] text-[9px] font-bold uppercase bg-[#34d399]/18 text-[#6ee7b7] border border-[#34d399]/45">
-                      {allItems.length} Items · Overrides
+                    <span className="alteria-type-numeric text-[10px] text-[#6ee7b7]">
+                      {allItems.length} items
                     </span>
                   </div>
                   <p className="text-[11px] text-[#96b7d8] mt-1 leading-relaxed">
-                    Browse all placeable blocks, materials, farmables, seeds, tools, and gear. Full-screen item inspector & batch property editor.
+                    Inspect and batch-edit blocks, farmables, crops, walls, tools, and gear drop tables.
                   </p>
                 </div>
               </div>
               <ChevronRight size={20} className="text-[#34d399] shrink-0 group-hover:translate-x-1 transition-transform" />
             </button>
 
-            {/* TOOL 2: DataSet Value Panel */}
+            {/* TOOL 2: Live Texture Studio */}
+            <button
+              type="button"
+              data-testid="admin-select-textures-btn"
+              onClick={() => switchAdminView('textures')}
+              className="w-full text-left p-3.5 bg-[#101f3d]/90 hover:bg-[#14294e] border border-[#f5b942]/60 hover:border-[#f5b942] rounded-[10px] transition-all cursor-pointer flex items-center justify-between gap-3 group"
+            >
+              <div className="flex items-start gap-3">
+                <div className="w-11 h-11 rounded-[9px] bg-[#f5b942]/18 border border-[#f5b942]/55 text-[#fde68a] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <Paintbrush size={22} />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="alteria-type-heading text-sm text-[#ecf6ff] group-hover:text-[#fde68a] transition-colors">
+                      Texture Studio
+                    </h3>
+                    {customTextureCount > 0 && (
+                      <span className="alteria-type-numeric text-[10px] text-[#fde68a]">
+                        {customTextureCount} live
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-[#96b7d8] mt-1 leading-relaxed">
+                    Paint pixels, tune color sliders, apply surface presets, or upload PNGs and sync live across all players.
+                  </p>
+                </div>
+              </div>
+              <ChevronRight size={20} className="text-[#f5b942] shrink-0 group-hover:translate-x-1 transition-transform" />
+            </button>
+
+            {/* TOOL 3: DataSet Value Panel */}
             <button
               type="button"
               data-testid="admin-select-datasets-btn"
@@ -760,23 +668,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <Sliders size={22} />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-bold text-sm text-[#ecf6ff] group-hover:text-[#ddd6fe] transition-colors">
-                      DataSet Value Panel
-                    </h3>
-                    <span className="px-1.5 py-0.5 rounded-[5px] text-[9px] font-bold uppercase bg-[#a78bfa]/18 text-[#ddd6fe] border border-[#a78bfa]/45">
-                      Progression Curves
-                    </span>
-                  </div>
+                  <h3 className="alteria-type-heading text-sm text-[#ecf6ff] group-hover:text-[#ddd6fe] transition-colors">
+                    DataSet Value Panel
+                  </h3>
                   <p className="text-[11px] text-[#96b7d8] mt-1 leading-relaxed">
-                    Modify user-stored progression curves and level advancement tables for Player XP, Crop Mastery, Farmablock Mastery & WorldCore XP.
+                    Edit progression curves and level advancement tables for Player XP, Crop, Farmablock & WorldCore XP.
                   </p>
                 </div>
               </div>
               <ChevronRight size={20} className="text-[#a78bfa] shrink-0 group-hover:translate-x-1 transition-transform" />
             </button>
 
-            {/* TOOL 3: Server Worlds Browser */}
+            {/* TOOL 4: Server Worlds Browser */}
             <button
               type="button"
               data-testid="admin-select-worlds-btn"
@@ -788,44 +691,34 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <Globe size={22} />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-bold text-sm text-[#ecf6ff] group-hover:text-[#7dd3fc] transition-colors">
-                      Server Worlds Browser
-                    </h3>
-                    <span className="px-1.5 py-0.5 rounded-[5px] text-[9px] font-bold uppercase bg-[#38bdf8]/18 text-[#7dd3fc] border border-[#38bdf8]/45">
-                      AdminEnter · Owner View
-                    </span>
-                  </div>
+                  <h3 className="alteria-type-heading text-sm text-[#ecf6ff] group-hover:text-[#7dd3fc] transition-colors">
+                    Server Worlds Browser
+                  </h3>
                   <p className="text-[11px] text-[#96b7d8] mt-1 leading-relaxed">
-                    Inspect all server-stored persistent worlds. Step-by-step World Inspector with instant lock-bypass AdminEnter and Owner Player View.
+                    Inspect persistent worlds, AdminEnter past locks, toggle SysEdit, Grow All plants, or Rebuild NEXUS.
                   </p>
                 </div>
               </div>
               <ChevronRight size={20} className="text-[#38bdf8] shrink-0 group-hover:translate-x-1 transition-transform" />
             </button>
 
-            {/* TOOL 4: Entity Management */}
+            {/* TOOL 5: Entity Management */}
             <button
               type="button"
               data-testid="admin-select-entities-btn"
               onClick={() => switchAdminView('entities')}
-              className="w-full text-left p-3.5 bg-[#101f3d]/90 hover:bg-[#14294e] border border-[#2dd4bf]/55 hover:border-[#2dd4bf] rounded-[10px] transition-all cursor-pointer flex items-center justify-between gap-3 group"
+              className="w-full text-left p-3.5 bg-[#101f3d]/90 hover:bg-[#14294e] border border-[#2dd4bf]/55 hover:border-[#2dd4bf] rounded-[10px] transition-all cursor-pointer flex items-center justify-between gap-3 group md:col-span-2"
             >
               <div className="flex items-start gap-3">
                 <div className="w-11 h-11 rounded-[9px] bg-[#2dd4bf]/18 border border-[#2dd4bf]/55 text-[#99f6e4] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                   <Users size={22} />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-bold text-sm text-[#ecf6ff] group-hover:text-[#99f6e4] transition-colors">
-                      Entity Management
-                    </h3>
-                    <span className="px-1.5 py-0.5 rounded-[5px] text-[9px] font-bold uppercase bg-[#2dd4bf]/18 text-[#99f6e4] border border-[#2dd4bf]/45">
-                      Players & NPCs · Teleport
-                    </span>
-                  </div>
+                  <h3 className="alteria-type-heading text-sm text-[#ecf6ff] group-hover:text-[#99f6e4] transition-colors">
+                    Entity Management
+                  </h3>
                   <p className="text-[11px] text-[#96b7d8] mt-1 leading-relaxed">
-                    Inspect live players and world NPCs, summon them with 1 tap, or open the full-screen Coordinate Teleport matrix.
+                    Inspect live players & world NPCs, summon or teleport by coordinates, and run player Gem / Inventory actions.
                   </p>
                 </div>
               </div>
@@ -838,7 +731,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   }
 
   // ============================================================================
-  // VIEW 3: ITEM CATALOGUE (WITH FULL-SCREEN STEP SUB-VIEWS FOR INSPECTOR & BATCH)
+  // VIEW 3: ITEM CATALOGUE (SINGLE CLEAN HEADER — NO REDUNDANT TOP BARS)
   // ============================================================================
   return (
     <div
@@ -846,11 +739,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       data-orientation={activeOrientation}
       className="flex flex-col h-full w-full bg-[#091326] text-[#ecf6ff] select-none overflow-hidden rounded-[8px]"
     >
-      {renderPersistentTopTabDock()}
-
-      {/* Sub-header Bar with Back / Context */}
-      <div className="px-3 py-1.5 bg-[#0e1c36]/95 border-b border-[#2c537e] flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2">
+      {/* Single Clean Window Header */}
+      <div className="px-3 py-2 bg-[#0e1c36]/95 border-b border-[#2c537e] flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
           {showBatchModal ? (
             <button
               type="button"
@@ -859,67 +750,86 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 setShowBatchModal(false);
                 setBatchConfirmPending(false);
               }}
-              className="px-2.5 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#38bdf8]/20 text-[#7dd3fc] border border-[#38bdf8]/60 hover:bg-[#38bdf8]/30 flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1 rounded-[6px] alteria-type-control text-[10px] uppercase bg-[#38bdf8]/20 text-[#7dd3fc] border border-[#38bdf8]/60 hover:bg-[#38bdf8]/30 flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
             >
               <ArrowLeft size={11} />
-              Back to Selection ({selectedIds.size})
+              Selection ({selectedIds.size})
             </button>
           ) : inspectedItem && !multiSelectMode ? (
             <button
               type="button"
               data-testid="admin-inspector-back-btn"
               onClick={() => setInspectedItemId(null)}
-              className="px-2.5 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#38bdf8]/20 text-[#7dd3fc] border border-[#38bdf8]/60 hover:bg-[#38bdf8]/30 flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1 rounded-[6px] alteria-type-control text-[10px] uppercase bg-[#38bdf8]/20 text-[#7dd3fc] border border-[#38bdf8]/60 hover:bg-[#38bdf8]/30 flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
             >
               <ArrowLeft size={11} />
-              Back to Catalogue
+              Catalogue
             </button>
           ) : (
             <button
               type="button"
               data-testid="admin-catalog-back-to-menu"
               onClick={() => switchAdminView('selection')}
-              className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#132548] text-[#7dd3fc] border border-[#38bdf8]/45 hover:bg-[#1a3360] flex items-center gap-1 cursor-pointer transition-colors"
+              className="px-2 py-1 rounded-[6px] alteria-type-control text-[10px] uppercase bg-[#132548] text-[#7dd3fc] border border-[#38bdf8]/45 hover:bg-[#1a3360] flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
             >
               <ArrowLeft size={11} />
-              Tools Menu
+              Tools Hub
             </button>
           )}
-          <span className="text-xs font-bold uppercase tracking-wider text-[#ecf6ff]">
+          <span className="alteria-type-heading text-xs uppercase text-[#ecf6ff] truncate">
             {showBatchModal
-              ? `Step 2: Multi Set Batch Editor (${selectedIds.size} Items)`
+              ? `Multi Set Batch Editor (${selectedIds.size} Items)`
               : inspectedItem && !multiSelectMode
-              ? `Step 2: Item Inspector · ${inspectedItem.name} (#${inspectedItem.id})`
+              ? `${inspectedItem.name} (#${inspectedItem.id})`
               : `Game Item Catalogue (${filteredItems.length}/${allItems.length})`}
           </span>
         </div>
 
-        {/* Legacy Quick Switcher IDs preserved for tests */}
-        <div className="hidden sm:flex items-center gap-1">
+        {/* Contextual Catalogue Tools & Mandatory Close */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {lastBatchSnapshot && (
+            <button
+              type="button"
+              data-testid="admin-undo-batch-btn"
+              onClick={handleUndoLastBatch}
+              className="px-2 py-1 rounded-[6px] alteria-type-control text-[10px] uppercase bg-[#f5b942]/20 text-[#fde68a] border border-[#f5b942]/60 hover:bg-[#f5b942]/30 flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              title="Undo last item or batch property update"
+            >
+              <Undo2 size={10} />
+              <span>Undo ({lastBatchSnapshot.length})</span>
+            </button>
+          )}
           <button
             type="button"
-            data-testid="admin-switch-to-datasets-btn"
-            onClick={() => switchAdminView('datasets')}
-            className="px-2 py-0.5 rounded-[5px] text-[9px] font-bold uppercase bg-[#a78bfa]/16 text-[#ddd6fe] border border-[#a78bfa]/45 hover:bg-[#a78bfa]/26 cursor-pointer"
+            onClick={() => {
+              onAdminAction?.({ action: 'grant_gems', gems: 500 });
+              showToast('Granted +500 Gems');
+            }}
+            className="px-2 py-1 rounded-[6px] alteria-type-control text-[10px] uppercase bg-[#132548] text-[#fde68a] border border-[#f5b942]/45 hover:bg-[#1a3360] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            title="Grant +500 Gems to your account"
           >
-            DataSets
+            <span>+500</span>
+            <RedGemIcon className="w-3 h-3 shrink-0" />
           </button>
           <button
             type="button"
-            data-testid="admin-switch-to-worlds-btn"
-            onClick={() => switchAdminView('worlds')}
-            className="px-2 py-0.5 rounded-[5px] text-[9px] font-bold uppercase bg-[#38bdf8]/16 text-[#7dd3fc] border border-[#38bdf8]/45 hover:bg-[#38bdf8]/26 cursor-pointer"
+            data-testid="admin-clear-inventory-btn"
+            onClick={() => {
+              onAdminAction?.({ action: 'clear_inventory' });
+              showToast('Cleared inventory (retained Fist & Wrench)');
+            }}
+            className="px-2 py-1 rounded-[6px] alteria-type-control text-[10px] uppercase bg-[#f87171]/14 text-[#fca5a5] border border-[#f87171]/45 hover:bg-[#f87171]/25 hidden sm:inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            title="Clear inventory slots (keeps Fist & Wrench)"
           >
-            Server Worlds
+            <Trash2 size={10} />
+            <span>Clear Inv</span>
           </button>
-          <button
-            type="button"
-            data-testid="admin-switch-to-entities-btn"
-            onClick={() => switchAdminView('entities')}
-            className="px-2 py-0.5 rounded-[5px] text-[9px] font-bold uppercase bg-[#2dd4bf]/16 text-[#99f6e4] border border-[#2dd4bf]/45 hover:bg-[#2dd4bf]/26 cursor-pointer"
-          >
-            Entities
-          </button>
+          <WindowCloseButton
+            size="sm"
+            testId="admin-close-btn"
+            ariaLabel="Close Admin Panel"
+            onClick={onClose}
+          />
         </div>
       </div>
 
@@ -1298,6 +1208,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <div className="flex items-center gap-1.5 flex-wrap">
                 <button
                   type="button"
+                  data-testid="inspector-edit-texture-btn"
+                  onClick={() => {
+                    setTextureStudioItemId(inspectedItem.id);
+                    switchAdminView('textures');
+                  }}
+                  className="px-3 py-1.5 rounded-[7px] alteria-type-control text-xs uppercase bg-[#f5b942]/20 text-[#fde68a] border border-[#f5b942]/65 hover:bg-[#f5b942]/30 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Paintbrush size={12} />
+                  Edit Texture
+                </button>
+                <button
+                  type="button"
                   data-testid="inspector-grant-btn"
                   onClick={() => {
                     onAdminAction?.({
@@ -1665,7 +1587,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   { id: 'farmable', label: 'Farmables' },
                   { id: 'crop', label: 'Crops' },
                   { id: 'seed', label: 'Seeds' },
-                  { id: 'misc', label: 'Misc' },
                   { id: 'background', label: 'Walls' },
                   { id: 'interactive', label: 'Interactive' },
                   { id: 'wearable', label: 'Gear' },

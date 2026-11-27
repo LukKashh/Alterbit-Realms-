@@ -41,16 +41,12 @@ export class TerrainChunkCache {
   }
 
   /**
-   * Marks the chunk containing `(tx, ty)` as dirty (plus adjacent chunk if on a
-   * chunk border so neighboring visual bevels/bleeds stay accurate).
+   * Marks the chunk containing `(tx, ty)` and its 4 cardinal neighbor tiles as dirty
+   * so 4-way seamless tile borders and foreground-to-wall cast shadows stay accurate
+   * even across chunk boundaries.
    */
   markTileDirty(tx: number, ty: number): void {
-    const cx = Math.floor(tx / TERRAIN_CHUNK_TILES);
-    const cy = Math.floor(ty / TERRAIN_CHUNK_TILES);
-    const entry = this.chunks.get(this.key(cx, cy));
-    if (entry) {
-      entry.dirty = true;
-    }
+    this.markRegionDirty(tx - 1, ty - 1, tx + 1, ty + 1);
   }
 
   markRegionDirty(minTx: number, minTy: number, maxTx: number, maxTy: number): void {

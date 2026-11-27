@@ -264,7 +264,7 @@ import {
   sanitizeGameConfig,
 } from './config.ts';
 import { isWithinReach } from './rules.ts';
-import { AuthoritativeWorldStore } from '../../server/worldStore.ts';
+import { AuthoritativeWorldStore, resolvePrivilegedRole } from '../../server/worldStore.ts';
 
 test('player hitbox is strictly 0.8 wide x 1.75 tall with upscaled 60px tiles', () => {
   assert.ok(TILE_SIZE >= 55, 'TILE_SIZE must be upscaled for 25% larger scale');
@@ -1002,4 +1002,44 @@ test('Viewport orientation tracking and unified Player FOV Zoom baseline stay co
   assert.equal(resolveUnifiedViewScale(0.4), 0.75);
   assert.equal(resolveUnifiedViewScale(3.0), 2.25);
 });
+
+test('Username GOD is granted Administrator Role via exact case-insensitive match without affecting other usernames', () => {
+  // Exact-match privileged role resolver
+  assert.equal(resolvePrivilegedRole('player', { username: 'GOD' }), 'admin');
+  assert.equal(resolvePrivilegedRole('player', { username: 'god' }), 'admin');
+  assert.equal(resolvePrivilegedRole('player', { username: 'God' }), 'admin');
+  assert.equal(resolvePrivilegedRole('player', { username: 'GameDev' }), 'admin');
+  assert.equal(resolvePrivilegedRole('player', { email: 'puncisters@gmail.com' }), 'admin');
+
+  // Substrings / non-matching usernames remain regular players
+  assert.equal(resolvePrivilegedRole('player', { username: 'GODLIKE' }), 'player');
+  assert.equal(resolvePrivilegedRole('player', { username: 'mygod' }), 'player');
+  assert.equal(resolvePrivilegedRole('player', { username: 'Explorer' }), 'player');
+
+  // AuthoritativeWorldStore grants GOD admin role on register/login and session lookup
+  const store = new AuthoritativeWorldStore();
+  const regOrLogin = store.registerAccount({
+    email: 'god_test@example.com',
+    username: 'GOD',
+    password: 'testpassword123',
+  });
+  const authResult = regOrLogin.ok
+    ? regOrLogin
+    : store.loginAccount({ identifier: 'GOD', password: 'testpassword123' });
+
+  assert.equal(authResult.ok, true);
+  if (authResult.ok) {
+    assert.equal(authResult.account.role, 'admin');
+    assert.equal(authResult.account.name.toUpperCase(), 'GOD');
+
+    const byToken = store.getAccountByToken(authResult.token);
+    assert.ok(byToken);
+    assert.equal(byToken?.role, 'admin');
+
+    // GOD can perform admin-only gameConfig updates
+    const cfgRes = store.updateGameConfig(authResult.account, store.getGameConfig());
+    assert.equal(cfgRes.ok, true);
+  }
+});
+
 

@@ -22,11 +22,18 @@ import {
   Briefcase,
   CheckCircle2,
   AlertCircle,
+  Wand2,
+  Sprout,
 } from 'lucide-react';
 import { WindowCloseButton } from './WindowCloseButton.tsx';
 
 export interface AdminWorldsBrowserProps {
   worlds?: WorldSummary[];
+  worldName?: string;
+  adminWorldEdit?: boolean;
+  onToggleAdminWorldEdit?: () => void;
+  onRebuildNexus?: () => void;
+  onGrowAllPlants?: () => void;
   onRefreshWorlds?: () => void;
   onWarpWorld?: (worldName: string) => void;
   onBackToMenu?: () => void;
@@ -73,10 +80,14 @@ function formatExactDate(ts?: number | null): string {
 
 export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
   worlds = [],
+  worldName,
+  adminWorldEdit = false,
+  onToggleAdminWorldEdit,
+  onRebuildNexus,
+  onGrowAllPlants,
   onRefreshWorlds,
   onWarpWorld,
   onBackToMenu,
-  onSwitchToCatalog,
   orientation = 'landscape',
   onClose,
 }) => {
@@ -803,15 +814,52 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
-          {onSwitchToCatalog && (
+          {onToggleAdminWorldEdit && (
             <button
               type="button"
-              onClick={onSwitchToCatalog}
-              className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#2dd4bf]/16 text-[#99f6e4] border border-[#2dd4bf]/50 hover:bg-[#2dd4bf]/26 flex items-center gap-1 cursor-pointer transition-colors"
-              title="Switch to Game Item Catalogue"
+              data-testid="admin-sysedit-toggle"
+              onClick={onToggleAdminWorldEdit}
+              title="Bypass world ownership & lock restrictions to edit any world freely"
+              className={`px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider border flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
+                adminWorldEdit
+                  ? 'bg-[#f5b942]/24 text-[#fde68a] border-[#f5b942]'
+                  : 'bg-[#132548] text-[#ecf6ff] border-[#2c537e] hover:border-[#38bdf8]/60'
+              }`}
             >
-              <Layers size={11} />
-              Item Catalogue
+              <Wand2 size={11} />
+              <span>{adminWorldEdit ? 'SysEdit ON' : 'SysEdit'}</span>
+            </button>
+          )}
+
+          {onGrowAllPlants && (
+            <button
+              type="button"
+              data-testid="admin-grow-all-btn"
+              onClick={() => {
+                onGrowAllPlants();
+                showNotice(`Matured all plants in ${worldName ?? 'current world'}`);
+              }}
+              className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#132548] text-[#6ee7b7] border border-[#34d399]/50 hover:bg-[#1a3360] flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+              title="Instantly mature all planted crops and trees in current world"
+            >
+              <Sprout size={11} />
+              <span>Grow All</span>
+            </button>
+          )}
+
+          {onRebuildNexus && (
+            <button
+              type="button"
+              data-testid="admin-rebuild-nexus-btn"
+              onClick={() => {
+                onRebuildNexus();
+                showNotice('Rebuilt NEXUS hub to latest Sci-Fi deck layout');
+              }}
+              className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#132548] text-[#7dd3fc] border border-[#38bdf8]/50 hover:bg-[#1a3360] flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+              title="Rebuild NEXUS hub to latest layout"
+            >
+              <RefreshCw size={11} />
+              <span>Rebuild NEXUS</span>
             </button>
           )}
 
@@ -819,7 +867,7 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
             type="button"
             onClick={fetchWorldsFromServer}
             disabled={loadingWorlds}
-            className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#38bdf8]/16 text-[#7dd3fc] border border-[#38bdf8]/50 hover:bg-[#38bdf8]/26 flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50"
+            className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase tracking-wider bg-[#38bdf8]/16 text-[#7dd3fc] border border-[#38bdf8]/50 hover:bg-[#38bdf8]/26 flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50 whitespace-nowrap"
             title="Refresh Server Worlds"
           >
             <RefreshCw size={11} className={loadingWorlds ? 'animate-spin' : ''} />
@@ -829,6 +877,7 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
           {onClose && (
             <WindowCloseButton
               size="sm"
+              testId="admin-close-btn"
               ariaLabel="Close Server Worlds Browser"
               onClick={onClose}
             />

@@ -3,6 +3,7 @@ import type { WorldEntityDescriptor } from '../game/network.ts';
 import { getItemIconUrl } from '../game/pixelArt.ts';
 import type { DeviceOrientation } from '../game/orientation.ts';
 import { WindowCloseButton } from './WindowCloseButton.tsx';
+import { RedGemIcon } from './RedGemIcon.tsx';
 import {
   ArrowLeft,
   Compass,
@@ -12,6 +13,7 @@ import {
   RefreshCw,
   Search,
   Sparkles,
+  Trash2,
   User,
   Users,
   X,
@@ -32,6 +34,8 @@ export interface AdminEntityPanelProps {
   coords?: { tx: number; ty: number };
   entitiesSnapshot?: WorldEntitiesSnapshot | null;
   onRefreshEntities?: () => void;
+  onGrantGems?: () => void;
+  onClearInventory?: () => void;
   onTeleportEntity?: (opts: {
     entityKind: 'player' | 'npc';
     entityId: string;
@@ -49,6 +53,8 @@ export const AdminEntityPanel: React.FC<AdminEntityPanelProps> = ({
   coords,
   entitiesSnapshot,
   onRefreshEntities,
+  onGrantGems,
+  onClearInventory,
   onTeleportEntity,
   orientation = 'landscape',
   onBackToMenu,
@@ -185,7 +191,35 @@ export const AdminEntityPanel: React.FC<AdminEntityPanelProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {onGrantGems && (
+            <button
+              type="button"
+              data-testid="admin-entity-grant-gems-btn"
+              onClick={() => {
+                onGrantGems();
+                setStatusToast('Granted +500 Gems');
+              }}
+              className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-[#132548] text-[#fde68a] border border-[#f5b942]/45 hover:bg-[#1a3360] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            >
+              <span>+500</span>
+              <RedGemIcon className="w-3 h-3 shrink-0" />
+            </button>
+          )}
+          {onClearInventory && (
+            <button
+              type="button"
+              data-testid="admin-clear-inventory-btn"
+              onClick={() => {
+                onClearInventory();
+                setStatusToast('Cleared inventory (retained Fist & Wrench)');
+              }}
+              className="px-2 py-1 rounded-[6px] text-[10px] font-bold uppercase bg-[#f87171]/14 text-[#fca5a5] border border-[#f87171]/45 hover:bg-[#f87171]/25 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            >
+              <Trash2 size={10} />
+              <span>Clear Inv</span>
+            </button>
+          )}
           <span
             data-testid="admin-entity-self-coords"
             className="px-2 py-1 rounded-[6px] text-[10px] font-mono font-bold bg-[#052e16]/85 text-[#6ee7b7] border border-[#34d399]/60 inline-flex items-center gap-1 whitespace-nowrap"

@@ -16,14 +16,15 @@ import {
   type WorldSummary,
 } from './game/network.ts';
 import { getItemDef, ITEM_IDS, type PlayerStatKey } from './game/catalog.ts';
+import { TILE_SIZE } from './game/constants.ts';
 import {
-  DEFAULT_VIEW_SCALE,
-  MAX_PLAYER_ZOOM,
-  MIN_PLAYER_ZOOM,
-  TILE_SIZE,
-} from './game/constants.ts';
-import { resolveUnifiedViewScale, useViewportOrientation } from './game/orientation.ts';
+  clampZoomViewIndex,
+  DEFAULT_ZOOM_VIEW,
+  useViewportOrientation,
+  type ZoomViewIndex,
+} from './game/orientation.ts';
 import { cloneGameConfig, DEFAULT_GAME_CONFIG, type GameConfig } from './game/config.ts';
+import { syncLiveTextureOverrides } from './game/textureOverrides.ts';
 import { sortInventorySlots } from './game/rules.ts';
 import type { EquippedWearables } from './game/pixelArt.ts';
 import { TitleScreen } from './components/TitleScreen.tsx';
@@ -57,7 +58,7 @@ export interface SystemLogEntry {
 }
 
 const TOKEN_STORAGE_KEY = 'blockgrove_auth_token';
-const ZOOM_STORAGE_KEY = 'bg_player_zoom';
+const ZOOM_VIEW_STORAGE_KEY = 'alteria_zoom_view_index';
 
 function makeTxId(): string {
   return `tx_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -184,16 +185,16 @@ export default function App() {
   const [adminWorldEdit, setAdminWorldEdit] = useState<boolean>(false);
   const [adminBrushItemId, setAdminBrushItemId] = useState<number | null>(null);
   const orientation = useViewportOrientation();
-  const [viewZoom, setViewZoom] = useState<number>(() => {
+  const [zoomViewIndex, setZoomViewIndex] = useState<ZoomViewIndex>(() => {
     try {
-      const saved = Number(localStorage.getItem(ZOOM_STORAGE_KEY));
-      if (Number.isFinite(saved) && saved >= MIN_PLAYER_ZOOM && saved <= MAX_PLAYER_ZOOM) {
-        return resolveUnifiedViewScale(saved, DEFAULT_VIEW_SCALE);
+      const saved = Number(localStorage.getItem(ZOOM_VIEW_STORAGE_KEY));
+      if (Number.isFinite(saved) && saved >= 1 && saved <= 5) {
+        return clampZoomViewIndex(saved);
       }
     } catch {
       // ignore storage errors
     }
-    return DEFAULT_VIEW_SCALE;
+    return DEFAULT_ZOOM_VIEW;
   });
   const [contextAction, setContextAction] = useState<SmartContextAction | null>(null);
   const [showGhostPreview, setShowGhostPreview] = useState<boolean>(() => {
@@ -369,14 +370,17 @@ export default function App() {
     }
   }, [appState]);
   useEffect(() => {
-    const unified = resolveUnifiedViewScale(viewZoom, DEFAULT_VIEW_SCALE);
-    engineRef.current?.setPlayerZoomScale(unified);
+    engineRef.current?.setZoomViewIndex(zoomViewIndex);
     try {
-      localStorage.setItem(ZOOM_STORAGE_KEY, String(unified));
+      localStorage.setItem(ZOOM_VIEW_STORAGE_KEY, String(zoomViewIndex));
     } catch {
       // ignore storage errors
     }
-  }, [viewZoom, orientation]);
+  }, [zoomViewIndex, orientation]);
+
+  useEffect(() => {
+    syncLiveTextureOverrides(gameConfig);
+  }, [gameConfig]);
 
   useEffect(() => {
     engineRef.current?.setVaultboxPlacementMode(vaultboxPlacementActive);
@@ -490,7 +494,7 @@ export default function App() {
       onContextActionChange: (action) => setContextAction(action),
     });
     engineRef.current = engine;
-    engine.setPlayerZoomScale(viewZoom);
+    engine.setZoomViewIndex(zoomViewIndex);
     engine.setCanvasHelpers({ showGhostPreview, showReachRing });
     engine.setMode('title');
 
@@ -1458,10 +1462,8 @@ export default function App() {
             socketRef.current?.send({ type: 'admin_teleport_entity', ...opts })
           }
           orientation={orientation}
-          viewZoom={viewZoom}
-          onChangeViewZoom={(nextZoom) =>
-            setViewZoom(resolveUnifiedViewScale(nextZoom, DEFAULT_VIEW_SCALE))
-          }
+          zoomViewIndex={zoomViewIndex}
+          onChangeZoomView={(nextView) => setZoomViewIndex(clampZoomViewIndex(nextView))}
           contextAction={contextAction}
           onTriggerContextAction={() => engineRef.current?.triggerContextAction()}
           showGhostPreview={showGhostPreview}

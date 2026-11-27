@@ -19,7 +19,7 @@ import { canPlaceTile, tileIndexIn } from '../src/game/rules.ts';
 import { generateWorld } from '../src/game/worldGen.ts';
 import { AuthoritativeWorldStore } from '../server/worldStore.ts';
 
-test('40 Farmablocks registry synced with exact tier drops and 950..989 converted to Miscellaneous', () => {
+test('40 Farmablocks registry synced with exact tier self-drops and 950..989 Misc items completely removed', () => {
   assert.equal(FARMABLE_SPECS.length, 40);
 
   const ids = new Set<number>();
@@ -40,20 +40,15 @@ test('40 Farmablocks registry synced with exact tier drops and 950..989 converte
     const blockDef = CATALOG[spec.id];
     const miscDef = CATALOG[spec.seedId];
     assert.ok(blockDef, `Missing catalog block for ${spec.name}`);
-    assert.ok(miscDef, `Missing catalog misc item for ${spec.name}`);
+    assert.equal(miscDef, undefined, `Removed Misc item #${spec.seedId} must not exist in CATALOG`);
     assert.equal(blockDef.category, 'farmable');
     assert.equal(blockDef.seedId, undefined);
     assert.equal(blockDef.treeHarvestYield, undefined);
-    assert.equal(miscDef.category, 'misc');
-    assert.equal(miscDef.placeable, false);
-    assert.equal(miscDef.producesTileId, undefined);
-    assert.equal(miscDef.wearableSlot, undefined);
     assert.equal(blockDef.hardness, spec.hardness);
     assert.equal(blockDef.gemValue, spec.gemValue);
     assert.equal(blockDef.xpValue, spec.xpValue);
     assert.deepEqual(blockDef.drops, [
       { itemId: spec.id, chance: spec.blockDropRate, minQty: 1, maxQty: 1 },
-      { itemId: spec.seedId, chance: spec.seedDropRate, minQty: 1, maxQty: 1 },
     ]);
     assert.equal(isFarmableSeed(spec.seedId), false);
     assert.equal(isFarmableMiscItem(spec.seedId), true);
@@ -200,7 +195,7 @@ test('Seed Pots cost 500 Gems with no crafting recipe and 950..989 Miscellaneous
   assert.equal(placePot.ok, true);
   assert.equal(joined.world.state.fg[tileIndexIn(joined.world.state, tx, ty)], ITEM_IDS.SEED_POT);
 
-  // Converted Farmablock specimen (#950) is Miscellaneous (non-placeable) even on a Seed Pot
+  // Removed Farmablock Misc specimen ID (#950) cannot be placed even on a Seed Pot
   const tryMiscPlace = store.handlePlaceTile(
     joined.world,
     relogin.account,
@@ -209,7 +204,7 @@ test('Seed Pots cost 500 Gems with no crafting recipe and 950..989 Miscellaneous
     ty
   );
   assert.equal(tryMiscPlace.ok, false);
-  assert.match(tryMiscPlace.reason ?? '', /cannot be placed/i);
+  assert.match(tryMiscPlace.reason ?? '', /cannot be placed|unknown item|out of stock/i);
 
   // Farmablock itself (#900) remains placeable beside the pot
   const placeBlock = store.handlePlaceTile(

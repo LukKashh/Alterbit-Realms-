@@ -732,58 +732,100 @@ function buildDefaultNakedPartTextures(): CharacterPartTextures {
 
   // ============================================================================
   // 3. TORSO SUB-LAYER (16x18 texels = 32x36 px)
-  // Broad, sturdy bare chest (16 texels = 32px wide) with a recessed neck column (y = 0..2)
-  // merged into the upper collarbone socket (y = 1). At default rest, the Head sits right on top
-  // of the Torso (covering y = 0..1), and the neck area becomes viewable only with movement!
+  // Compact athletic taper: refined 14-texel shoulders/chest (y = 1..6) with tucked neck (y = 0..2),
+  // visibly narrowed 10-texel waist/belly (y = 7..10), soft 12-texel iliac hip crest (y = 11..13),
+  // and arched leg-socket cutouts tapering to a distinct 6-texel sculpted crotch/pelvis (y = 14..17).
   // ============================================================================
   const buildTorso = (variant: TorsoVariant): HTMLCanvasElement => {
     const t = createTexelBuffer(16, 18);
     const shift = variant === 'twist' ? 1 : 0;
 
-    // 0) Tucked/merged neck area integrated into top center of Torso (x = 5..10, y = 0..2)
-    // Covered by the Head's chin at default resting state; revealed dynamically when moving/jumping/tilting!
+    // Helper to stamp a horizontal contoured body row with 1px ink outline on both outer edges
+    const span = (y: number, x0: number, x1: number, baseColor: string, outline = true) => {
+      if (outline) {
+        t.set(x0, y, INK);
+        t.set(x1, y, INK);
+        if (x1 - x0 > 1) {
+          t.fill(x0 + 1, y, x1 - x0 - 1, 1, baseColor);
+        }
+      } else {
+        t.fill(x0, y, x1 - x0 + 1, 1, baseColor);
+      }
+    };
+
+    // 0) Tucked neck column integrated into top center of Torso (x = 5..10, y = 0..2)
+    // Covered by the Head's chin at default resting state; revealed dynamically on motion/tilt!
     t.fill(5, 0, 6, 3, INK);
     t.fill(6, 0, 4, 2, SKIN.shade);
     t.fill(6, 0, 2, 2, SKIN.warm);
 
-    // 1) Broad squared upper chest & shoulder girdle (x = 0..16, y = 1..10, 32px wide!)
-    t.chamferBox(0, 1, 16, 9, SKIN.mid, SKIN.lit, SKIN.warm, 1);
+    // 1) Refined 14-texel upper chest & shoulder girdle (x = 1..14, y = 1..6)
+    t.fill(2, 1, 12, 1, INK);
+    span(2, 1, 14, SKIN.mid);
+    span(3, 1, 14, SKIN.mid);
+    span(4, 1, 14, SKIN.mid);
+    span(5, 1, 14, SKIN.mid);
+    span(6, 2, 13, SKIN.mid);
+    // Clean shoulder chamfer corners
+    t.set(1, 2, INK);
+    t.set(14, 2, INK);
+    t.set(2, 6, INK);
+    t.set(13, 6, INK);
+
+    // 2) Visibly narrowed 10-texel athletic waist & belly (x = 3..12, y = 7..10)
+    span(7, 3, 12, SKIN.mid);
+    span(8, 3, 12, SKIN.mid);
+    span(9, 3, 12, SKIN.mid);
+    span(10, 3, 12, SKIN.mid);
+
+    // 3) Soft 12-texel iliac hip crest transitioning into arched leg sockets (y = 11..13)
+    span(11, 2, 13, SKIN.mid);
+    span(12, 2, 13, SKIN.mid);
+    span(13, 3, 12, SKIN.mid);
+
+    // 4) Sculpted lower pelvis & crotch taper with clean arched hip cutouts (y = 14..17)
+    span(14, 4, 11, SKIN.warm);
+    span(15, 5, 10, SKIN.warm);
+    span(16, 5, 10, SKIN.shade);
+    t.fill(6, 17, 4, 1, INK);
+
     // Collarbone throat transition pocket where tucked neck merges into chest
     t.fill(6, 1, 4, 1, SKIN.shade);
     t.fill(6, 2, 4, 1, SKIN.warm);
 
-    // 2) Compact, sturdy ribcage, waist & pelvis hip block (x = 1..15, y = 8..18, 28px wide!)
-    t.chamferBox(1, 8, 14, 10, SKIN.mid, SKIN.hi, SKIN.shade, 1);
+    // Upper-chest directional light & sculpted pectoral plates
+    t.fill(2, 2, 4, 1, SKIN.lit);
+    t.fill(10, 2, 3, 1, SKIN.hi);
+    t.fill(3, 2, 2, 1, SKIN.spec);
+    t.fill(2 + shift, 3, 5, 3, SKIN.lit);
+    t.fill(8 + shift, 3, 4, 3, SKIN.hi);
+    // Subtle pectoral underside & sternum crease
+    t.fill(3 + shift, 6, 4, 1, SKIN.warm);
+    t.fill(8 + shift, 6, 4, 1, SKIN.shade);
+    t.fill(7 + shift, 3, 1, 7, SKIN.warm);
 
-    // Seamless interior merge between upper chest and lower torso/pelvis
-    t.fill(2, 7, 12, 3, SKIN.mid);
-    t.fill(2, 2, 4, 2, SKIN.lit);
-    t.fill(10, 2, 3, 2, SKIN.hi);
-    t.fill(3, 2, 3, 1, SKIN.spec);
+    // Tapered athletic belly, obliques & navel shading (y = 7..10)
+    t.fill(4, 7, 1, 4, SKIN.lit); // left oblique rim light
+    t.fill(11, 7, 1, 4, SKIN.shade); // right oblique shadow
+    t.fill(5 + shift, 7, 2, 2, SKIN.lit);
+    t.fill(8 + shift, 7, 2, 2, SKIN.hi);
+    t.fill(5 + shift, 9, 2, 1, SKIN.hi);
+    t.fill(8 + shift, 9, 2, 1, SKIN.mid);
+    t.set(7 + shift, 10, SKIN.deep); // subtle navel
 
-    // Chiseled pectoral plates (squared pixel planes, not round)
-    t.fill(2 + shift, 3, 5, 4, SKIN.lit);
-    t.fill(8 + shift, 3, 5, 4, SKIN.hi);
-    // Lower pectoral shadow line & sternum
-    t.fill(2 + shift, 7, 5, 1, SKIN.warm);
-    t.fill(8 + shift, 7, 5, 1, SKIN.shade);
-    t.fill(7 + shift, 3, 1, 9, SKIN.warm);
-
-    // Structured abdominal blocks
-    t.fill(4 + shift, 9, 3, 2, SKIN.lit);
-    t.fill(8 + shift, 9, 3, 2, SKIN.hi);
-    t.fill(4 + shift, 11, 3, 1, SKIN.warm);
-    t.fill(8 + shift, 11, 3, 1, SKIN.warm);
-    t.fill(4 + shift, 12, 3, 2, SKIN.hi);
-    t.fill(8 + shift, 12, 3, 2, SKIN.mid);
-
-    // Navel & pelvis hip socket line
-    t.set(7 + shift, 14, SKIN.deep);
-    t.fill(2, 15, 12, 1, SKIN.warm);
-    t.fill(3, 16, 10, 1, SKIN.shade);
+    // Soft iliac hip contour & pelvic V-lines (y = 11..15)
+    t.fill(3, 11, 3, 2, SKIN.hi);
+    t.fill(10, 11, 3, 2, SKIN.warm);
+    t.fill(6 + shift, 11, 4, 2, SKIN.mid);
+    t.fill(4, 13, 3, 1, SKIN.warm);
+    t.fill(9, 13, 3, 1, SKIN.shade);
+    t.fill(5, 14, 3, 1, SKIN.warm);
+    t.fill(8, 14, 3, 1, SKIN.shade);
+    t.fill(6, 15, 4, 1, SKIN.shade);
+    t.fill(6, 16, 4, 1, SKIN.deep);
 
     if (variant === 'stretch') {
-      t.fill(3, 2, 10, 3, SKIN.lit);
+      t.fill(3, 2, 10, 2, SKIN.lit);
     }
     return t.toCanvas();
   };
@@ -1048,23 +1090,23 @@ export function computeModularPlayerRig(
   // At idle rest, headBobY = 0 relative to torsoBobY so the head sits flush on top of the Torso with neck tucked inside!
   let headBobY = 0;
 
-  // Shoulder sockets on the lateral edges of the 32px-wide Torso (x = -16..+16, y = -44).
+  // Shoulder sockets tucked flush against the refined 14-texel (28px) upper chest (x = -14..+14, y = -44).
   const baseShoulderY = -44 + torsoBobY * 0.9;
-  let frontHandX = -12;
+  let frontHandX = -10.5;
   let frontHandY = baseShoulderY;
   let frontHandAngle = -0.04 - breath * 0.03;
 
-  let backHandX = 12;
+  let backHandX = 10.5;
   let backHandY = baseShoulderY;
   let backHandAngle = 0.04 + breath * 0.03;
 
-  // Compact hip sockets overlapping into the bottom of the 28px-wide Pelvis (y = -15).
+  // Compact hip sockets nested neatly into the arched pelvic cutouts (y = -15).
   // With Foot height = 18px (9 texels) and pivotY = 3, y = -15 places the top cuff at -18 and sole flush at 0!
-  let frontFootX = -6;
+  let frontFootX = -5;
   let frontFootY = -15;
   let frontFootAngle = 0;
 
-  let backFootX = 6;
+  let backFootX = 5;
   let backFootY = -15;
   let backFootAngle = 0;
 
@@ -1095,14 +1137,14 @@ export function computeModularPlayerRig(
     backFootVariant =
       -stride > 0.3 ? 'stride_fwd' : -stride < -0.3 ? 'stride_back' : 'stand';
 
-    // Opposing arm pendulums rotating from the overlapping shoulder sockets
-    frontHandX = -11 - stride * 2.2 * speedRatio;
+    // Opposing arm pendulums rotating from the tightened shoulder sockets
+    frontHandX = -10 - stride * 2.2 * speedRatio;
     frontHandY = -44 + torsoBobY;
     frontHandAngle = stride * 0.52 * speedRatio;
     frontHandVariant =
       stride < -0.25 ? 'swing_fwd' : stride > 0.25 ? 'swing_back' : 'rest';
 
-    backHandX = 11 + stride * 2.2 * speedRatio;
+    backHandX = 10 + stride * 2.2 * speedRatio;
     backHandY = -44 + torsoBobY;
     backHandAngle = -stride * 0.48 * speedRatio;
     backHandVariant =
@@ -1119,14 +1161,14 @@ export function computeModularPlayerRig(
       torsoAngle = -0.04;
       headAngle = -0.07;
       headBobY = -2.8; // Upward jump stretch reveals the neck column cleanly
-      frontHandX = -12;
-      backHandX = 12;
+      frontHandX = -10.5;
+      backHandX = 10.5;
       frontHandY = -45;
       backHandY = -45;
       frontHandAngle = -0.82;
       backHandAngle = -0.92;
-      frontFootX = -6;
-      backFootX = 6;
+      frontFootX = -5;
+      backFootX = 5;
       frontFootY = -17;
       backFootY = -16;
       frontFootAngle = 0.16;
@@ -1142,14 +1184,14 @@ export function computeModularPlayerRig(
       torsoAngle = 0.05;
       headAngle = 0.07;
       headBobY = -2.2; // Airborne fall extension reveals subtle neck articulation
-      frontHandX = -12;
-      backHandX = 12;
+      frontHandX = -10.5;
+      backHandX = 10.5;
       frontHandY = -44;
       backHandY = -44;
       frontHandAngle = -1.08;
       backHandAngle = 0.65;
-      frontFootX = -7;
-      backFootX = 7;
+      frontFootX = -5.5;
+      backFootX = 5.5;
       frontFootY = -16;
       backFootY = -17;
       frontFootAngle = -0.14;
@@ -1508,57 +1550,90 @@ function buildWearableCanvas(itemId: number): HTMLCanvasElement | null {
     }
 
     case 406: {
-      // Astro Suit Torso Cuirass (16x18 texels = 32x36px, aligns 1:1 over redesigned torso bone)
+      // Astro Suit Torso Cuirass (16x18 texels = 32x36px, contoured 1:1 over compact athletic torso)
       const b = createTexelBuffer(16, 18);
-      // Main pearl-white upper chestplate & shoulders starting flush at y = 1
-      b.chamferBox(0, 1, 16, 11, '#e2e8f0', '#ffffff', '#94a3b8', 1);
-      // Pressurized neck collar ring sealing the tucked neck column at top (x = 4..12, y = 0..3)
+      const span = (y: number, x0: number, x1: number, fillCol: string) => {
+        b.set(x0, y, INK);
+        b.set(x1, y, INK);
+        if (x1 - x0 > 1) b.fill(x0 + 1, y, x1 - x0 - 1, 1, fillCol);
+      };
+
+      // Pressurized neck collar ring sealing the tucked neck column at top (x = 4..11, y = 0..2)
       b.fill(4, 0, 8, 3, INK);
       b.fill(5, 1, 6, 2, '#cbd5e1');
       b.fill(7, 2, 2, 1, '#22d3ee');
 
-      // Abdominal & pelvic armor covering lower torso block cleanly down to y = 17
-      b.chamferBox(1, 10, 14, 8, '#cbd5e1', '#f8fafc', '#64748b', 1);
-      b.fill(2, 9, 12, 3, '#e2e8f0');
+      // Refined 14-texel pearl-white upper chestplate (x = 1..14, y = 1..6)
+      b.fill(2, 1, 12, 1, INK);
+      span(2, 1, 14, '#e2e8f0');
+      span(3, 1, 14, '#e2e8f0');
+      span(4, 1, 14, '#e2e8f0');
+      span(5, 1, 14, '#e2e8f0');
+      span(6, 2, 13, '#cbd5e1');
+      b.fill(2, 2, 4, 1, '#ffffff');
+      b.fill(10, 2, 3, 1, '#f8fafc');
+
+      // Tapered 10-texel waist thermal under-suit & armored core (x = 3..12, y = 7..10)
+      span(7, 3, 12, '#cbd5e1');
+      span(8, 3, 12, '#cbd5e1');
+      span(9, 3, 12, '#94a3b8');
+      span(10, 3, 12, '#94a3b8');
+      // Dark-slate athletic side flex ribs along the narrowed waist
+      b.fill(4, 7, 1, 4, '#475569');
+      b.fill(11, 7, 1, 4, '#334155');
 
       // Charcoal shoulder harness straps descending from collar toward chest console
-      b.fill(1, 2, 2, 6, '#334155');
-      b.fill(13, 2, 2, 6, '#334155');
-      b.fill(2, 7, 2, 2, '#475569');
-      b.fill(12, 7, 2, 2, '#475569');
+      b.fill(2, 2, 2, 4, '#334155');
+      b.fill(12, 2, 2, 4, '#334155');
 
-      // Center chest life-support computer box (x = 4..11, y = 5..11)
-      b.chamferBox(4, 5, 8, 6, '#f8fafc', '#ffffff', '#94a3b8', 1);
-      b.fill(6, 6, 4, 2, '#06b6d4');
-      b.fill(6, 6, 2, 1, '#cffafe');
-      b.set(6, 8, '#22d3ee');
-      b.set(9, 8, '#22d3ee');
+      // Center chest life-support computer box (x = 4..11, y = 4..9)
+      b.chamferBox(4, 4, 8, 6, '#f8fafc', '#ffffff', '#94a3b8', 1);
+      b.fill(6, 5, 4, 2, '#06b6d4');
+      b.fill(6, 5, 2, 1, '#cffafe');
+      b.set(6, 7, '#22d3ee');
+      b.set(9, 7, '#22d3ee');
 
-      // Lower waist utility belt, side pouches & hip seam overlap (y = 13..17)
-      b.fill(1, 13, 14, 4, '#334155');
-      b.chamferBox(1, 13, 4, 4, '#475569', '#94a3b8', '#1e293b', 1);
-      b.chamferBox(11, 13, 4, 4, '#475569', '#94a3b8', '#1e293b', 1);
-      b.fill(6, 13, 4, 3, INK);
-      b.fill(7, 14, 2, 1, '#cbd5e1');
-      b.set(2, 16, '#22d3ee');
-      b.set(13, 16, '#22d3ee');
+      // Contoured 12-texel utility hip belt & side pouches (y = 11..13)
+      span(11, 2, 13, '#334155');
+      span(12, 2, 13, '#475569');
+      span(13, 3, 12, '#334155');
+      b.fill(3, 11, 2, 2, '#64748b');
+      b.fill(11, 11, 2, 2, '#64748b');
+      b.fill(6, 11, 4, 2, INK);
+      b.fill(7, 11, 2, 1, '#cbd5e1');
+      b.set(3, 12, '#22d3ee');
+      b.set(12, 12, '#22d3ee');
+
+      // Sculpted armored pelvic codpiece tapering to 6-texel base (y = 14..17)
+      span(14, 4, 11, '#cbd5e1');
+      span(15, 5, 10, '#e2e8f0');
+      span(16, 5, 10, '#64748b');
+      b.fill(6, 17, 4, 1, INK);
+      b.fill(7, 14, 2, 2, '#f8fafc');
 
       canvas = b.toCanvas();
       break;
     }
 
     case 407: {
-      // Astro Pants Waistband & Pelvic Armor Overlay (16x18 texels, seals compact legs cleanly into torso)
+      // Astro Pants Waistband & Pelvic Armor Overlay (16x18 texels, follows sculpted athletic pelvis)
       const b = createTexelBuffer(16, 18);
-      b.fill(1, 12, 14, 6, INK);
-      b.fill(2, 13, 12, 2, '#334155');
-      b.fill(2, 13, 12, 1, '#475569');
-      b.fill(6, 13, 4, 2, '#cbd5e1'); // metallic belt buckle
-      b.fill(2, 15, 12, 2, '#e2e8f0'); // padded trouser hip girdle
-      b.fill(2, 16, 5, 1, '#cbd5e1');
-      b.fill(9, 16, 5, 1, '#94a3b8');
-      b.set(3, 14, '#22d3ee');
-      b.set(12, 14, '#22d3ee');
+      const span = (y: number, x0: number, x1: number, fillCol: string) => {
+        b.set(x0, y, INK);
+        b.set(x1, y, INK);
+        if (x1 - x0 > 1) b.fill(x0 + 1, y, x1 - x0 - 1, 1, fillCol);
+      };
+      b.fill(3, 10, 10, 1, INK);
+      span(11, 2, 13, '#334155');
+      span(12, 2, 13, '#475569');
+      b.fill(6, 11, 4, 2, '#cbd5e1'); // metallic belt buckle
+      b.set(4, 12, '#22d3ee');
+      b.set(11, 12, '#22d3ee');
+      span(13, 3, 12, '#e2e8f0'); // padded trouser hip girdle
+      span(14, 4, 11, '#cbd5e1');
+      span(15, 5, 10, '#e2e8f0');
+      span(16, 5, 10, '#94a3b8');
+      b.fill(6, 17, 4, 1, INK);
       canvas = b.toCanvas();
       break;
     }

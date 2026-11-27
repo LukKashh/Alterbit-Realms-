@@ -12,6 +12,7 @@ import {
   ACHIEVEMENTS,
   FURNACE_RECIPES,
   GEM_STORE_LISTINGS,
+  rollStoreRandomPool,
   getItemDef,
   getFarmablesByBranch,
   isFarmableSeed,
@@ -270,6 +271,21 @@ export function isEphemeralTestWorldName(name: string): boolean {
 
 const SHIRT_PALETTE = ['#3f8fd9', '#d95b43', '#49a863', '#c99334', '#8e63c9', '#38a3a5'];
 const MAX_OWNED_WORLD_PLAYERS = 10;
+
+const PRIVILEGED_ADMIN_EMAILS = new Set<string>(['puncisters@gmail.com']);
+const PRIVILEGED_ADMIN_USERNAMES = new Set<string>(['gamedev', 'god']);
+
+export function resolvePrivilegedRole(
+  currentRole: UserRole | undefined,
+  identity: { email?: string; username?: string }
+): UserRole {
+  if (currentRole === 'admin') return 'admin';
+  const normalizedEmail = (identity.email ?? '').trim().toLowerCase();
+  const normalizedUsername = (identity.username ?? '').trim().toLowerCase();
+  if (normalizedEmail && PRIVILEGED_ADMIN_EMAILS.has(normalizedEmail)) return 'admin';
+  if (normalizedUsername && PRIVILEGED_ADMIN_USERNAMES.has(normalizedUsername)) return 'admin';
+  return 'player';
+}
 
 const DEFAULT_STATS: Record<PlayerStatKey, number> = {
   blocksBroken: 0,
@@ -572,6 +588,65 @@ export class AuthoritativeWorldStore {
         this.savePlayer(created);
       }
     }
+
+    this.enforcePrivilegedAdminRoles();
+  }
+
+  /**
+   * Ensures every existing credential and persisted player profile whose username or email
+   * is in the privileged Administrator list (e.g. GameDev, GOD) has role = 'admin' synced
+   * across local disk, Cloud SQL, and Firestore without altering passwords or player data.
+   */
+  private enforcePrivilegedAdminRoles() {
+    let credsChanged = false;
+    for (const cred of this.credentials) {
+      const targetRole = resolvePrivilegedRole(cred.role, {
+        email: cred.email,
+        username: cred.username,
+      });
+      if (targetRole === 'admin') {
+        if (cred.role !== 'admin') {
+          cred.role = 'admin';
+          credsChanged = true;
+        }
+        const acc = this.loadPlayerById(cred.accountId);
+        if (acc && acc.role !== 'admin') {
+          acc.role = 'admin';
+          this.savePlayer(acc);
+        }
+      }
+    }
+    if (credsChanged) {
+      this.saveCredentials();
+    }
+
+    // Also upgrade any persisted player JSON whose username is in the privileged admin set
+    // (covers accounts hydrated before credentials or created via legacy/OAuth paths).
+    try {
+      const files = fs.readdirSync(PLAYERS_DIR);
+      for (const file of files) {
+        if (!file.endsWith('.json')) continue;
+        const filePath = path.join(PLAYERS_DIR, file);
+        try {
+          const raw = JSON.parse(fs.readFileSync(filePath, 'utf8')) as PlayerAccount;
+          if (!raw?.id) continue;
+          const targetRole = resolvePrivilegedRole(raw.role, {
+            email: raw.email,
+            username: raw.name,
+          });
+          if (targetRole === 'admin' && raw.role !== 'admin') {
+            raw.role = 'admin';
+            const hydrated = this.hydrateAccountDefaults(raw);
+            this.players.set(hydrated.id, hydrated);
+            this.savePlayer(hydrated);
+          }
+        } catch {
+          // ignore unreadable player files
+        }
+      }
+    } catch {
+      // ignore if directory cannot be enumerated
+    }
   }
 
   private safeFileId(id: string): string {
@@ -732,7 +807,7 @@ export class AuthoritativeWorldStore {
 
   private hydrateAccountDefaults(acc: PlayerAccount): PlayerAccount {
     acc.email = acc.email ?? '';
-    acc.role = acc.role === 'admin' ? 'admin' : 'player';
+    acc.role = resolvePrivilegedRole(acc.role, { email: acc.email, username: acc.name });
     acc.equipped = acc.equipped ?? {};
     acc.stats = { ...DEFAULT_STATS, ...(acc.stats ?? {}) };
     acc.claimedAchievements = acc.claimedAchievements ?? [];
@@ -865,19 +940,20 @@ export class AuthoritativeWorldStore {
     }
 
     const accountId = `acc_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    const role: UserRole = resolvePrivilegedRole('player', { email, username });
     const cred: CredentialRecord = {
       accountId,
       email,
       username,
       usernameLower,
       passwordHash: this.hashPassword(password),
-      role: 'player',
+      role,
       createdAt: Date.now(),
     };
     this.credentials.push(cred);
     this.saveCredentials();
 
-    const account = this.createEmptyPlayerAccount(accountId, username, email, 'player');
+    const account = this.createEmptyPlayerAccount(accountId, username, email, role);
     this.players.set(accountId, account);
     this.savePlayer(account);
 
@@ -905,15 +981,28 @@ export class AuthoritativeWorldStore {
       return { ok: false, message: 'Invalid email/username or password.' };
     }
 
+    const effectiveRole = resolvePrivilegedRole(cred.role, {
+      email: cred.email,
+      username: cred.username,
+    });
+    if (cred.role !== effectiveRole) {
+      cred.role = effectiveRole;
+      this.saveCredentials();
+    }
+
     let account = this.loadPlayerById(cred.accountId);
     if (!account) {
-      account = this.createEmptyPlayerAccount(cred.accountId, cred.username, cred.email, cred.role);
+      account = this.createEmptyPlayerAccount(cred.accountId, cred.username, cred.email, effectiveRole);
       this.players.set(cred.accountId, account);
       this.savePlayer(account);
     } else {
-      account.role = cred.role;
+      const roleChanged = account.role !== effectiveRole;
+      account.role = effectiveRole;
       account.email = cred.email;
       account.name = cred.username;
+      if (roleChanged) {
+        this.savePlayer(account);
+      }
     }
 
     const token = crypto.randomBytes(24).toString('hex');
@@ -953,7 +1042,7 @@ export class AuthoritativeWorldStore {
         candidate = `${baseName.slice(0, Math.max(2, 16 - suffixStr.length))}${suffixStr}`;
       }
 
-      const role: UserRole = email === 'puncisters@gmail.com' ? 'admin' : 'player';
+      const role: UserRole = resolvePrivilegedRole('player', { email, username: candidate });
       cred = {
         accountId: fbAccountId,
         email,
@@ -965,12 +1054,23 @@ export class AuthoritativeWorldStore {
       };
       this.credentials.push(cred);
       this.saveCredentials();
-    } else if (email && cred.email !== email) {
-      cred.email = email;
-      if (email === 'puncisters@gmail.com') {
-        cred.role = 'admin';
+    } else {
+      let credChanged = false;
+      if (email && cred.email !== email) {
+        cred.email = email;
+        credChanged = true;
       }
-      this.saveCredentials();
+      const nextRole = resolvePrivilegedRole(cred.role, {
+        email: cred.email,
+        username: cred.username,
+      });
+      if (cred.role !== nextRole) {
+        cred.role = nextRole;
+        credChanged = true;
+      }
+      if (credChanged) {
+        this.saveCredentials();
+      }
     }
 
     let account = this.loadPlayerById(cred.accountId);
@@ -999,9 +1099,20 @@ export class AuthoritativeWorldStore {
     const cred = this.credentials.find((c) => c.accountId === sess.accountId);
     const acc = this.loadPlayerById(sess.accountId);
     if (!acc) return null;
+    const resolvedRole = resolvePrivilegedRole(cred?.role ?? acc.role, {
+      email: cred?.email ?? acc.email,
+      username: cred?.username ?? acc.name,
+    });
     if (cred) {
-      acc.role = cred.role;
+      if (cred.role !== resolvedRole) {
+        cred.role = resolvedRole;
+        this.saveCredentials();
+      }
       acc.email = cred.email;
+    }
+    if (acc.role !== resolvedRole) {
+      acc.role = resolvedRole;
+      this.savePlayer(acc);
     }
     return acc;
   }
@@ -3523,14 +3634,18 @@ export class AuthoritativeWorldStore {
     if (account.gems < listing.gemPrice) {
       return { ok: false, message: `Not enough Gems (need ${listing.gemPrice}).` };
     }
-    const fitCheck = this.canFitInventory(account, listing.grants);
+    const rolledDrops = listing.randomPool
+      ? rollStoreRandomPool(listing.randomPool)
+      : [];
+    const allGrants = [...listing.grants, ...rolledDrops];
+    const fitCheck = this.canFitInventory(account, allGrants);
     if (!fitCheck.ok) {
       return { ok: false, message: fitCheck.reason };
     }
 
     account.gems -= listing.gemPrice;
     account.processedTxIds.push(txId);
-    for (const grant of listing.grants) {
+    for (const grant of allGrants) {
       this.addInventory(account, grant.itemId, grant.qty);
     }
     account.stats.storePurchases = (account.stats.storePurchases ?? 0) + 1;
@@ -3538,6 +3653,15 @@ export class AuthoritativeWorldStore {
     account.level = leveled.level;
     account.xp = leveled.xp;
     this.savePlayer(account);
+    if (rolledDrops.length > 0) {
+      const rolledSummary = rolledDrops
+        .map((d) => `${d.qty}x ${getItemDef(d.itemId)?.name ?? `Item #${d.itemId}`}`)
+        .join(', ');
+      return {
+        ok: true,
+        notice: `Purchased ${listing.name}! Bonus drops: ${rolledSummary}`,
+      };
+    }
     return { ok: true, notice: `Purchased ${listing.name}!` };
   }
 

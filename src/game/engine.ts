@@ -7,7 +7,21 @@ import {
   PLAYER_WIDTH,
   TILE_SIZE,
 } from './constants.ts';
-import { resolveUnifiedViewScale } from './orientation.ts';
+import {
+  clampZoomViewIndex,
+  DEFAULT_ZOOM_VIEW,
+  resolveUniversalViewScale,
+  type ZoomViewIndex,
+} from './orientation.ts';
+import {
+  getTileJoinGroup,
+  getTileJoinMode,
+  isRecessedBackgroundWall,
+  subscribeTextureUpdates,
+  syncLiveTextureOverrides,
+} from './textureOverrides.ts';
+import { preloadEnhancedGeneratorSprites } from './generatorSprites.ts';
+import { COSMIC_CANVAS_FONTS } from './uiTheme.ts';
 import { CATALOG, getItemDef, isCropSeed, ITEM_IDS } from './catalog.ts';
 import {
   cloneGameConfig,
@@ -264,6 +278,8 @@ export class BlockgroveEngine {
   private gameConfig: GameConfig = cloneGameConfig(DEFAULT_GAME_CONFIG);
   private viewScale = DEFAULT_VIEW_SCALE;
   private playerZoomScale = DEFAULT_VIEW_SCALE;
+  private zoomViewIndex: ZoomViewIndex = DEFAULT_ZOOM_VIEW;
+  private unsubscribeTextures: (() => void) | null = null;
   private adminWorldEdit = false;
   private adminBrushItemId: number | null = null;
 
@@ -376,6 +392,11 @@ export class BlockgroveEngine {
     this.resizeObserver.observe(this.container);
     this.handleResize();
 
+    this.unsubscribeTextures = subscribeTextureUpdates(() => {
+      this.terrainChunks.invalidateAll();
+    });
+    preloadEnhancedGeneratorSprites();
+
     this.bindEvents();
     this.lastFrameMs = performance.now();
     this.rafId = requestAnimationFrame(this.loop);
@@ -450,6 +471,8 @@ export class BlockgroveEngine {
     this.canvas.removeEventListener('pointerdown', this.onPointerDown);
     window.removeEventListener('pointerup', this.onPointerUp);
     window.removeEventListener('pointercancel', this.onPointerUp);
+    this.unsubscribeTextures?.();
+    this.unsubscribeTextures = null;
     this.terrainChunks.dispose();
     this.canvas.remove();
   }
@@ -789,8 +812,23 @@ export class BlockgroveEngine {
     return this.playerZoomScale;
   }
 
+  public getZoomViewIndex(): ZoomViewIndex {
+    return this.zoomViewIndex;
+  }
+
   public getEffectiveViewScale(): number {
     return this.viewScale;
+  }
+
+  /**
+   * Instant frame-cut switch between the 5 discrete FOV zoom views (1..5),
+   * anchored to View 2 (System Standard Default = 1.00x).
+   */
+  public setZoomViewIndex(viewIndex: ZoomViewIndex) {
+    const next = clampZoomViewIndex(viewIndex);
+    this.zoomViewIndex = next;
+    this.applyEffectiveViewScale();
+    this.snapCameraToPlayer();
   }
 
   public setPlayerZoomScale(scale: number) {
@@ -803,14 +841,19 @@ export class BlockgroveEngine {
   }
 
   private applyEffectiveViewScale() {
-    this.viewScale = resolveUnifiedViewScale(
-      this.playerZoomScale,
-      this.gameConfig.mechanics.viewScale || DEFAULT_VIEW_SCALE
+    const baseScale = this.gameConfig.mechanics.viewScale || DEFAULT_VIEW_SCALE;
+    this.viewScale = resolveUniversalViewScale(
+      this.zoomViewIndex,
+      this.cssWidth || 1280,
+      this.cssHeight || 720,
+      baseScale
     );
+    this.playerZoomScale = this.viewScale;
   }
 
   public applyGameConfig(cfg: GameConfig) {
     this.gameConfig = cloneGameConfig(cfg);
+    syncLiveTextureOverrides(this.gameConfig);
     this.applyEffectiveViewScale();
   }
 
@@ -861,6 +904,96 @@ export class BlockgroveEngine {
     }
   }
 
+  /**
+   * Draws a tile sprite and seamlessly blends away its outer 2px border along any cardinal
+   * edge shared with a matching neighbor by stamping the sprite's own interior edge strip.
+   * Exposed silhouette edges keep their crisp original dark outline and bevel highlights.
+   */
+  private drawTileWithSeamlessEdges(
+    targetCtx: CanvasRenderingContext2D,
+    itemId: number,
+    px: number,
+    py: number,
+    connectTop: boolean,
+    connectRight: boolean,
+    connectBottom: boolean,
+    connectLeft: boolean,
+    clearSeamEdges = false
+  ) {
+    sharedTileAtlas.drawTile(targetCtx, itemId, px, py, TILE_SIZE, getTileSprite);
+    if (!connectTop && !connectRight && !connectBottom && !connectLeft) {
+      return;
+    }
+
+    const src = getTileSprite(itemId);
+    const sw = src.width;
+    const sh = src.height;
+    if (sw < 12 || sh < 12) return;
+
+    // Sample the clean interior strip directly adjacent to the tile's outer border
+    const borderSrc = Math.max(3, Math.round(sw * 0.085));
+    const edgePx = Math.max(3, Math.round(TILE_SIZE * 0.085));
+    const padL = connectLeft ? 0 : edgePx;
+    const padR = connectRight ? 0 : edgePx;
+    const padT = connectTop ? 0 : edgePx;
+    const padB = connectBottom ? 0 : edgePx;
+
+    if (connectTop) {
+      const srcX = connectLeft ? 0 : borderSrc;
+      const srcW = Math.max(1, sw - (connectLeft ? 0 : borderSrc) - (connectRight ? 0 : borderSrc));
+      const dstW = Math.max(1, TILE_SIZE - padL - padR);
+      if (clearSeamEdges) targetCtx.clearRect(px + padL, py, dstW, edgePx);
+      targetCtx.drawImage(src, srcX, borderSrc, srcW, borderSrc, px + padL, py, dstW, edgePx);
+    }
+    if (connectBottom) {
+      const srcX = connectLeft ? 0 : borderSrc;
+      const srcW = Math.max(1, sw - (connectLeft ? 0 : borderSrc) - (connectRight ? 0 : borderSrc));
+      const dstW = Math.max(1, TILE_SIZE - padL - padR);
+      if (clearSeamEdges) targetCtx.clearRect(px + padL, py + TILE_SIZE - edgePx, dstW, edgePx);
+      targetCtx.drawImage(
+        src,
+        srcX,
+        sh - borderSrc * 2,
+        srcW,
+        borderSrc,
+        px + padL,
+        py + TILE_SIZE - edgePx,
+        dstW,
+        edgePx
+      );
+    }
+    if (connectLeft) {
+      const srcY = clearSeamEdges || connectTop ? 0 : borderSrc;
+      const srcH = clearSeamEdges
+        ? sh
+        : Math.max(1, sh - (connectTop ? 0 : borderSrc) - (connectBottom ? 0 : borderSrc));
+      const dstY = clearSeamEdges ? py : py + padT;
+      const dstH = clearSeamEdges ? TILE_SIZE : Math.max(1, TILE_SIZE - padT - padB);
+      if (clearSeamEdges) targetCtx.clearRect(px, dstY, edgePx, dstH);
+      targetCtx.drawImage(src, borderSrc, srcY, borderSrc, srcH, px, dstY, edgePx, dstH);
+    }
+    if (connectRight) {
+      const srcY = clearSeamEdges || connectTop ? 0 : borderSrc;
+      const srcH = clearSeamEdges
+        ? sh
+        : Math.max(1, sh - (connectTop ? 0 : borderSrc) - (connectBottom ? 0 : borderSrc));
+      const dstY = clearSeamEdges ? py : py + padT;
+      const dstH = clearSeamEdges ? TILE_SIZE : Math.max(1, TILE_SIZE - padT - padB);
+      if (clearSeamEdges) targetCtx.clearRect(px + TILE_SIZE - edgePx, dstY, edgePx, dstH);
+      targetCtx.drawImage(
+        src,
+        sw - borderSrc * 2,
+        srcY,
+        borderSrc,
+        srcH,
+        px + TILE_SIZE - edgePx,
+        dstY,
+        edgePx,
+        dstH
+      );
+    }
+  }
+
   private paintTileToContext(
     targetCtx: CanvasRenderingContext2D,
     tx: number,
@@ -885,41 +1018,113 @@ export class BlockgroveEngine {
 
     const aboveFg = ty > 0 ? this.world.fg[(ty - 1) * w + tx] : ITEM_IDS.AIR;
     const belowFg = ty + 1 < h ? this.world.fg[(ty + 1) * w + tx] : ITEM_IDS.BEDROCK;
+    const leftFg = tx > 0 ? this.world.fg[ty * w + (tx - 1)] : ITEM_IDS.AIR;
+    const rightFg = tx + 1 < w ? this.world.fg[ty * w + (tx + 1)] : ITEM_IDS.AIR;
+
     const aboveSolid = aboveFg !== ITEM_IDS.AIR && CATALOG[aboveFg]?.collision === 'solid';
     const belowSolid = belowFg !== ITEM_IDS.AIR && CATALOG[belowFg]?.collision === 'solid';
+    const leftSolid = leftFg !== ITEM_IDS.AIR && CATALOG[leftFg]?.collision === 'solid';
+    const rightSolid = rightFg !== ITEM_IDS.AIR && CATALOG[rightFg]?.collision === 'solid';
 
     if (bgId !== ITEM_IDS.BG_SKY && fgTransparent) {
       if (bgId === ITEM_IDS.PIXOBYTE_DIGICHANGE) {
+        targetCtx.save();
+        targetCtx.globalAlpha = 0.74;
         sharedTileAtlas.drawTile(targetCtx, ITEM_IDS.SCIFI_BULKHEAD_BG, px, py, TILE_SIZE, getTileSprite);
-        targetCtx.fillStyle = 'rgba(7, 13, 22, 0.24)';
+        targetCtx.restore();
+        targetCtx.fillStyle = 'rgba(5, 10, 22, 0.42)';
         targetCtx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
       } else if (isDoorBlock(bgId) || bgId === ITEM_IDS.STONE_FURNACE) {
+        targetCtx.save();
+        targetCtx.globalAlpha = 0.74;
         sharedTileAtlas.drawTile(targetCtx, ITEM_IDS.GP_ROCK_BACKGROUND, px, py, TILE_SIZE, getTileSprite);
-        targetCtx.fillStyle = 'rgba(7, 13, 22, 0.24)';
+        targetCtx.restore();
+        targetCtx.fillStyle = 'rgba(5, 10, 22, 0.42)';
         targetCtx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        // Interactive door / furnace renders crisp & full opacity in front of recessed backing
         sharedTileAtlas.drawTile(targetCtx, bgId, px, py, TILE_SIZE, getTileSprite);
       } else if (bgId === ITEM_IDS.VAULTBOX) {
         sharedTileAtlas.drawTile(targetCtx, ITEM_IDS.VAULTBOX, px, py, TILE_SIZE, getTileSprite);
-        targetCtx.fillStyle = 'rgba(7, 13, 22, 0.14)';
+        targetCtx.fillStyle = 'rgba(7, 13, 22, 0.12)';
         targetCtx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-      } else {
-        sharedTileAtlas.drawTile(targetCtx, bgId, px, py, TILE_SIZE, getTileSprite);
-        targetCtx.fillStyle = 'rgba(7, 13, 22, 0.24)';
+      } else if (isRecessedBackgroundWall(bgId)) {
+        // Non-interactive background walls: universal recessed opacity + seamless neighbor joining
+        const bgGroup = getTileJoinGroup(bgId, 'bg');
+        const aboveBg = ty > 0 ? this.world.bg[(ty - 1) * w + tx] : ITEM_IDS.BG_SKY;
+        const belowBg = ty + 1 < h ? this.world.bg[(ty + 1) * w + tx] : ITEM_IDS.BG_SKY;
+        const leftBg = tx > 0 ? this.world.bg[ty * w + (tx - 1)] : ITEM_IDS.BG_SKY;
+        const rightBg = tx + 1 < w ? this.world.bg[ty * w + (tx + 1)] : ITEM_IDS.BG_SKY;
+
+        targetCtx.save();
+        targetCtx.globalAlpha = 0.74;
+        if (bgGroup) {
+          this.drawTileWithSeamlessEdges(
+            targetCtx,
+            bgId,
+            px,
+            py,
+            getTileJoinGroup(aboveBg, 'bg') === bgGroup,
+            getTileJoinGroup(rightBg, 'bg') === bgGroup,
+            getTileJoinGroup(belowBg, 'bg') === bgGroup,
+            getTileJoinGroup(leftBg, 'bg') === bgGroup
+          );
+        } else {
+          sharedTileAtlas.drawTile(targetCtx, bgId, px, py, TILE_SIZE, getTileSprite);
+        }
+        targetCtx.restore();
+
+        // Consistent cool atmospheric depth veil + directional cast shadows from solid foreground blocks
+        targetCtx.fillStyle = 'rgba(5, 10, 22, 0.42)';
         targetCtx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
         if (aboveSolid) {
-          targetCtx.fillStyle = 'rgba(5, 9, 16, 0.36)';
+          targetCtx.fillStyle = 'rgba(4, 8, 18, 0.44)';
           targetCtx.fillRect(px, py, TILE_SIZE, 8);
         }
+        if (leftSolid) {
+          targetCtx.fillStyle = 'rgba(4, 8, 18, 0.28)';
+          targetCtx.fillRect(px, py, 5, TILE_SIZE);
+        }
+        if (rightSolid) {
+          targetCtx.fillStyle = 'rgba(4, 8, 18, 0.22)';
+          targetCtx.fillRect(px + TILE_SIZE - 4, py, 4, TILE_SIZE);
+        }
+      } else {
+        sharedTileAtlas.drawTile(targetCtx, bgId, px, py, TILE_SIZE, getTileSprite);
+        targetCtx.fillStyle = 'rgba(5, 10, 22, 0.34)';
+        targetCtx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
       }
     }
+
     if (
       fgId !== ITEM_IDS.AIR &&
       fgId !== ITEM_IDS.ENTRANCE_PORTAL &&
       fgId !== ITEM_IDS.LANDLORD_NPC &&
       fgId !== ITEM_IDS.GREENS_VENDOR_NPC
     ) {
-      sharedTileAtlas.drawTile(targetCtx, fgId, px, py, TILE_SIZE, getTileSprite);
-      if (fgDef?.collision === 'solid') {
+      const fgGroup = getTileJoinGroup(fgId, 'fg');
+      const fgJoinMode = getTileJoinMode(fgId, 'fg');
+      if (fgGroup && fgJoinMode !== 'none') {
+        const isHorizontalOnly = fgJoinMode === 'horizontal';
+        const joinTop = isHorizontalOnly ? false : getTileJoinGroup(aboveFg, 'fg') === fgGroup;
+        const joinRight = getTileJoinGroup(rightFg, 'fg') === fgGroup;
+        const joinBottom = isHorizontalOnly ? false : getTileJoinGroup(belowFg, 'fg') === fgGroup;
+        const joinLeft = getTileJoinGroup(leftFg, 'fg') === fgGroup;
+        this.drawTileWithSeamlessEdges(
+          targetCtx,
+          fgId,
+          px,
+          py,
+          joinTop,
+          joinRight,
+          joinBottom,
+          joinLeft,
+          isHorizontalOnly && !!fgDef?.transparent
+        );
+      } else {
+        sharedTileAtlas.drawTile(targetCtx, fgId, px, py, TILE_SIZE, getTileSprite);
+      }
+
+      if (fgDef?.collision === 'solid' && !fgDef.transparent) {
         if (!aboveSolid) {
           targetCtx.fillStyle = 'rgba(255, 250, 224, 0.16)';
           targetCtx.fillRect(px, py, TILE_SIZE, 3);
@@ -2646,7 +2851,7 @@ export class BlockgroveEngine {
     // NEXUS Open-Sky Void Respawn Boundary
     if (
       this.world.name === 'NEXUS' &&
-      this.body.y > (worldHeight(this.world) - 4) * TILE_SIZE
+      this.body.y > Math.min(worldHeight(this.world) - 4, 46) * TILE_SIZE
     ) {
       this.body.x = this.world.spawnX * TILE_SIZE + (TILE_SIZE - PLAYER_WIDTH) * 0.5;
       this.body.y = (this.world.spawnY + 1) * TILE_SIZE - PLAYER_HEIGHT;
@@ -2656,7 +2861,7 @@ export class BlockgroveEngine {
         this.body.x + PLAYER_WIDTH * 0.5,
         this.body.y + PLAYER_HEIGHT * 0.5,
         36,
-        '#38bdf8',
+        '#e879f9',
         0.35
       );
       this.queuePlayerAnnouncement('Returned to NEXUS Deck', 'info');
@@ -2762,64 +2967,161 @@ export class BlockgroveEngine {
     // 1. Biome-Aware Sky & Multi-Layer Parallax Backdrop (unscaled full viewport)
     const family = this.world.worldFamily ?? 'temperate';
     if (this.world.name === 'NEXUS') {
-      // Custom NEXUS Sky: Deep Teal Aurora Nebula with undulating ribbons & drifting crystal dust
+      // Custom NEXUS Cosmic Backdrop: Radial Hyperspace Warp Tunnel in Ultraviolet, Magenta & Ice Blue
       const nexusGrad = ctx.createLinearGradient(0, 0, 0, h);
-      nexusGrad.addColorStop(0, '#04141e');
-      nexusGrad.addColorStop(0.52, '#092c3b');
-      nexusGrad.addColorStop(1, '#104f5e');
+      nexusGrad.addColorStop(0, '#060312');
+      nexusGrad.addColorStop(0.5, '#110726');
+      nexusGrad.addColorStop(1, '#1b0b38');
       ctx.fillStyle = nexusGrad;
       ctx.fillRect(0, 0, w, h);
 
-      // Luminous teal nebula washes
-      const nebShiftX = Math.sin(nowMs * 0.0003) * 28 - cx * 0.05;
-      ctx.fillStyle = 'rgba(20, 184, 166, 0.14)';
-      ctx.beginPath();
-      ctx.arc(w * 0.28 + (nebShiftX % 120), h * 0.28, Math.max(120, w * 0.24), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(45, 212, 191, 0.10)';
-      ctx.beginPath();
-      ctx.arc(w * 0.72 - (nebShiftX % 120), h * 0.36, Math.max(140, w * 0.28), 0, Math.PI * 2);
-      ctx.fill();
+      // Camera-linked vanishing point with gentle cosmic drift (clamped cleanly near center)
+      const rawVpX = w * 0.5 + Math.sin(nowMs * 0.00025) * 14 - (cx - 50 * TILE_SIZE) * 0.025;
+      const rawVpY = h * 0.42 + Math.cos(nowMs * 0.0002) * 10 - (cy - 27 * TILE_SIZE) * 0.02;
+      const vpX = Math.max(w * 0.34, Math.min(w * 0.66, rawVpX));
+      const vpY = Math.max(h * 0.28, Math.min(h * 0.56, rawVpY));
+      const maxSpan = Math.hypot(w, h) * 0.66;
+      const minDim = Math.min(w, h);
 
-      // Undulating Teal Aurora curtains
-      const auroraColors = [
-        'rgba(20, 241, 217, 0.17)',
-        'rgba(56, 189, 248, 0.14)',
-        'rgba(52, 211, 153, 0.13)',
-      ];
-      for (let band = 0; band < 3; band++) {
-        ctx.fillStyle = auroraColors[band];
-        const segW = 24;
-        for (let sxBand = 0; sxBand < w; sxBand += segW) {
-          const wave =
-            Math.sin((sxBand + cx * 0.14) * 0.012 + nowMs * 0.001 + band * 1.4) * 14 +
-            Math.cos((sxBand - cx * 0.08) * 0.02 + nowMs * 0.0007) * 7;
-          const ay = Math.round(48 + band * 34 + wave);
-          ctx.fillRect(sxBand, ay, segW + 1, 18 + band * 3);
+      // Deep ultraviolet & magenta radial singularity glow
+      const coreGlow = ctx.createRadialGradient(vpX, vpY, 6, vpX, vpY, maxSpan);
+      coreGlow.addColorStop(0, 'rgba(192, 38, 211, 0.24)');
+      coreGlow.addColorStop(0.18, 'rgba(139, 92, 246, 0.16)');
+      coreGlow.addColorStop(0.46, 'rgba(56, 189, 248, 0.06)');
+      coreGlow.addColorStop(1, 'rgba(6, 3, 18, 0)');
+      ctx.fillStyle = coreGlow;
+      ctx.fillRect(0, 0, w, h);
+
+      // Soft oblique ultraviolet & magenta nebula clouds
+      const nebDrift = Math.sin(nowMs * 0.00028) * 26;
+      const magCloudX = w * 0.22 + nebDrift;
+      const magCloudY = h * 0.24;
+      const magNeb = ctx.createRadialGradient(
+        magCloudX,
+        magCloudY,
+        10,
+        magCloudX,
+        magCloudY,
+        Math.max(150, w * 0.28)
+      );
+      magNeb.addColorStop(0, 'rgba(217, 70, 239, 0.15)');
+      magNeb.addColorStop(0.55, 'rgba(126, 34, 206, 0.07)');
+      magNeb.addColorStop(1, 'rgba(17, 7, 38, 0)');
+      ctx.fillStyle = magNeb;
+      ctx.fillRect(0, 0, w, h);
+
+      const iceCloudX = w * 0.78 - nebDrift;
+      const iceCloudY = h * 0.72;
+      const iceNeb = ctx.createRadialGradient(
+        iceCloudX,
+        iceCloudY,
+        10,
+        iceCloudX,
+        iceCloudY,
+        Math.max(150, w * 0.28)
+      );
+      iceNeb.addColorStop(0, 'rgba(56, 189, 248, 0.11)');
+      iceNeb.addColorStop(0.55, 'rgba(109, 40, 217, 0.06)');
+      iceNeb.addColorStop(1, 'rgba(17, 7, 38, 0)');
+      ctx.fillStyle = iceNeb;
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle expanding concentric warp-tunnel perspective rings
+      const timeSec = nowMs * 0.001;
+      ctx.save();
+      ctx.lineWidth = 1.2;
+      for (let ringIdx = 0; ringIdx < 5; ringIdx++) {
+        const phase = (timeSec * 0.24 + ringIdx * 0.2) % 1;
+        const zRing = 1.0 - phase * 0.92;
+        const rx = (minDim * 0.11) / zRing;
+        const ry = rx * 0.86;
+        if (rx > maxSpan * 1.15) continue;
+        const ringAlpha = Math.sin(phase * Math.PI) * 0.11;
+        ctx.strokeStyle =
+          ringIdx % 2 === 0
+            ? `rgba(232, 121, 249, ${ringAlpha.toFixed(3)})`
+            : `rgba(56, 189, 248, ${ringAlpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(vpX, vpY, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Faint twinkling deep-space pinprick stars in the cosmic void
+      for (let s = 0; s < 36; s++) {
+        const sxStar = (((s * 197 + 43) % 997) / 997) * w;
+        const syStar = (((s * 353 + 71) % 991) / 991) * h;
+        const twinkle = 0.22 + 0.38 * (0.5 + 0.5 * Math.sin(timeSec * 2.1 + s * 1.7));
+        ctx.fillStyle =
+          s % 3 === 0
+            ? `rgba(186, 230, 253, ${twinkle.toFixed(3)})`
+            : s % 3 === 1
+              ? `rgba(240, 171, 252, ${(twinkle * 0.9).toFixed(3)})`
+              : `rgba(255, 255, 255, ${(twinkle * 0.75).toFixed(3)})`;
+        const sz = s % 7 === 0 ? 2 : 1;
+        ctx.fillRect(Math.floor(sxStar), Math.floor(syStar), sz, sz);
+      }
+
+      // 96 Deterministic Light-Speed Radial Warp Streaks (zero per-frame allocations)
+      // Calm core fade keeps foreground NPCs, terminals, and signs crisp and readable.
+      const baseProj = minDim * 0.085;
+      const calmRadius = minDim * 0.14;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 96; i++) {
+        const angle = i * 2.399963229728653 + ((i % 7) - 3) * 0.045;
+        const speed = 0.24 + (i % 9) * 0.032;
+        const phase = (timeSec * speed + (i * 0.61803398875)) % 1;
+        const zHead = 1.0 - phase * 0.955; // 1.0 -> 0.045
+        const streakDepth = 0.06 + phase * 0.17 + (i % 5) * 0.015;
+        const zTail = Math.min(1.06, zHead + streakDepth);
+
+        const rHead = baseProj / zHead;
+        const rTail = baseProj / zTail;
+        if (rTail > maxSpan * 1.15) continue;
+
+        const cosA = Math.cos(angle);
+        const sinA = Math.sin(angle);
+        const x1 = vpX + cosA * rTail;
+        const y1 = vpY + sinA * rTail;
+        const x2 = vpX + cosA * rHead;
+        const y2 = vpY + sinA * rHead;
+
+        // Smooth fade-in past central deck area so streaks accelerate toward the outer frame
+        const radialRamp = Math.max(0, Math.min(1, (rHead - calmRadius * 0.45) / (calmRadius * 1.15)));
+        const edgeFade = rHead > maxSpan * 0.92 ? Math.max(0, 1 - (rHead - maxSpan * 0.92) / (maxSpan * 0.25)) : 1;
+        const alpha = (0.14 + phase * 0.72) * radialRamp * edgeFade;
+        if (alpha <= 0.02) continue;
+
+        const mod = i % 10;
+        if (mod < 5) {
+          // Crisp Ice Blue (#bae6fd / #38bdf8)
+          ctx.strokeStyle =
+            mod % 2 === 0
+              ? `rgba(186, 230, 253, ${alpha.toFixed(3)})`
+              : `rgba(56, 189, 248, ${(alpha * 0.92).toFixed(3)})`;
+        } else if (mod < 9) {
+          // Vibrant Magenta / Ultraviolet Plasma (#f0abfc / #e879f9)
+          ctx.strokeStyle =
+            mod % 2 === 0
+              ? `rgba(240, 171, 252, ${(alpha * 0.9).toFixed(3)})`
+              : `rgba(232, 121, 249, ${(alpha * 0.85).toFixed(3)})`;
+        } else {
+          // Pure white-hot starlight streak
+          ctx.strokeStyle = `rgba(255, 255, 255, ${(alpha * 0.95).toFixed(3)})`;
+        }
+
+        ctx.lineWidth = phase > 0.72 ? 2.2 : phase > 0.42 ? 1.5 : 1.0;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        // Crisp glowing leading starlight tip on fast foreground streaks
+        if (phase > 0.62 && radialRamp > 0.5) {
+          ctx.fillStyle = `rgba(240, 249, 255, ${(alpha * 0.95).toFixed(3)})`;
+          ctx.fillRect(Math.round(x2) - 1, Math.round(y2) - 1, 2, 2);
         }
       }
-
-      // Drifting crystal dust motes across the NEXUS sky
-      for (let i = 0; i < 42; i++) {
-        const dx =
-          ((i * 137 + nowMs * (0.012 + (i % 4) * 0.005) - cx * (0.1 + (i % 3) * 0.05)) % (w + 40) +
-            (w + 40)) %
-            (w + 40) -
-          20;
-        const dy =
-          ((i * 79 + Math.sin(nowMs * 0.0014 + i) * 18 - cy * 0.06) % (h - 20) + (h - 20)) %
-            (h - 20) +
-          10;
-        const twinkle = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(nowMs * 0.003 + i * 1.9));
-        ctx.fillStyle =
-          i % 3 === 0
-            ? `rgba(165, 243, 252, ${twinkle})`
-            : i % 3 === 1
-              ? `rgba(94, 234, 212, ${twinkle})`
-              : `rgba(224, 242, 254, ${twinkle * 0.8})`;
-        const sz = i % 5 === 0 ? 3 : 2;
-        ctx.fillRect(Math.floor(dx), Math.floor(dy), sz, sz);
-      }
+      ctx.restore();
     } else if (this.world.worldKind === 'mine_shaft' || family === 'cave_blast') {
       const caveGrad = ctx.createLinearGradient(0, 0, 0, h);
       caveGrad.addColorStop(0, '#090d16');
@@ -3217,7 +3519,7 @@ export class BlockgroveEngine {
 
           if (drop.qty > 1) {
             const label = drop.qty > 999 ? '999+' : String(drop.qty);
-            ctx.font = 'bold 8px monospace';
+            ctx.font = COSMIC_CANVAS_FONTS.mono(8, 700);
             const badgeW = Math.max(12, Math.ceil(ctx.measureText(label).width) + 4);
             const badgeX = dx + iconSize - badgeW + 2;
             const badgeY = dy + iconSize - 9;
@@ -3246,7 +3548,7 @@ export class BlockgroveEngine {
 
           if (drop.qty > 1) {
             const label = drop.qty > 999 ? '999+' : String(drop.qty);
-            ctx.font = 'bold 8px monospace';
+            ctx.font = COSMIC_CANVAS_FONTS.mono(8, 700);
             const badgeW = Math.max(12, Math.ceil(ctx.measureText(label).width) + 4);
             const badgeX = dx + blockSize - badgeW + 2;
             const badgeY = dy + blockSize - 9;
@@ -3364,6 +3666,8 @@ export class BlockgroveEngine {
     }
 
     // 5c. Matteragen Engine in-world status & readiness cues
+    // Glows are confined cleanly inside the open central crystal chamber so the
+    // enhanced generator artwork and Roman numeral crest (I..V) stay crisp.
     if (this.world.matteragenEngines) {
       for (const engine of Object.values(this.world.matteragenEngines)) {
         const esx = engine.x * TILE_SIZE - cx;
@@ -3371,18 +3675,22 @@ export class BlockgroveEngine {
         if (esx + TILE_SIZE < 0 || esx > viewW || esy + TILE_SIZE < 0 || esy > viewH) continue;
 
         const corePulse = 0.4 + 0.3 * Math.sin(nowMs * 0.006 + engine.x * 2 + engine.y);
+        const chamberX = esx + 19;
+        const chamberY = esy + 23;
+        const chamberW = TILE_SIZE - 38;
+        const chamberH = 17;
         if (engine.isReady) {
           if (Math.random() < 0.05) {
             this.spawnPlus(engine.x * TILE_SIZE + TILE_SIZE * 0.5, engine.y * TILE_SIZE + 8, '#6ee7b7');
           }
-          ctx.fillStyle = `rgba(52, 211, 153, ${corePulse * 0.7})`;
-          ctx.fillRect(esx + 6, esy + 6, TILE_SIZE - 12, TILE_SIZE - 12);
-          ctx.strokeStyle = '#6ee7b7';
+          ctx.fillStyle = `rgba(52, 211, 153, ${corePulse * 0.65})`;
+          ctx.fillRect(chamberX, chamberY, chamberW, chamberH);
+          ctx.strokeStyle = 'rgba(110, 231, 183, 0.85)';
           ctx.lineWidth = 1.5;
-          ctx.strokeRect(esx + 2, esy + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+          ctx.strokeRect(esx + 1, esy + 1, TILE_SIZE - 2, TILE_SIZE - 2);
 
           const bounce = Math.sin(nowMs * 0.007) * 3;
-          ctx.font = 'bold 9px monospace';
+          ctx.font = COSMIC_CANVAS_FONTS.display(9, 700);
           const text = 'TAP TO CLAIM!';
           const tw = ctx.measureText(text).width;
           const bx = Math.round(esx + TILE_SIZE / 2 - tw / 2 - 5);
@@ -3395,15 +3703,15 @@ export class BlockgroveEngine {
           ctx.fillText(text, bx + 4, by + 10);
         } else {
           ctx.fillStyle = `rgba(56, 189, 248, ${corePulse * 0.35})`;
-          ctx.fillRect(esx + 14, esy + 14, TILE_SIZE - 28, TILE_SIZE - 28);
+          ctx.fillRect(chamberX + 2, chamberY + 2, chamberW - 4, chamberH - 4);
 
-          ctx.font = 'bold 8px monospace';
+          ctx.font = COSMIC_CANVAS_FONTS.mono(8, 700);
           const lvlText = `LV.${engine.level || 1}`;
           const ltw = ctx.measureText(lvlText).width;
           ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
-          ctx.fillRect(esx + 2, esy + 2, ltw + 6, 11);
+          ctx.fillRect(esx + 2, esy + TILE_SIZE - 13, ltw + 6, 11);
           ctx.fillStyle = '#38bdf8';
-          ctx.fillText(lvlText, esx + 5, esy + 10);
+          ctx.fillText(lvlText, esx + 5, esy + TILE_SIZE - 5);
         }
       }
     }
@@ -3427,7 +3735,7 @@ export class BlockgroveEngine {
           ctx.strokeRect(asx + 1, asy + 1, TILE_SIZE - 2, TILE_SIZE - 2);
 
           const bounce = Math.sin(nowMs * 0.0075) * 3;
-          ctx.font = 'bold 9px monospace';
+          ctx.font = COSMIC_CANVAS_FONTS.display(9, 700);
           const text = `PUNCH: +${atm.storedGems} G!`;
           const tw = ctx.measureText(text).width;
           const bx = Math.round(asx + TILE_SIZE / 2 - tw / 2 - 5);
@@ -3452,7 +3760,7 @@ export class BlockgroveEngine {
         if (vsx + TILE_SIZE < 0 || vsx > viewW || vsy + TILE_SIZE < 0 || vsy > viewH) continue;
         const used = vb.slots.filter(Boolean).length;
         if (used > 0) {
-          ctx.font = 'bold 8px monospace';
+          ctx.font = COSMIC_CANVAS_FONTS.mono(8, 700);
           const tag = `${used}/${VAULTBOX_SLOT_COUNT}`;
           const tw = ctx.measureText(tag).width;
           ctx.fillStyle = 'rgba(9, 14, 23, 0.86)';
@@ -3623,25 +3931,26 @@ export class BlockgroveEngine {
             this.world.name === 'NEXUS' &&
             (text === '← Fresh Greens' ||
               text === 'Realm Steward →' ||
+              text === '↑ Trading Loft' ||
               text === '↑ Global Exchange' ||
-              text === '↑ Exchange & Furnace')
+              text === '↑ Exchange & Digichange')
           ) {
             const sx = stx * TILE_SIZE - cx;
             const sy = sty * TILE_SIZE - cy;
             if (sx + TILE_SIZE >= -60 && sx <= viewW + 60 && sy + TILE_SIZE >= -30 && sy <= viewH + 30) {
-              ctx.font = 'bold 8px monospace';
+              ctx.font = COSMIC_CANVAS_FONTS.mono(8, 700);
               const tw = Math.ceil(ctx.measureText(text).width);
               const pw = tw + 8;
               const ph = 12;
               const px = Math.round(sx + TILE_SIZE * 0.5 - pw * 0.5);
-              const py = Math.round(sy - (stx === 52 ? 22 : 10));
-              ctx.fillStyle = '#2d1c10';
+              const py = Math.round(sy - 10);
+              ctx.fillStyle = '#15082e';
               ctx.fillRect(px - 1, py - 1, pw + 2, ph + 2);
-              ctx.fillStyle = '#6d4829';
+              ctx.fillStyle = '#2a1154';
               ctx.fillRect(px, py, pw, ph);
-              ctx.fillStyle = '#e1b67a';
+              ctx.fillStyle = '#38bdf8';
               ctx.fillRect(px + 1, py + 1, pw - 2, 1);
-              ctx.fillStyle = '#fffbeb';
+              ctx.fillStyle = '#f0f9ff';
               ctx.fillText(text, px + 4, py + 9);
             }
           }
@@ -3657,13 +3966,11 @@ export class BlockgroveEngine {
         }
       }
 
-      // NEXUS Multi-Way Navigational Doorway pixel-art cue
+      // NEXUS Multi-Way Navigational Doorway pixel-art cue (Main Deck Core & Upper Terminal Loft)
       if (this.world.name === 'NEXUS') {
         const doorCoords: Array<[number, number]> = [
-          [53, 29],
-          [31, 27],
-          [69, 27],
-          [51, 17],
+          [52, 29],
+          [50, 23],
         ];
         for (const [dtx, dty] of doorCoords) {
           const idx = dty * ww + dtx;
@@ -3671,14 +3978,14 @@ export class BlockgroveEngine {
             const dsx = dtx * TILE_SIZE - cx;
             const dsy = dty * TILE_SIZE - cy;
             if (dsx + TILE_SIZE >= 0 && dsx <= viewW && dsy + TILE_SIZE >= 0 && dsy <= viewH) {
-              const pulse = 0.45 + 0.25 * Math.sin(nowMs * 0.005 + dtx);
-              ctx.strokeStyle = `rgba(56, 189, 248, ${pulse})`;
+              const pulse = 0.5 + 0.28 * Math.sin(nowMs * 0.005 + dtx);
+              ctx.strokeStyle = `rgba(232, 121, 249, ${pulse})`;
               ctx.lineWidth = 2;
               ctx.strokeRect(dsx + 2, dsy + 2, TILE_SIZE - 4, TILE_SIZE - 2);
               queuedEntityTags.push({
                 name: 'NEXUS GATEWAY (TAP)',
                 screenX: (dsx + TILE_SIZE * 0.5) * viewScale,
-                screenY: (dsy - 4) * viewScale,
+                screenY: (dsy - 16) * viewScale,
               });
             }
           }
@@ -3725,7 +4032,7 @@ export class BlockgroveEngine {
 
         if (cast.biting) {
           ctx.fillStyle = '#ffe18c';
-          ctx.font = 'bold 16px monospace';
+          ctx.font = COSMIC_CANVAS_FONTS.display(16, 700);
           ctx.fillText('!', Math.round(bobX - 4), Math.round(bobY - 12));
         }
       }
@@ -3906,7 +4213,7 @@ export class BlockgroveEngine {
     // Floating combat/gem/harvest world popups
     if (this.popups.length > 0) {
       ctx.save();
-      ctx.font = 'bold 11px monospace';
+      ctx.font = COSMIC_CANVAS_FONTS.display(11, 700);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       for (const pop of this.popups) {
@@ -4113,7 +4420,7 @@ export class BlockgroveEngine {
       }
       if (stage === 'mature') {
         const bounce = Math.sin(animNowMs * 0.008 + plant.x) * 2;
-        ctx.font = 'bold 8px monospace';
+        ctx.font = COSMIC_CANVAS_FONTS.mono(8, 700);
         const tag = 'READY!';
         const tw = ctx.measureText(tag).width;
         const bx = Math.round(sx + TILE_SIZE / 2 - tw / 2 - 4);
@@ -4532,7 +4839,7 @@ export class BlockgroveEngine {
     ctx.beginPath();
     ctx.roundRect(1.5, 1.5, c.width - 3, c.height - 3, 9);
     ctx.stroke();
-    ctx.font = 'bold 24px "Plus Jakarta Sans", sans-serif';
+    ctx.font = COSMIC_CANVAS_FONTS.display(24, 700);
     ctx.fillStyle = COSMIC_AETHER_CANVAS.textPrimary;
     ctx.textBaseline = 'middle';
     ctx.fillText(name, 12, c.height / 2 + 1);
