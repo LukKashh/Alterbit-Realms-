@@ -3,16 +3,14 @@ import {
   Backpack,
   Compass,
   Eye,
-  Globe,
   Menu,
   MessageSquare,
   Paintbrush,
   Shield,
+  Shirt,
   Sparkles,
-  Star,
   Timer,
   Trash2,
-  Users,
   Wallet,
   Zap,
   ZoomIn,
@@ -30,19 +28,24 @@ import {
   type PlayerStatKey,
   type StoreSection,
 } from '../game/catalog.ts';
-import { MAX_INVENTORY_SLOTS } from '../game/constants.ts';
+import { MAX_INVENTORY_SLOTS, MAX_WARDROBE_SLOTS } from '../game/constants.ts';
 import {
-  DEFAULT_ZOOM_VIEW,
-  getZoomViewPreset,
+  clampZoomMultiplier,
+  DEFAULT_ZOOM_MULTIPLIER,
+  MAX_ZOOM_MULTIPLIER,
+  MIN_ZOOM_MULTIPLIER,
   useViewportOrientation,
-  ZOOM_VIEW_PRESETS,
   type DeviceOrientation,
-  type ZoomViewIndex,
 } from '../game/orientation.ts';
 import { getItemIconUrl, type EquippedWearables } from '../game/pixelArt.ts';
 import { preloadEnhancedGeneratorSprites } from '../game/generatorSprites.ts';
 import { subscribeTextureUpdates } from '../game/textureOverrides.ts';
 import {
+  countStandardBackpackSlots,
+  countWardrobeSlots,
+  getWardrobeSlotForItem,
+  isStandardBackpackItem,
+  isWardrobeItem,
   masteryXpForNextLevel,
   VAULTBOX_UPGRADE_DIGIBITS_COST,
   VAULTBOX_UPGRADE_MIN_LEVEL,
@@ -50,6 +53,18 @@ import {
   xpForNextLevel,
 } from '../game/rules.ts';
 import { isOpeningFrameTickLocked, openingFrameTick } from '../game/openingFrameTick.ts';
+import {
+  formatFishWeight,
+  getBaitProfile,
+  getIndividualFishGemValue,
+  isBaitItem,
+  isFishItem,
+  type FishingMinigameSnapshot,
+} from '../game/fishing.ts';
+import {
+  FishingMinigameHud,
+  type CaughtFishSummary,
+} from './hud/FishingMinigameHud.tsx';
 import type {
   ActiveBuff,
   ChatMessage,
@@ -74,6 +89,7 @@ import { AnimatedCurrencyValue } from './AnimatedCurrencyValue.tsx';
 import { WindowCloseButton } from './WindowCloseButton.tsx';
 import { ChatDrawer } from './hud/ChatDrawer.tsx';
 import { PauseMenuModal } from './hud/PauseMenuModal.tsx';
+import { WardrobeWornSetView } from './hud/WardrobeWornSetView.tsx';
 import type { SystemLogEntry } from '../App.tsx';
 
 const AdminPanel = lazy(() =>
@@ -160,15 +176,17 @@ interface GameHudProps {
   onTouchPunchStick: (active: boolean, dx: number, dy: number) => void;
   onPause: () => void;
   onResume: () => void;
+  onRespawn?: () => void;
   onReturnToHub: () => void;
   onLeaveWorld: () => void;
   worlds: WorldSummary[];
   onRefreshWorlds: () => void;
   onJoinWorld: (name: string) => void;
   onCreateWorld: (name: string, terraBlast: boolean) => void;
-  onToggleFavoriteWorld: (worldName: string) => void;
+  onToggleFavoriteWorld?: (worldName: string) => void;
   chatMessages: ChatMessage[];
   onSendChat: (text: string) => void;
+  onChatTyping?: (isTyping: boolean) => void;
   systemLogs?: SystemLogEntry[];
   onClearSystemLogs?: () => void;
   onSpliceSeeds?: (seedA: number, seedB: number) => void;
@@ -212,15 +230,18 @@ interface GameHudProps {
   activeBuffs: ActiveBuff[];
   unclaimedWl: number;
   exchange: ExchangeSnapshot;
-  fishingActive: boolean;
-  fishingBiting: boolean;
-  fishingProgress: number;
-  fishingLineTension: number;
-  fishingFightPattern: 'darting' | 'surging' | 'deep_run' | 'erratic';
-  fishingDepthLevel?: number | null;
+  fishingSnapshot: FishingMinigameSnapshot;
+  selectedBaitId: number | null;
+  onSelectBait: (baitItemId: number) => void;
+  onFishingInputLeft: (pressed: boolean) => void;
+  onFishingInputRight: (pressed: boolean) => void;
+  onFishingActionPress: () => void;
+  onFishingCancelWaiting: () => void;
+  onSubscribeFishingFrame?: (listener: (snap: FishingMinigameSnapshot) => void) => () => void;
+  caughtFishSummary?: CaughtFishSummary | null;
+  onDismissCaughtFish?: () => void;
   onExitMineShaft: () => void;
   onUseConsumable: (itemId: number) => void;
-  onReelFishing: () => void;
   onConfigureFurnace: (
     tx: number,
     ty: number,
@@ -240,7 +261,18 @@ interface GameHudProps {
   onUnlockWorldCoreFurnace?: () => void;
   onStartWorldCoreVaultboxPlacement?: () => void;
   onCancelWorldCoreVaultboxPlacement?: () => void;
-  onTrashInventoryItem?: (opts: { itemId: number; qty?: number; rodInstanceId?: string }) => void;
+  onTrashInventoryItem?: (opts: {
+    itemId: number;
+    qty?: number;
+    rodInstanceId?: string;
+    fishInstanceId?: string;
+  }) => void;
+  onDropInventoryItem?: (opts: {
+    itemId: number;
+    qty?: number;
+    rodInstanceId?: string;
+    fishInstanceId?: string;
+  }) => void;
   onConfigureVaultbox?: (
     tx: number,
     ty: number,
@@ -250,6 +282,8 @@ interface GameHudProps {
       qty?: number;
       slotIndex?: number;
       invIndex?: number;
+      rodInstanceId?: string;
+      fishInstanceId?: string;
     }
   ) => void;
   hasClaimedStarterLootbox?: boolean;
@@ -280,8 +314,8 @@ interface GameHudProps {
     summon?: boolean;
   }) => void;
   orientation?: DeviceOrientation;
-  zoomViewIndex?: ZoomViewIndex;
-  onChangeZoomView?: (viewIndex: ZoomViewIndex) => void;
+  zoomMultiplier?: number;
+  onChangeZoomMultiplier?: (multiplier: number) => void;
   contextAction?: SmartContextAction | null;
   onTriggerContextAction?: () => void;
   showGhostPreview?: boolean;
@@ -293,10 +327,8 @@ interface GameHudProps {
 type ActivePanel =
   | 'none'
   | 'backpack'
-  | 'worlds'
   | 'chat'
   | 'store'
-  | 'friends'
   | 'profile'
   | 'exchange'
   | 'admin';
@@ -550,8 +582,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   claimedAchievements,
   friends,
   incomingRequests,
-  favoriteWorlds,
-  recentWorlds,
+  favoriteWorlds: _favoriteWorlds,
+  recentWorlds: _recentWorlds,
   hotbarItemIds,
   selectedItemId,
   onSelectItem,
@@ -567,15 +599,17 @@ export const GameHud: React.FC<GameHudProps> = ({
   onTouchPunchStick,
   onPause,
   onResume,
+  onRespawn,
   onReturnToHub,
   onLeaveWorld,
   worlds,
   onRefreshWorlds,
   onJoinWorld,
   onCreateWorld,
-  onToggleFavoriteWorld,
+  onToggleFavoriteWorld: _onToggleFavoriteWorld,
   chatMessages,
   onSendChat,
+  onChatTyping,
   systemLogs = [],
   onClearSystemLogs,
   onSpliceSeeds: _onSpliceSeeds,
@@ -597,15 +631,18 @@ export const GameHud: React.FC<GameHudProps> = ({
   activeBuffs,
   unclaimedWl,
   exchange,
-  fishingActive,
-  fishingBiting,
-  fishingProgress,
-  fishingLineTension,
-  fishingFightPattern,
-  fishingDepthLevel,
+  fishingSnapshot,
+  selectedBaitId,
+  onSelectBait,
+  onFishingInputLeft,
+  onFishingInputRight,
+  onFishingActionPress,
+  onFishingCancelWaiting,
+  onSubscribeFishingFrame,
+  caughtFishSummary = null,
+  onDismissCaughtFish,
   onExitMineShaft,
   onUseConsumable,
-  onReelFishing,
   onConfigureFurnace,
   onConfigureBfg,
   onExchangeAction,
@@ -614,7 +651,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   onUnlockWorldCoreFurnace,
   onStartWorldCoreVaultboxPlacement,
   onCancelWorldCoreVaultboxPlacement,
-  onTrashInventoryItem,
+  onTrashInventoryItem: _onTrashInventoryItem,
+  onDropInventoryItem,
   onConfigureVaultbox,
   hasClaimedStarterLootbox: _hasClaimedStarterLootbox = false,
   onVendorAction,
@@ -625,8 +663,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   onRefreshEntities,
   onTeleportEntity,
   orientation,
-  zoomViewIndex = DEFAULT_ZOOM_VIEW,
-  onChangeZoomView,
+  zoomMultiplier = DEFAULT_ZOOM_MULTIPLIER,
+  onChangeZoomMultiplier,
   contextAction = null,
   onTriggerContextAction,
   showGhostPreview = true,
@@ -635,6 +673,10 @@ export const GameHud: React.FC<GameHudProps> = ({
   onToggleReachRing,
 }) => {
   void _hasClaimedStarterLootbox;
+  void _favoriteWorlds;
+  void _recentWorlds;
+  void _onToggleFavoriteWorld;
+  void _onTrashInventoryItem;
   const trackedOrientation = useViewportOrientation();
   const activeOrientation: DeviceOrientation = orientation ?? trackedOrientation;
   const isPortrait = activeOrientation === 'portrait';
@@ -643,20 +685,25 @@ export const GameHud: React.FC<GameHudProps> = ({
   const [zoomOpen, setZoomOpen] = useState<boolean>(false);
   const zoomContainerRef = useRef<HTMLDivElement | null>(null);
   const [, setTextureRev] = useState<number>(0);
-  const [worldInput, setWorldInput] = useState('');
   const [newWorldName, setNewWorldName] = useState('');
   const [useTerraBlast, setUseTerraBlast] = useState(false);
-  const [worldTab, setWorldTab] = useState<'public' | 'favorites' | 'recent'>('public');
   const [chatSubTab, setChatSubTab] = useState<'world' | 'system'>('world');
   const [unreadSystemCount, setUnreadSystemCount] = useState<number>(0);
   const [unreadSystemTone, setUnreadSystemTone] = useState<'info' | 'gold' | 'emerald' | 'ruby'>('info');
   const lastSeenSystemSignatureRef = useRef<string>('');
+  const [invView, setInvView] = useState<'backpack' | 'wardrobe'>('backpack');
   const [bagFilter, setBagFilter] = useState<'all' | 'farmable' | 'seed' | 'block'>('all');
+  const [wardrobeFilter, setWardrobeFilter] = useState<'all' | 'wearable' | 'tool'>('all');
+  const [confirmClearInv, setConfirmClearInv] = useState<boolean>(false);
+  const [selectedInvSlotKey, setSelectedInvSlotKey] = useState<{
+    itemId: number;
+    rodInstanceId?: string;
+    fishInstanceId?: string;
+  } | null>(null);
   const [assignSlot, setAssignSlot] = useState<number>(1);
   const [storeCategory, setStoreCategory] = useState<StoreSection>('seeds');
   const [profileTab, setProfileTab] = useState<'wallet' | 'achievements' | 'wardrobe'>('wallet');
   void _onSpliceSeeds;
-  const [friendInput, setFriendInput] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -845,26 +892,21 @@ export const GameHud: React.FC<GameHudProps> = ({
   const nextXp = xpForNextLevel(level);
   const selectedDef = getItemDef(selectedItemId);
   const wearablesInBag = inventory.filter(
-    (s) => getItemDef(s.itemId)?.category === 'wearable' && s.qty > 0
+    (s) => isWardrobeItem(s.itemId) && s.qty > 0
   );
   const tradeablesInBag = inventory.filter((s) => {
     const d = getItemDef(s.itemId);
     return d && d.tradeable && s.qty > 0 && s.itemId !== ITEM_IDS.FIST && s.itemId !== ITEM_IDS.WRENCH;
   });
-  const bagSlotsUsed = inventory.filter(
-    (s) => s.qty > 0 && s.itemId !== ITEM_IDS.FIST && s.itemId !== ITEM_IDS.WRENCH
-  ).length;
+  const bagSlotsUsed = countStandardBackpackSlots(inventory);
+  const wardrobeSlotsUsed = countWardrobeSlots(inventory);
 
   const togglePanel = (panel: ActivePanel) => {
-    setActivePanel((cur) => {
-      const next = cur === panel ? 'none' : panel;
-      if (next === 'worlds') onRefreshWorlds();
-      return next;
-    });
+    setConfirmClearInv(false);
+    setActivePanel((cur) => (cur === panel ? 'none' : panel));
   };
 
   const getQty = (itemId: number) => inventory.find((s) => s.itemId === itemId)?.qty ?? 0;
-  const isCurrentWorldFav = favoriteWorlds.includes(worldName);
 
   const activeLock = inspectInfo?.shareLock ?? null;
   const isAdminBypass = role === 'admin' && adminWorldEdit;
@@ -1003,33 +1045,10 @@ export const GameHud: React.FC<GameHudProps> = ({
                 </span>
               )}
             </button>
-
-            <button
-              type="button"
-              tabIndex={-1}
-              data-testid="hud-friends-button"
-              aria-label="Friends"
-              title="Friends"
-              aria-expanded={activePanel === 'friends'}
-              onClick={(e) => {
-                e.currentTarget.blur();
-                togglePanel('friends');
-              }}
-              className={`pixel-btn relative !w-7 !h-7 !p-0 !rounded-[8px] flex items-center justify-center ${
-                activePanel === 'friends' ? 'pixel-btn-primary' : ''
-              }`}
-            >
-              <Users className="w-3.5 h-3.5 text-[#ecf6ff]" />
-              {incomingRequests.length > 0 && (
-                <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-[5px] bg-[#dc2626] border border-[#fca5a5]/70 text-[8px] font-mono-num font-bold text-white flex items-center justify-center">
-                  {incomingRequests.length}
-                </span>
-              )}
-            </button>
           </div>
         </div>
 
-        {/* Top-right: Mine Exit / Status + Collapsible View Zoom Box + Menu Button */}
+        {/* Top-right: Mine Exit / Status + Minimal Zoom Drag Control + Menu Button */}
         <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
           {worldKind === 'mine_shaft' && (
             <button
@@ -1053,7 +1072,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             </button>
           )}
 
-          {/* Upper-Right 5-View Instant Frame-Cut Zoom Switcher */}
+          {/* Upper-Right Minimal Zoom Icon & Continuous Drag Bar */}
           <div
             ref={zoomContainerRef}
             className="relative flex items-center justify-end shrink-0"
@@ -1063,62 +1082,52 @@ export const GameHud: React.FC<GameHudProps> = ({
                 type="button"
                 tabIndex={-1}
                 data-testid="hud-zoom-toggle"
-                aria-label={`View Zoom (View ${getZoomViewPreset(zoomViewIndex).label})`}
+                aria-label="Zoom"
                 aria-expanded={false}
-                title={`View ${getZoomViewPreset(zoomViewIndex).label} · ${getZoomViewPreset(zoomViewIndex).deltaLabel}`}
+                title={`Zoom (${Math.round(zoomMultiplier * 100)}%)`}
                 onClick={(e) => {
                   e.currentTarget.blur();
                   setZoomOpen(true);
                 }}
-                className="pixel-box !rounded-[9px] h-8 sm:h-9 px-2 flex items-center justify-center gap-1 text-[#ecf6ff] hover:text-[#38bdf8] cursor-pointer whitespace-nowrap"
+                className="pixel-box !rounded-[8px] w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-[#ecf6ff] hover:text-[#38bdf8] cursor-pointer shrink-0"
               >
                 <ZoomIn className="w-3.5 h-3.5 shrink-0" />
-                <span className="text-[11px] alteria-type-numeric font-bold leading-none">
-                  {zoomViewIndex}
-                </span>
               </button>
             ) : (
               <div
                 data-testid="hud-zoom-popover"
-                className="pixel-box !rounded-[10px] h-8 sm:h-9 px-2 flex items-center gap-1.5 shrink-0"
+                className="pixel-box !rounded-[9px] h-8 sm:h-9 px-2 flex items-center gap-2 shrink-0"
               >
                 <button
                   type="button"
                   tabIndex={-1}
-                  aria-label="Collapse View Zoom"
+                  aria-label="Collapse Zoom"
                   onClick={() => setZoomOpen(false)}
-                  className="text-[#ecf6ff] hover:text-[#38bdf8] cursor-pointer shrink-0"
+                  className="text-[#ecf6ff] hover:text-[#38bdf8] cursor-pointer shrink-0 flex items-center justify-center"
                 >
                   <ZoomIn className="w-3.5 h-3.5" />
                 </button>
-                <div
-                  role="radiogroup"
-                  aria-label="Camera Zoom Views"
-                  className="hud-zoom-switch"
+                <input
+                  type="range"
+                  data-testid="hud-zoom-slider"
+                  aria-label="Camera Zoom"
+                  min={MIN_ZOOM_MULTIPLIER}
+                  max={MAX_ZOOM_MULTIPLIER}
+                  step={0.01}
+                  value={zoomMultiplier}
+                  onChange={(e) => onChangeZoomMultiplier?.(clampZoomMultiplier(e.target.value))}
+                  className="hud-zoom-slider"
+                />
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  data-testid="hud-zoom-reset"
+                  title="Reset zoom to 100%"
+                  onClick={() => onChangeZoomMultiplier?.(DEFAULT_ZOOM_MULTIPLIER)}
+                  className="text-[10px] font-mono-num font-bold text-[#96b7d8] hover:text-[#ecf6ff] cursor-pointer shrink-0 min-w-[30px] text-right"
                 >
-                  {ZOOM_VIEW_PRESETS.map((preset) => {
-                    const isActive = zoomViewIndex === preset.index;
-                    return (
-                      <button
-                        key={preset.index}
-                        type="button"
-                        role="radio"
-                        aria-checked={isActive}
-                        tabIndex={-1}
-                        data-testid={`hud-zoom-view-${preset.index}`}
-                        data-active={isActive ? 'true' : 'false'}
-                        title={`View ${preset.label} (${preset.deltaLabel})`}
-                        onClick={(e) => {
-                          e.currentTarget.blur();
-                          onChangeZoomView?.(preset.index);
-                        }}
-                        className="hud-zoom-step-btn"
-                      >
-                        {preset.index}
-                      </button>
-                    );
-                  })}
-                </div>
+                  {Math.round(zoomMultiplier * 100)}%
+                </button>
               </div>
             )}
           </div>
@@ -1172,22 +1181,24 @@ export const GameHud: React.FC<GameHudProps> = ({
           </div>
         )}
 
-        {fishingActive && (
-          <button
-            type="button"
-            data-testid="fishing-reel-button"
-            onClick={onReelFishing}
-            className={`pointer-events-auto pixel-btn !px-4 !py-2 !text-xs ${
-              fishingBiting
-                ? 'pixel-btn-gold animate-bounce'
-                : 'pixel-btn-primary'
-            }`}
-          >
-            {fishingBiting ? `! BITE ! Depth ${fishingDepthLevel ?? '?'} / 6 · Reel ${Math.round(fishingProgress)}%` : `Fishing · Depth ${fishingDepthLevel ?? '?'} / 6 · Tap to Reel`}
-            {fishingBiting && <span className="block h-1.5 w-full mt-1 rounded-full bg-[#060d1b] border border-[#2c537e] overflow-hidden"><span className="block h-full rounded-full bg-[#34d399] transition-[width]" style={{ width: `${Math.max(0, Math.min(100, fishingProgress))}%` }} /></span>}
-            {fishingBiting && <span className="mt-1 flex items-center justify-between gap-2 text-[9px] font-mono-num"><span className="uppercase tracking-wide">{fishingFightPattern.replace('_', ' ')} fight</span><span className={fishingLineTension > 0.82 ? 'text-[#fca5a5]' : fishingLineTension < 0.38 ? 'text-[#7dd3fc]' : 'text-[#fde68a]'}>LINE TENSION {Math.round(fishingLineTension * 100)}%</span></span>}
-          </button>
-        )}
+        <FishingMinigameHud
+          snapshot={fishingSnapshot}
+          rodEquipped={Boolean(
+            selectedDef?.toolKind === 'rod' ||
+              (equipped.hand && getItemDef(equipped.hand)?.toolKind === 'rod')
+          )}
+          inventory={inventory}
+          selectedBaitId={selectedBaitId}
+          fishingSystem={gameConfig.fishing?.system}
+          onSelectBait={onSelectBait}
+          onInputLeftChange={onFishingInputLeft}
+          onInputRightChange={onFishingInputRight}
+          onActionPress={onFishingActionPress}
+          onCancelWaiting={onFishingCancelWaiting}
+          onSubscribeFrame={onSubscribeFishingFrame}
+          caughtFishSummary={caughtFishSummary}
+          onDismissCaughtFish={onDismissCaughtFish}
+        />
 
         {toastMessage && (
           <div className="pixel-wood-box text-[#fde68a] text-xs font-bold px-3.5 py-1.5 border-[#f5b942]/70">
@@ -2317,13 +2328,15 @@ export const GameHud: React.FC<GameHudProps> = ({
                   playerId={playerId}
                   isAdminBypass={isAdminBypass}
                   inventory={inventory}
-                  onDeposit={(itemId, qty, slotIndex, invIndex) =>
+                  onDeposit={(itemId, qty, slotIndex, invIndex, rodInstanceId, fishInstanceId) =>
                     onConfigureVaultbox?.(inspectInfo.tx, inspectInfo.ty, {
                       action: 'deposit',
                       itemId,
                       qty,
                       slotIndex,
                       invIndex,
+                      rodInstanceId,
+                      fishInstanceId,
                     })
                   }
                   onWithdraw={(slotIndex, qty) =>
@@ -2743,8 +2756,37 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
-      {/* Backpack Drawer (20-slot capacity, 500 max stack, large icons) */}
-      {activePanel === 'backpack' && (
+      {/* Connected Inventory UI: Backpack Layer <-> Player Wardrobe Panel */}
+      {activePanel === 'backpack' && (() => {
+        const activeLayerSlots = inventory.filter(
+          (s) =>
+            s.qty > 0 &&
+            s.itemId !== ITEM_IDS.FIST &&
+            s.itemId !== ITEM_IDS.WRENCH &&
+            (invView === 'wardrobe' ? isWardrobeItem(s.itemId) : isStandardBackpackItem(s.itemId))
+        );
+        const activeSelectedSlot: InventorySlot | null = (() => {
+          if (selectedInvSlotKey) {
+            const exact = activeLayerSlots.find(
+              (s) =>
+                (selectedInvSlotKey.fishInstanceId &&
+                  s.fishInstanceId === selectedInvSlotKey.fishInstanceId) ||
+                (selectedInvSlotKey.rodInstanceId &&
+                  s.rodInstanceId === selectedInvSlotKey.rodInstanceId) ||
+                (!selectedInvSlotKey.fishInstanceId &&
+                  !selectedInvSlotKey.rodInstanceId &&
+                  s.itemId === selectedInvSlotKey.itemId)
+            );
+            if (exact) return exact;
+          }
+          if (selectedItemId !== ITEM_IDS.FIST && selectedItemId !== ITEM_IDS.WRENCH) {
+            const byId = activeLayerSlots.find((s) => s.itemId === selectedItemId);
+            if (byId) return byId;
+          }
+          return null;
+        })();
+
+        return (
         <div
           data-testid="backpack-drawer"
           className={`pointer-events-auto fixed left-1/2 -translate-x-1/2 ${
@@ -2753,338 +2795,505 @@ export const GameHud: React.FC<GameHudProps> = ({
                 ? 'bottom-[138px] max-h-[calc(100dvh-13rem)]'
                 : 'bottom-[82px] max-h-[calc(100dvh-9rem)]'
               : 'bottom-[84px] max-h-[calc(100dvh-8.5rem)]'
-          } z-20 w-[min(24rem,calc(100vw-1rem))] pixel-wood-box p-3 flex flex-col gap-2 text-[#ecf6ff]`}
+          } z-20 w-[min(28.5rem,calc(100vw-1rem))] pixel-wood-box p-3 flex flex-col gap-2 text-[#ecf6ff]`}
         >
-          <div className="pixel-wood-header -mx-3 -mt-3 px-3 py-2 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1 flex-wrap">
-              {(
-                [
-                  { id: 'all', label: 'All' },
-                  { id: 'farmable', label: 'Crops' },
-                  { id: 'seed', label: 'Seeds' },
-                  { id: 'block', label: 'Blocks' },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setBagFilter(tab.id)}
-                  className={`px-2 py-0.5 rounded-[7px] text-[10px] font-bold cursor-pointer border transition-colors ${
-                    bagFilter === tab.id
-                      ? 'bg-[#0c3559] border-[#38bdf8] text-[#ecf6ff]'
-                      : 'bg-[#081223]/80 border-[#284a70] text-[#96b7d8] hover:text-[#ecf6ff]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+          <div className="pixel-wood-header -mx-3 -mt-3 px-2.5 py-2 flex items-center justify-between gap-1.5 flex-wrap">
+            <div className="flex items-center gap-1 flex-wrap min-w-0">
+              {invView === 'backpack'
+                ? (
+                    [
+                      { id: 'all', label: 'All' },
+                      { id: 'farmable', label: 'Crops' },
+                      { id: 'seed', label: 'Seeds' },
+                      { id: 'block', label: 'Blocks' },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setBagFilter(tab.id)}
+                      className={`px-1.5 py-0.5 rounded-[7px] text-[10px] font-bold cursor-pointer border transition-colors ${
+                        bagFilter === tab.id
+                          ? 'bg-[#114875] border-[#38bdf8] text-[#ffffff] shadow-[0_0_8px_rgba(56,189,248,0.28)]'
+                          : 'bg-[#081223]/80 border-[#284a70] text-[#96b7d8] hover:text-[#ecf6ff]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))
+                : (
+                    [
+                      { id: 'all', label: 'All' },
+                      { id: 'wearable', label: 'Clothing' },
+                      { id: 'tool', label: 'Tools' },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setWardrobeFilter(tab.id)}
+                      className={`px-1.5 py-0.5 rounded-[7px] text-[10px] font-bold cursor-pointer border transition-colors ${
+                        wardrobeFilter === tab.id
+                          ? 'bg-[#114875] border-[#38bdf8] text-[#ffffff] shadow-[0_0_8px_rgba(56,189,248,0.28)]'
+                          : 'bg-[#081223]/80 border-[#284a70] text-[#96b7d8] hover:text-[#ecf6ff]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+
+              {/* Toggle Button between Backpack & Player Wardrobe Panel */}
+              <button
+                type="button"
+                data-testid="inventory-wardrobe-toggle"
+                aria-pressed={invView === 'wardrobe'}
+                onClick={() => {
+                  setConfirmClearInv(false);
+                  setInvView((cur) => (cur === 'wardrobe' ? 'backpack' : 'wardrobe'));
+                }}
+                title={invView === 'wardrobe' ? 'Return to Backpack Inventory' : 'Switch to Player Wardrobe'}
+                className={`px-2 py-0.5 rounded-[7px] text-[10px] font-bold cursor-pointer border inline-flex items-center gap-1 transition-colors ${
+                  invView === 'wardrobe'
+                    ? 'bg-[#3b2506]/95 border-[#f5b942] text-[#fde68a] shadow-[0_0_8px_rgba(245,185,66,0.3)]'
+                    : 'bg-[#09203a]/90 border-[#38bdf8]/65 text-[#bae6fd] hover:text-[#ffffff] hover:border-[#38bdf8]'
+                }`}
+              >
+                <Shirt className="w-3 h-3 shrink-0" />
+                <span>Wardrobe</span>
+              </button>
+
               {role === 'admin' && (
                 <button
                   type="button"
                   data-testid="backpack-admin-clear-btn"
-                  onClick={() => onAdminAction({ action: 'clear_inventory' })}
-                  title="Admin: Clear all non-default inventory slots"
-                  className="px-2 py-0.5 rounded-[7px] text-[10px] font-bold cursor-pointer border bg-[#450a0a]/85 border-[#f87171]/70 text-[#fecaca] hover:bg-[#7f1d1d]"
+                  aria-label="Clear Inventory"
+                  onClick={() => setConfirmClearInv((prev) => !prev)}
+                  title={
+                    invView === 'wardrobe'
+                      ? 'Admin: Clear all items in Wardrobe'
+                      : 'Admin: Clear all items in Backpack'
+                  }
+                  className="w-[22px] h-[22px] rounded-[6px] border-[1.5px] flex items-center justify-center shrink-0 cursor-pointer transition-[filter,transform] bg-gradient-to-b from-[#dc2626] to-[#991b1b] border-[#fca5a5]/85 text-[#ffe4e6] shadow-[inset_0_1px_0_rgba(254,226,226,0.4),0_2px_6px_rgba(127,29,29,0.5)] hover:brightness-110 active:scale-95"
                 >
-                  Clear Inv
+                  <Trash2 className="w-3 h-3" />
                 </button>
               )}
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <span
-                data-testid="backpack-slot-counter"
+                data-testid={invView === 'wardrobe' ? 'wardrobe-slot-counter' : 'backpack-slot-counter'}
                 className={`text-[10px] font-mono-num font-bold ${
-                  bagSlotsUsed >= MAX_INVENTORY_SLOTS ? 'text-[#fca5a5]' : 'text-[#6ee7b7]'
+                  (invView === 'wardrobe' ? wardrobeSlotsUsed >= MAX_WARDROBE_SLOTS : bagSlotsUsed >= MAX_INVENTORY_SLOTS)
+                    ? 'text-[#fca5a5]'
+                    : 'text-[#6ee7b7]'
                 }`}
               >
-                {bagSlotsUsed}/{MAX_INVENTORY_SLOTS}
+                {invView === 'wardrobe'
+                  ? `${wardrobeSlotsUsed}/${MAX_WARDROBE_SLOTS}`
+                  : `${bagSlotsUsed}/${MAX_INVENTORY_SLOTS}`}
               </span>
+
+              {/* Drop Item button by the close inventory ❌: drops selected item in full quantity */}
+              <button
+                type="button"
+                data-testid="inventory-drop-item-btn"
+                disabled={!activeSelectedSlot}
+                onClick={() => {
+                  if (!activeSelectedSlot) return;
+                  onDropInventoryItem?.({
+                    itemId: activeSelectedSlot.itemId,
+                    qty: activeSelectedSlot.qty,
+                    rodInstanceId: activeSelectedSlot.rodInstanceId,
+                    fishInstanceId: activeSelectedSlot.fishInstanceId,
+                  });
+                }}
+                title={
+                  activeSelectedSlot
+                    ? `Drop ${activeSelectedSlot.qty}× ${getItemDef(activeSelectedSlot.itemId)?.name ?? 'Item'} into the world`
+                    : 'Select an item slot to drop into the world'
+                }
+                className="px-2 py-0.5 rounded-[6px] border text-[10px] font-bold cursor-pointer transition-colors bg-[#113255] hover:bg-[#194675] border-[#38bdf8]/80 text-[#e0f2fe] disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
+              >
+                Drop Item
+              </button>
+
+              {/* Secondary Admin Delete Slot button right by Drop Item & Close ❌ */}
+              {role === 'admin' && (
+                <button
+                  type="button"
+                  data-testid="inventory-admin-delete-slot-btn"
+                  disabled={!activeSelectedSlot}
+                  onClick={() => {
+                    if (!activeSelectedSlot) return;
+                    onAdminAction({
+                      action: 'delete_inventory_slot',
+                      itemId: activeSelectedSlot.itemId,
+                      rodInstanceId: activeSelectedSlot.rodInstanceId,
+                      fishInstanceId: activeSelectedSlot.fishInstanceId,
+                    });
+                  }}
+                  title={
+                    activeSelectedSlot
+                      ? `Admin: Delete selected ${getItemDef(activeSelectedSlot.itemId)?.name ?? 'item'} slot`
+                      : 'Admin: Select an inventory slot to delete'
+                  }
+                  className="px-1.5 py-0.5 rounded-[6px] border text-[10px] font-bold cursor-pointer transition-colors bg-[#5c1111] hover:bg-[#7f1d1d] border-[#f87171]/80 text-[#ffe4e6] disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
+                >
+                  Delete Slot
+                </button>
+              )}
+
               <WindowCloseButton
                 size="sm"
                 testId="backpack-close-btn"
                 ariaLabel="Close Backpack"
-                onClick={() => setActivePanel('none')}
+                onClick={() => {
+                  setConfirmClearInv(false);
+                  setActivePanel('none');
+                }}
               />
             </div>
           </div>
-          <div className="hud-subpanel flex items-center justify-between gap-2 text-[10px] text-[#cbdcf0] px-2 py-1">
-            <span>
-              Tap to equip Slot{' '}
-              {assignSlot < 1 || assignSlot >= hotbarItemIds.length ? 2 : assignSlot + 1}
-            </span>
-            <span className="flex items-center gap-1 text-[#6ee7b7] font-semibold">
-              <Sparkles className="w-3 h-3 shrink-0" />
-              <span>Max 500/slot</span>
-            </span>
-          </div>
-          {selectedDef?.category === 'consumable' && (
-            <button
-              type="button"
-              data-testid="use-consumable-btn"
-              onClick={() => {
-                onUseConsumable(selectedDef.id);
-                setActivePanel('none');
-              }}
-              className="pixel-btn pixel-btn-emerald !py-1.5 !px-3 !text-xs"
-            >
-              Use {selectedDef.name}
-            </button>
-          )}
-          <div className="grid grid-cols-5 gap-1.5 overflow-y-auto pr-1">
-            {inventory
-              .filter((slot) => {
-                const def = getItemDef(slot.itemId);
-                if (!def) return false;
-                if (bagFilter === 'farmable') {
-                  return def.category === 'farmable' || Boolean(def.farmableTier);
-                }
-                if (bagFilter === 'seed') {
-                  return def.category === 'seed';
-                }
-                if (bagFilter === 'block') {
-                  return (
-                    def.category === 'foreground' ||
-                    def.category === 'farmable' ||
-                    def.category === 'background'
-                  );
-                }
-                return true;
-              })
-              .map((slot, idx) => {
-                const def = getItemDef(slot.itemId);
-                if (!def) return null;
-                const isSelected = selectedItemId === slot.itemId;
-                const isEquippedWearable = Boolean(
-                  def.wearableSlot && equipped[def.wearableSlot] === slot.itemId
-                );
-                const hasDur = typeof slot.maxDurability === 'number' && slot.maxDurability > 0;
-                const durRatio = hasDur
-                  ? Math.max(0, Math.min(1, (slot.durability ?? slot.maxDurability!) / slot.maxDurability!))
-                  : 1;
-                const isFarmable = def.category === 'farmable';
-                const isProtectedTool =
-                  slot.itemId === ITEM_IDS.FIST || slot.itemId === ITEM_IDS.WRENCH;
-                const canTrash =
-                  !isProtectedTool &&
-                  (role === 'admin' || slot.itemId !== ITEM_IDS.FARMING_HOE);
-                return (
-                  <button
-                    key={slot.rodInstanceId ?? `${slot.itemId}-${idx}`}
-                    type="button"
-                    title={`${def.name} (${formatHudNumber(slot.qty)})${isFarmable ? ` · T${def.farmableTier ?? 1}` : ''}`}
-                    onClick={() => {
-                      if (def.category === 'wearable') {
-                        onEquipWearable(slot.itemId);
-                        return;
-                      }
-                      onSelectItem(slot.itemId);
-                      if (
-                        slot.itemId !== ITEM_IDS.FIST &&
-                        slot.itemId !== ITEM_IDS.WRENCH
-                      ) {
-                        const targetIdx =
-                          assignSlot >= 1 && assignSlot < hotbarItemIds.length ? assignSlot : 1;
-                        onAssignHotbar(targetIdx, slot.itemId);
-                      }
-                    }}
-                    className={`relative h-[74px] rounded-[8px] border flex flex-col items-center justify-between p-1 cursor-pointer transition-colors ${
-                      isEquippedWearable
-                        ? 'bg-[#052e16]/85 border-[#34d399]'
-                        : isSelected
-                          ? 'bg-[#0c3559] border-[#38bdf8]'
-                          : isFarmable
-                            ? 'bg-[#062a26]/85 border-[#2dd4bf]/70 hover:border-[#5eead4]'
-                            : 'bg-[#091529]/90 border-[#284a70] hover:border-[#38bdf8]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between w-full px-0.5">
-                      {isFarmable ? (
-                        <span className="text-[8px] font-mono-num font-bold text-[#fde68a]">
-                          T{def.farmableTier ?? 1}
-                        </span>
-                      ) : <span />}
-                      {!isProtectedTool && !hasDur && (
-                        <span className="text-[9px] font-mono-num font-bold text-[#ecf6ff]">
-                          {formatHudNumber(slot.qty)}
-                        </span>
-                      )}
-                    </div>
-                    <img
-                      src={getItemIconUrl(slot.itemId)}
-                      alt={def.name}
-                      className="w-9 h-9 sm:w-10 sm:h-10 pixelated"
-                      referrerPolicy="no-referrer"
-                    />
-                    <span className="text-[8px] font-bold text-[#dbeafe] truncate w-full text-center px-0.5 leading-tight">
-                      {def.name}
-                    </span>
-                    {hasDur && (
-                      <div className="absolute inset-x-1 bottom-1 h-1 bg-[#060d1b] rounded-full overflow-hidden">
-                        <div
-                          className={`h-full ${
-                            durRatio > 0.4 ? 'bg-[#34d399]' : durRatio > 0.15 ? 'bg-[#f5b942]' : 'bg-[#f87171]'
-                          }`}
-                          style={{ width: `${Math.round(durRatio * 100)}%` }}
-                        />
-                      </div>
-                    )}
-                    {canTrash && (
-                      <span
-                        role="button"
-                        tabIndex={-1}
-                        data-testid={`backpack-delete-slot-${slot.itemId}`}
-                        title={
-                          role === 'admin'
-                            ? `Admin: Delete ${def.name} slot`
-                            : `Discard ${def.name} from bag`
-                        }
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (role === 'admin') {
-                            onAdminAction({
-                              action: 'delete_inventory_slot',
-                              itemId: slot.itemId,
-                              rodInstanceId: slot.rodInstanceId,
-                            });
-                          } else {
-                            onTrashInventoryItem?.({
-                              itemId: slot.itemId,
-                              rodInstanceId: slot.rodInstanceId,
-                            });
-                          }
-                        }}
-                        className="absolute -top-1 -right-1 w-4 h-4 rounded-[5px] bg-[#b91c1c] hover:bg-[#dc2626] border border-[#fecaca] text-white flex items-center justify-center leading-none z-10"
-                      >
-                        <Trash2 className="w-2.5 h-2.5" />
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-          </div>
-        </div>
-      )}
 
-      {/* Friends & Social Drawer */}
-      {activePanel === 'friends' && (
-        <div
-          className={`pointer-events-auto fixed right-2 ${
-            isPortrait
-              ? 'top-[56px] max-h-[calc(100dvh-11.5rem)]'
-              : 'top-[64px] max-h-[calc(100dvh-8.25rem)]'
-          } z-20 w-[min(21rem,calc(100vw-1rem))] pixel-box p-3 flex flex-col gap-2.5 overflow-y-auto text-[#ecf6ff]`}
-        >
-          <div className="pixel-box-header -mx-3 -mt-3 px-3 py-2 flex items-center justify-between gap-2">
-            <h2 className="ui-pixel-heading text-xs text-[#ecf6ff]">Friends &amp; Social</h2>
-            <WindowCloseButton
-              size="sm"
-              testId="friends-close-btn"
-              ariaLabel="Close Friends"
-              onClick={() => setActivePanel('none')}
-            />
-          </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (friendInput.trim()) {
-                onFriendAction('send_request', friendInput.trim());
-                setFriendInput('');
-              }
-            }}
-            className="flex gap-1.5"
-          >
-            <input
-              type="text"
-              value={friendInput}
-              onChange={(e) => setFriendInput(e.target.value)}
-              placeholder="Add friend by player name..."
-              className="hud-input flex-1 px-2.5 py-1.5 text-xs"
-            />
-            <button
-              type="submit"
-              className="pixel-btn pixel-btn-emerald !py-1.5 !px-3 !text-[10px]"
+          {confirmClearInv && role === 'admin' && (
+            <div
+              data-testid="backpack-admin-clear-confirm"
+              className="rounded-[8px] border border-[#f87171]/70 bg-[#450a0a]/85 px-2.5 py-2 flex items-center justify-between gap-2 text-[11px]"
             >
-              Add
-            </button>
-          </form>
-
-          {incomingRequests.length > 0 && (
-            <div className="flex flex-col gap-1">
-              <span className="text-[11px] font-bold text-[#fde68a]">
-                Friend Requests ({incomingRequests.length})
+              <span className="font-bold text-[#fecaca]">
+                Clear all items in {invView === 'wardrobe' ? 'Wardrobe' : 'Backpack'}?
               </span>
-              {incomingRequests.map((req) => (
-                <div
-                  key={req.fromId}
-                  className="hud-subpanel flex items-center justify-between px-2.5 py-1.5 text-xs"
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  data-testid="backpack-admin-clear-confirm-yes"
+                  onClick={() => {
+                    onAdminAction({
+                      action: 'clear_inventory',
+                      inventoryLayer: invView,
+                    });
+                    setConfirmClearInv(false);
+                  }}
+                  className="pixel-btn pixel-btn-ruby !py-0.5 !px-2 !text-[10px]"
                 >
-                  <span className="font-bold text-[#ecf6ff]">{req.fromName}</span>
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => onFriendAction('accept', req.fromId)}
-                      className="pixel-btn pixel-btn-emerald !py-0.5 !px-2 !text-[10px]"
-                    >
-                      Accept
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onFriendAction('decline', req.fromId)}
-                      className="pixel-btn pixel-btn-ruby !py-0.5 !px-2 !text-[10px]"
-                    >
-                      Decline
-                    </button>
-                  </div>
-                </div>
-              ))}
+                  Confirm
+                </button>
+                <button
+                  type="button"
+                  data-testid="backpack-admin-clear-confirm-no"
+                  onClick={() => setConfirmClearInv(false)}
+                  className="pixel-btn !py-0.5 !px-2 !text-[10px]"
+                >
+                  Cancel
+                </button>
+              </div>
             </div>
           )}
 
-          <div className="flex flex-col gap-1 overflow-y-auto max-h-48">
-            <span className="text-[11px] font-bold text-[#96b7d8]">Friends ({friends.length})</span>
-            {friends.length === 0 ? (
-              <p className="text-xs text-[#96b7d8]">
-                No friends added yet. Meet players in worlds and send them a request!
-              </p>
-            ) : (
-              friends.map((f) => (
-                <div
-                  key={f.id}
-                  className="pixel-slot flex items-center justify-between px-2.5 py-1.5 text-xs"
+          {invView === 'backpack' ? (
+            <>
+              {selectedDef?.category === 'consumable' && (
+                <button
+                  type="button"
+                  data-testid="use-consumable-btn"
+                  onClick={() => {
+                    onUseConsumable(selectedDef.id);
+                    setActivePanel('none');
+                  }}
+                  className="pixel-btn pixel-btn-emerald !py-1.5 !px-3 !text-xs"
                 >
-                  <div>
-                    <div className="font-bold text-[#ecf6ff]">{f.name}</div>
-                    <div className="text-[10px] text-[#7dd3fc]">
-                      {f.online ? `Online · ${f.worldName ?? 'Lobby'}` : 'Offline'}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    {f.online && f.worldName && (
+                  Use {selectedDef.name}
+                </button>
+              )}
+              <div
+                data-testid="backpack-grid"
+                className="grid grid-cols-5 gap-1.5 overflow-y-auto pr-1"
+              >
+                {(() => {
+                  const filteredSlots = inventory.filter((slot) => {
+                    if (slot.qty <= 0 || !isStandardBackpackItem(slot.itemId)) {
+                      return false;
+                    }
+                    const def = getItemDef(slot.itemId);
+                    if (!def) return false;
+                    if (bagFilter === 'farmable') {
+                      return def.category === 'farmable' || Boolean(def.farmableTier);
+                    }
+                    if (bagFilter === 'seed') {
+                      return def.category === 'seed';
+                    }
+                    if (bagFilter === 'block') {
+                      return (
+                        def.category === 'foreground' ||
+                        def.category === 'farmable' ||
+                        def.category === 'background'
+                      );
+                    }
+                    return true;
+                  });
+
+                  return Array.from({ length: MAX_INVENTORY_SLOTS }, (_, slotIdx) => {
+                    const slot = filteredSlots[slotIdx] ?? null;
+                    if (!slot) {
+                      return (
+                        <div
+                          key={`empty-slot-${slotIdx}`}
+                          data-testid={`backpack-empty-slot-${slotIdx}`}
+                          aria-hidden="true"
+                          className="h-[74px] rounded-[8px] border border-[#284a70]/55 bg-[#060f1f]/65"
+                        />
+                      );
+                    }
+                    const def = getItemDef(slot.itemId);
+                    if (!def) return null;
+                    const isExactSelectedSlot = Boolean(
+                      activeSelectedSlot &&
+                        ((slot.fishInstanceId &&
+                          activeSelectedSlot.fishInstanceId === slot.fishInstanceId) ||
+                          (!slot.fishInstanceId &&
+                            activeSelectedSlot.itemId === slot.itemId))
+                    );
+                    const isSelected =
+                      slot.fishInstanceId || slot.rodInstanceId
+                        ? isExactSelectedSlot
+                        : isExactSelectedSlot || selectedItemId === slot.itemId;
+                    const isFarmable = def.category === 'farmable';
+                    const isFish = isFishItem(slot.itemId);
+                    const isBait = isBaitItem(slot.itemId);
+                    const baitProfile = isBait ? getBaitProfile(slot.itemId, gameConfig.fishing?.system) : undefined;
+                    const isActiveBait = isBait && selectedBaitId === slot.itemId;
+                    const fishWeightStr =
+                      isFish && typeof slot.fishWeightGrams === 'number' && slot.fishWeightGrams > 0
+                        ? formatFishWeight(slot.fishWeightGrams)
+                        : null;
+                    const fishCatchGemVal = isFish
+                      ? getIndividualFishGemValue(
+                          slot.itemId,
+                          slot.fishWeightGrams,
+                          slot.fishGemValue,
+                          gameConfig.fishing?.system
+                        )
+                      : null;
+                    return (
                       <button
+                        key={slot.fishInstanceId ?? slot.rodInstanceId ?? `${slot.itemId}-${slotIdx}`}
                         type="button"
+                        data-testid={
+                          slot.fishInstanceId
+                            ? `backpack-fish-${slot.fishInstanceId}`
+                            : `backpack-slot-${slot.itemId}`
+                        }
+                        title={`${def.name}${
+                          isFish
+                            ? ` · ${fishWeightStr ?? '1x'}${slot.fishSizeTier ? ` (${slot.fishSizeTier})` : ''} · Depth ${slot.caughtDepth ?? 1} · Catch Value: ${fishCatchGemVal} Gems`
+                            : isBait
+                              ? ` (${formatHudNumber(slot.qty)}) · Intended Depth ${baitProfile?.intendedDepth ?? 1}`
+                              : ` (${formatHudNumber(slot.qty)})${isFarmable ? ` · T${def.farmableTier ?? 1}` : ''}`
+                        }`}
                         onClick={() => {
-                          onJoinWorld(f.worldName!);
-                          setActivePanel('none');
+                          setSelectedInvSlotKey({
+                            itemId: slot.itemId,
+                            rodInstanceId: slot.rodInstanceId,
+                            fishInstanceId: slot.fishInstanceId,
+                          });
+                          if (isBait) {
+                            onSelectBait(slot.itemId);
+                          }
+                          onSelectItem(slot.itemId);
+                          const targetIdx =
+                            assignSlot >= 1 && assignSlot < hotbarItemIds.length ? assignSlot : 1;
+                          onAssignHotbar(targetIdx, slot.itemId);
                         }}
-                        className="pixel-btn pixel-btn-primary !py-1 !px-2 !text-[10px]"
+                        className={`relative h-[74px] rounded-[8px] border flex flex-col items-center justify-between p-1 cursor-pointer transition-colors ${
+                          isActiveBait
+                            ? 'bg-[#0b2e2e] border-[#34d399]'
+                            : isSelected
+                              ? 'bg-[#0c3559] border-[#38bdf8]'
+                              : isFish
+                                ? 'bg-[#081f38]/90 border-[#38bdf8]/65 hover:border-[#7dd3fc]'
+                                : isFarmable
+                                  ? 'bg-[#062a26]/85 border-[#2dd4bf]/70 hover:border-[#5eead4]'
+                                  : 'bg-[#091529]/90 border-[#284a70] hover:border-[#38bdf8]'
+                        }`}
                       >
-                        Visit
+                        <div className="flex items-center justify-between w-full px-0.5">
+                          {isFarmable ? (
+                            <span className="text-[8px] font-mono-num font-bold text-[#fde68a]">
+                              T{def.farmableTier ?? 1}
+                            </span>
+                          ) : isFish ? (
+                            <span className="text-[8px] font-mono-num font-bold text-[#6ee7b7]">
+                              {fishCatchGemVal}G
+                            </span>
+                          ) : isBait ? (
+                            <span className="text-[8px] font-mono-num font-bold text-[#6ee7b7]">
+                              D{baitProfile?.intendedDepth ?? 1}
+                            </span>
+                          ) : (
+                            <span />
+                          )}
+                          <span className="text-[9px] font-mono-num font-bold text-[#ecf6ff]">
+                            {fishWeightStr ?? formatHudNumber(slot.qty)}
+                          </span>
+                        </div>
+                        <img
+                          src={getItemIconUrl(slot.itemId)}
+                          alt={def.name}
+                          className="w-9 h-9 sm:w-10 sm:h-10 pixelated"
+                          referrerPolicy="no-referrer"
+                        />
+                        <span className="text-[8px] font-bold text-[#dbeafe] truncate w-full text-center px-0.5 leading-tight">
+                          {def.name}
+                        </span>
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => onFriendAction('remove', f.id)}
-                      className="px-1.5 py-1 rounded-[7px] bg-[#0a192e] border border-[#2c537e] text-[#96b7d8] hover:text-[#fca5a5] text-[11px] font-bold cursor-pointer"
-                    >
-                      ×
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
+                    );
+                  });
+                })()}
+              </div>
+            </>
+          ) : (
+            <div data-testid="wardrobe-panel" className="flex flex-col gap-2 overflow-y-auto pr-0.5">
+              {/* Player Worn Set View: Live Preview + Tile Box for Each Wearable Category */}
+              <WardrobeWornSetView
+                equipped={equipped}
+                onUnequipSlot={(slotKey, itemId) => {
+                  onEquipWearable(itemId);
+                  if (slotKey === 'hand' && selectedItemId === itemId) {
+                    onSelectItem(ITEM_IDS.FIST);
+                  }
+                }}
+              />
+
+              <div className="hud-subpanel flex items-center justify-between gap-2 text-[10px] text-[#cbdcf0] px-2 py-1">
+                <span>Wearable Inventory · Tap to equip / unequip</span>
+              </div>
+
+              {/* Wearable Inventory Grid (Wearables, Clothing, Wings, Handheld Tools) */}
+              <div
+                data-testid="wardrobe-grid"
+                className="grid grid-cols-5 gap-1.5"
+              >
+                {(() => {
+                  const filteredWardrobe = inventory.filter((slot) => {
+                    if (slot.qty <= 0 || !isWardrobeItem(slot.itemId)) return false;
+                    const def = getItemDef(slot.itemId);
+                    if (!def) return false;
+                    if (wardrobeFilter === 'wearable') return def.category === 'wearable';
+                    if (wardrobeFilter === 'tool') return def.category === 'tool';
+                    return true;
+                  });
+
+                  return Array.from({ length: MAX_WARDROBE_SLOTS }, (_, slotIdx) => {
+                    const slot = filteredWardrobe[slotIdx] ?? null;
+                    if (!slot) {
+                      return (
+                        <div
+                          key={`wardrobe-empty-slot-${slotIdx}`}
+                          data-testid={`wardrobe-empty-slot-${slotIdx}`}
+                          aria-hidden="true"
+                          className="h-[74px] rounded-[8px] border border-[#284a70]/55 bg-[#060f1f]/65"
+                        />
+                      );
+                    }
+                    const def = getItemDef(slot.itemId);
+                    if (!def) return null;
+                    const slotCategory = getWardrobeSlotForItem(slot.itemId);
+                    const isEquippedWearable = Boolean(
+                      slotCategory && equipped[slotCategory] === slot.itemId
+                    );
+                    const isSelectedWardrobeSlot = Boolean(
+                      activeSelectedSlot &&
+                        ((slot.rodInstanceId &&
+                          activeSelectedSlot.rodInstanceId === slot.rodInstanceId) ||
+                          (!slot.rodInstanceId &&
+                            activeSelectedSlot.itemId === slot.itemId))
+                    );
+                    const hasDur = typeof slot.maxDurability === 'number' && slot.maxDurability > 0;
+                    const durRatio = hasDur
+                      ? Math.max(
+                          0,
+                          Math.min(1, (slot.durability ?? slot.maxDurability!) / slot.maxDurability!)
+                        )
+                      : 1;
+                    return (
+                      <button
+                        key={slot.rodInstanceId ?? `${slot.itemId}-${slotIdx}`}
+                        type="button"
+                        data-testid={`wardrobe-slot-${slot.itemId}`}
+                        title={`${def.name} · ${(slotCategory ?? 'gear').toUpperCase()}${
+                          slot.qty > 1 ? ` (${formatHudNumber(slot.qty)})` : ''
+                        }`}
+                        onClick={() => {
+                          setSelectedInvSlotKey({
+                            itemId: slot.itemId,
+                            rodInstanceId: slot.rodInstanceId,
+                            fishInstanceId: slot.fishInstanceId,
+                          });
+                          onEquipWearable(slot.itemId);
+                          if (def.category === 'tool') {
+                            if (isEquippedWearable) {
+                              if (selectedItemId === slot.itemId) {
+                                onSelectItem(ITEM_IDS.FIST);
+                              }
+                            } else {
+                              onSelectItem(slot.itemId);
+                              const targetIdx =
+                                assignSlot >= 1 && assignSlot < hotbarItemIds.length ? assignSlot : 1;
+                              onAssignHotbar(targetIdx, slot.itemId);
+                            }
+                          }
+                        }}
+                        className={`relative h-[74px] rounded-[8px] border flex flex-col items-center justify-between p-1 cursor-pointer transition-colors ${
+                          isEquippedWearable
+                            ? 'bg-[#052e16]/85 border-[#34d399]'
+                            : isSelectedWardrobeSlot
+                              ? 'bg-[#0c3559] border-[#38bdf8]'
+                              : 'bg-[#091529]/90 border-[#284a70] hover:border-[#38bdf8]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between w-full px-0.5">
+                          <span className="text-[7px] font-bold uppercase text-[#7dd3fc]">
+                            {slotCategory ?? 'gear'}
+                          </span>
+                          {!hasDur && slot.qty > 1 && (
+                            <span className="text-[9px] font-mono-num font-bold text-[#ecf6ff]">
+                              {formatHudNumber(slot.qty)}
+                            </span>
+                          )}
+                        </div>
+                        <img
+                          src={getItemIconUrl(slot.itemId)}
+                          alt={def.name}
+                          className="w-9 h-9 sm:w-10 sm:h-10 pixelated"
+                          referrerPolicy="no-referrer"
+                        />
+                        <span className="text-[8px] font-bold text-[#dbeafe] truncate w-full text-center px-0.5 leading-tight">
+                          {def.name}
+                        </span>
+                        {hasDur && (
+                          <div className="absolute inset-x-1 bottom-1 h-1 bg-[#060d1b] rounded-full overflow-hidden">
+                            <div
+                              className={`h-full ${
+                                durRatio > 0.4
+                                  ? 'bg-[#34d399]'
+                                  : durRatio > 0.15
+                                    ? 'bg-[#f5b942]'
+                                    : 'bg-[#f87171]'
+                              }`}
+                              style={{ width: `${Math.round(durRatio * 100)}%` }}
+                            />
+                          </div>
+                        )}
+                      </button>
+                    );
+                  });
+                })()}
+              </div>
+            </div>
+          )}
         </div>
-      )}
+        );
+      })()}
 
       {/* Profile, My Wallet, Masteries, Achievements & Wardrobe Drawer */}
       {activePanel === 'profile' && (() => {
@@ -3310,14 +3519,15 @@ export const GameHud: React.FC<GameHudProps> = ({
               <div className="flex flex-col gap-2 overflow-y-auto pr-1">
                 {wearablesInBag.length === 0 ? (
                   <p className="text-xs text-[#96b7d8]">
-                    No wearables owned yet.
+                    No wearables or handheld tools owned yet.
                   </p>
                 ) : (
                   wearablesInBag.map((slot, idx) => {
                     const def = getItemDef(slot.itemId);
                     if (!def) return null;
+                    const slotCat = getWardrobeSlotForItem(slot.itemId);
                     const isEq = Boolean(
-                      def.wearableSlot && equipped[def.wearableSlot] === slot.itemId
+                      slotCat && equipped[slotCat] === slot.itemId
                     );
                     return (
                       <div
@@ -3334,7 +3544,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                           <div>
                             <div className="text-xs font-bold text-[#ecf6ff]">{def.name}</div>
                             <div className="text-[10px] text-[#7dd3fc] uppercase">
-                              {def.wearableSlot ?? 'head'}
+                              {slotCat ?? 'gear'}
                             </div>
                           </div>
                         </div>
@@ -3469,141 +3679,6 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
-      {/* World Navigator Drawer */}
-      {activePanel === 'worlds' && (
-        <div
-          className={`pointer-events-auto fixed left-2 ${
-            isPortrait
-              ? 'top-[98px] max-h-[calc(100dvh-13.5rem)]'
-              : 'top-[106px] max-h-[calc(100dvh-10.5rem)]'
-          } z-20 w-[min(21rem,calc(100vw-1rem))] overflow-y-auto pixel-box p-3 flex flex-col gap-2.5 text-[#ecf6ff]`}
-        >
-          <div className="pixel-box-header -mx-3 -mt-3 px-3 py-2 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <h2 className="ui-pixel-heading text-xs text-[#ecf6ff]">World Navigator</h2>
-              <button
-                type="button"
-                title={isCurrentWorldFav ? 'Unfavorite current world' : 'Favorite current world'}
-                onClick={() => onToggleFavoriteWorld(worldName)}
-                className={`p-1 rounded-[7px] border cursor-pointer ${
-                  isCurrentWorldFav
-                    ? 'bg-[#3b2506]/85 border-[#f5b942] text-[#fde68a]'
-                    : 'bg-[#081223]/80 border-[#284a70] text-[#96b7d8] hover:text-[#ecf6ff]'
-                }`}
-              >
-                <Star className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            <WindowCloseButton
-              size="sm"
-              testId="worlds-close-btn"
-              ariaLabel="Close World Navigator"
-              onClick={() => setActivePanel('none')}
-            />
-          </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (worldInput.trim()) {
-                onJoinWorld(worldInput.trim().toUpperCase());
-                setWorldInput('');
-                setActivePanel('none');
-              }
-            }}
-            className="flex gap-1.5"
-          >
-            <input
-              type="text"
-              value={worldInput}
-              maxLength={20}
-              onChange={(e) => setWorldInput(e.target.value.toUpperCase())}
-              placeholder="Enter or create world..."
-              className="hud-input flex-1 px-2.5 py-1.5 text-xs font-bold uppercase"
-            />
-            <button
-              type="submit"
-              className="pixel-btn pixel-btn-emerald !py-1.5 !px-3 !text-[10px]"
-            >
-              Travel
-            </button>
-          </form>
-
-          <div className="grid grid-cols-3 gap-1">
-            {(['public', 'favorites', 'recent'] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setWorldTab(t)}
-                className={`py-1 rounded-[8px] border text-[11px] font-bold uppercase cursor-pointer ${
-                  worldTab === t
-                    ? 'bg-[#0c3559] border-[#38bdf8] text-[#ecf6ff]'
-                    : 'bg-[#081223]/80 border-[#284a70] text-[#96b7d8] hover:text-[#ecf6ff]'
-                }`}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-col gap-1 max-h-44 overflow-y-auto">
-            {worldTab === 'public' &&
-              worlds.map((w) => (
-                <button
-                  key={w.name}
-                  type="button"
-                  onClick={() => {
-                    onJoinWorld(w.name);
-                    setActivePanel('none');
-                  }}
-                  className="pixel-slot flex items-center justify-between px-2.5 py-1.5 text-xs cursor-pointer hover:!border-[#38bdf8]"
-                >
-                  <span className="font-bold text-[#ecf6ff]">
-                    {w.name} {w.publicAccess === false ? '🔒' : ''}
-                  </span>
-                  <span className="font-mono-num text-[#7dd3fc] font-bold">
-                    {w.ownerName ? `${w.ownerName} · ` : ''}
-                    {w.playerCount}/{w.ownerId ? 10 : 20}
-                  </span>
-                </button>
-              ))}
-            {worldTab === 'favorites' &&
-              (favoriteWorlds.length === 0 ? (
-                <span className="text-xs text-[#96b7d8] py-2">No favorite worlds saved yet.</span>
-              ) : (
-                favoriteWorlds.map((name) => (
-                  <button
-                    key={name}
-                    type="button"
-                    onClick={() => {
-                      onJoinWorld(name);
-                      setActivePanel('none');
-                    }}
-                    className="pixel-slot flex items-center justify-between px-2.5 py-1.5 text-xs cursor-pointer hover:!border-[#38bdf8]"
-                  >
-                    <span className="font-bold text-[#fde68a]">★ {name}</span>
-                    <span className="text-[11px] text-[#7dd3fc] font-bold">Visit</span>
-                  </button>
-                ))
-              ))}
-            {worldTab === 'recent' &&
-              recentWorlds.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  onClick={() => {
-                    onJoinWorld(name);
-                    setActivePanel('none');
-                  }}
-                  className="pixel-slot flex items-center justify-between px-2.5 py-1.5 text-xs cursor-pointer hover:!border-[#38bdf8]"
-                >
-                  <span className="font-bold text-[#ecf6ff]">{name}</span>
-                  <span className="text-[11px] text-[#7dd3fc] font-bold">Revisit</span>
-                </button>
-              ))}
-          </div>
-        </div>
-      )}
-
       {/* World Chat & System Action Log Drawer (Memoized Sub-Panel) */}
       {activePanel === 'chat' && (
         <ChatDrawer
@@ -3617,6 +3692,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           chatMessages={chatMessages}
           systemLogs={systemLogs}
           onSendChat={onSendChat}
+          onChatTyping={onChatTyping}
           onClearSystemLogs={onClearSystemLogs}
           onClose={() => setActivePanel('none')}
         />
@@ -3685,10 +3761,25 @@ export const GameHud: React.FC<GameHudProps> = ({
       {mode === 'paused' && (
         <PauseMenuModal
           worldName={worldName}
+          playerId={playerId}
           playerName={playerName}
+          worldOwner={worldOwner}
           playerCount={playerCount}
           level={level}
+          xp={xp}
           gems={gems}
+          alterbits={alterbits}
+          pixobytes={pixobytes}
+          cropMasteryXp={cropMasteryXp}
+          cropMasteryLevel={cropMasteryLevel}
+          farmablockMasteryXp={farmablockMasteryXp}
+          farmablockMasteryLevel={farmablockMasteryLevel}
+          inventory={inventory}
+          equipped={equipped}
+          stats={stats}
+          claimedAchievements={claimedAchievements}
+          friends={friends}
+          incomingRequests={incomingRequests}
           role={role}
           adminWorldEdit={Boolean(adminWorldEdit)}
           friendsCount={friends.length}
@@ -3700,8 +3791,12 @@ export const GameHud: React.FC<GameHudProps> = ({
           showGhostPreview={Boolean(showGhostPreview)}
           showReachRing={Boolean(showReachRing)}
           onResume={onResume}
+          onRespawn={onRespawn}
           onOpenPanel={(panel) => setActivePanel(panel)}
-          onRefreshWorlds={onRefreshWorlds}
+          onClaimAchievement={onClaimAchievement}
+          onEquipWearable={onEquipWearable}
+          onFriendAction={onFriendAction}
+          onJoinWorld={onJoinWorld}
           onTogglePanelView={() => setShowPanelView((v) => !v)}
           onToggleTouch={onToggleTouch}
           onToggleMute={onToggleMute}

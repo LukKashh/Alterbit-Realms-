@@ -18,10 +18,10 @@ import {
 import { getItemDef, ITEM_IDS, type PlayerStatKey } from './game/catalog.ts';
 import { TILE_SIZE } from './game/constants.ts';
 import {
-  clampZoomViewIndex,
-  DEFAULT_ZOOM_VIEW,
+  clampZoomMultiplier,
+  DEFAULT_ZOOM_MULTIPLIER,
+  getZoomViewPreset,
   useViewportOrientation,
-  type ZoomViewIndex,
 } from './game/orientation.ts';
 import { cloneGameConfig, DEFAULT_GAME_CONFIG, type GameConfig } from './game/config.ts';
 import { syncLiveTextureOverrides } from './game/textureOverrides.ts';
@@ -31,12 +31,19 @@ import { TitleScreen } from './components/TitleScreen.tsx';
 import { LoadingScreen } from './components/LoadingScreen.tsx';
 import { ModeSelection } from './components/ModeSelection.tsx';
 import { GameHud } from './components/GameHud.tsx';
+import type { CaughtFishSummary } from './components/hud/FishingMinigameHud.tsx';
 import {
   DEFAULT_ANNOUNCEMENTS,
   type AnnouncementMutationInput,
   type GameAnnouncement,
 } from './game/announcements.ts';
-import { soundEngine } from './game/audio.ts';
+import { createFishingAudioHooks, soundEngine } from './game/audio.ts';
+import {
+  FishingMinigameController,
+  formatFishWeight,
+  isBaitItem,
+  type FishingMinigameSnapshot,
+} from './game/fishing.ts';
 import { testFirestoreConnection } from './lib/firebase.ts';
 import {
   publishWorldPresence,
@@ -59,6 +66,7 @@ export interface SystemLogEntry {
 
 const TOKEN_STORAGE_KEY = 'blockgrove_auth_token';
 const ZOOM_VIEW_STORAGE_KEY = 'alteria_zoom_view_index';
+const ZOOM_MULTIPLIER_STORAGE_KEY = 'alteria_zoom_multiplier';
 
 function makeTxId(): string {
   return `tx_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -153,11 +161,18 @@ export default function App() {
   const [activeBuffs, setActiveBuffs] = useState<ActiveBuff[]>([]);
   const [unclaimedWl, setUnclaimedWl] = useState<number>(0);
   const [exchangeSnapshot, setExchangeSnapshot] = useState<ExchangeSnapshot>(DEFAULT_EXCHANGE);
-  const [fishingCast, setFishingCast] = useState<FishingCastState | null>(null);
-  const [fishingBiting, setFishingBiting] = useState<boolean>(false);
-  const [fishingProgress, setFishingProgress] = useState<number>(0);
-  const [fishingLineTension, setFishingLineTension] = useState<number>(0.15);
-  const [fishingFightPattern, setFishingFightPattern] = useState<'darting' | 'surging' | 'deep_run' | 'erratic'>('darting');
+  const fishingControllerRef = useRef<FishingMinigameController | null>(null);
+  if (!fishingControllerRef.current) {
+    fishingControllerRef.current = new FishingMinigameController({
+      hooks: createFishingAudioHooks(),
+    });
+  }
+  const fishingInputRef = useRef<{ left: boolean; right: boolean }>({ left: false, right: false });
+  const [fishingSnapshot, setFishingSnapshot] = useState<FishingMinigameSnapshot>(() =>
+    fishingControllerRef.current!.getSnapshot()
+  );
+  const [caughtFishSummary, setCaughtFishSummary] = useState<CaughtFishSummary | null>(null);
+  const [selectedBaitId, setSelectedBaitId] = useState<number | null>(null);
   const [hotbarItemIds, setHotbarItemIds] = useState<number[]>(EMPTY_HOTBAR);
   const [selectedItemId, setSelectedItemId] = useState<number>(ITEM_IDS.FIST);
   const [gameConfig, setGameConfig] = useState<GameConfig>(() => cloneGameConfig(DEFAULT_GAME_CONFIG));
@@ -185,16 +200,20 @@ export default function App() {
   const [adminWorldEdit, setAdminWorldEdit] = useState<boolean>(false);
   const [adminBrushItemId, setAdminBrushItemId] = useState<number | null>(null);
   const orientation = useViewportOrientation();
-  const [zoomViewIndex, setZoomViewIndex] = useState<ZoomViewIndex>(() => {
+  const [zoomMultiplier, setZoomMultiplier] = useState<number>(() => {
     try {
-      const saved = Number(localStorage.getItem(ZOOM_VIEW_STORAGE_KEY));
-      if (Number.isFinite(saved) && saved >= 1 && saved <= 5) {
-        return clampZoomViewIndex(saved);
+      const savedMult = Number(localStorage.getItem(ZOOM_MULTIPLIER_STORAGE_KEY));
+      if (Number.isFinite(savedMult) && savedMult > 0) {
+        return clampZoomMultiplier(savedMult);
+      }
+      const savedView = Number(localStorage.getItem(ZOOM_VIEW_STORAGE_KEY));
+      if (Number.isFinite(savedView) && savedView >= 1 && savedView <= 5) {
+        return getZoomViewPreset(savedView).multiplier;
       }
     } catch {
       // ignore storage errors
     }
-    return DEFAULT_ZOOM_VIEW;
+    return DEFAULT_ZOOM_MULTIPLIER;
   });
   const [contextAction, setContextAction] = useState<SmartContextAction | null>(null);
   const [showGhostPreview, setShowGhostPreview] = useState<boolean>(() => {
@@ -326,11 +345,12 @@ export default function App() {
       );
       setInventory(cleanInv);
       syncHotbarWithInventory(cleanInv);
-      setEquipped(user.equipped);
-      setStats({ ...DEFAULT_STATS, ...user.stats });
-      setClaimedAchievements(user.claimedAchievements);
-      setFriends(user.friends);
-      setIncomingRequests(user.incomingRequests);
+      const safeEquipped = user.equipped ?? {};
+      setEquipped(safeEquipped);
+      setStats({ ...DEFAULT_STATS, ...(user.stats ?? {}) });
+      setClaimedAchievements(user.claimedAchievements ?? []);
+      setFriends(user.friends ?? []);
+      setIncomingRequests(user.incomingRequests ?? []);
       setFavoriteWorlds(user.favoriteWorlds?.length ? user.favoriteWorlds : ['NEXUS']);
       setRecentWorlds(user.recentWorlds?.length ? user.recentWorlds : ['NEXUS']);
       const buffs = user.activeBuffs ?? [];
@@ -340,7 +360,7 @@ export default function App() {
         user.playerId,
         user.playerName,
         '#3f8fd9',
-        user.equipped,
+        safeEquipped,
         user.role
       );
       engineRef.current?.setActiveBuffs(buffs);
@@ -370,13 +390,13 @@ export default function App() {
     }
   }, [appState]);
   useEffect(() => {
-    engineRef.current?.setZoomViewIndex(zoomViewIndex);
+    engineRef.current?.setZoomMultiplier(zoomMultiplier);
     try {
-      localStorage.setItem(ZOOM_VIEW_STORAGE_KEY, String(zoomViewIndex));
+      localStorage.setItem(ZOOM_MULTIPLIER_STORAGE_KEY, String(zoomMultiplier));
     } catch {
       // ignore storage errors
     }
-  }, [zoomViewIndex, orientation]);
+  }, [zoomMultiplier, orientation]);
 
   useEffect(() => {
     syncLiveTextureOverrides(gameConfig);
@@ -439,6 +459,151 @@ export default function App() {
     }
   }, []);
 
+  const handleFishingInputLeft = useCallback((pressed: boolean) => {
+    fishingInputRef.current.left = pressed;
+    fishingControllerRef.current?.setTrackInput(
+      fishingInputRef.current.left,
+      fishingInputRef.current.right
+    );
+  }, []);
+
+  const handleFishingInputRight = useCallback((pressed: boolean) => {
+    fishingInputRef.current.right = pressed;
+    fishingControllerRef.current?.setTrackInput(
+      fishingInputRef.current.left,
+      fishingInputRef.current.right
+    );
+  }, []);
+
+  const handleFishingCancelWaiting = useCallback(() => {
+    const ctrl = fishingControllerRef.current;
+    if (!ctrl || ctrl.getPhase() !== 'WAITING') return;
+    const res = ctrl.cancelEarly();
+    fishingInputRef.current = { left: false, right: false };
+    setFishingSnapshot(res.snapshot);
+    engineRef.current?.setLocalFishingPhase('IDLE_READY', false);
+    socketRef.current?.send({ type: 'fishing_complete', outcome: 'cancelled' });
+  }, []);
+
+  const handleFishingActionPress = useCallback(() => {
+    const ctrl = fishingControllerRef.current;
+    if (!ctrl) return;
+    const prevPhase = ctrl.getPhase();
+    const res = ctrl.pressActionButton();
+    setFishingSnapshot(res.snapshot);
+    engineRef.current?.setLocalFishingPhase(res.snapshot.phase, res.snapshot.fishRunActive);
+
+    if (prevPhase === 'STRIKE_WINDOW') {
+      if (res.snapshot.lastEvent === 'lure_stolen') {
+        socketRef.current?.send({ type: 'fishing_complete', outcome: 'lure_stolen' });
+        engineRef.current?.queuePlayerAnnouncement('Lure stolen!', 'ruby');
+      } else {
+        // Notifies server that player hooked on time (instant-catch items resolve immediately on server)
+        socketRef.current?.send({ type: 'fishing_hook' });
+      }
+      return;
+    }
+
+    if (prevPhase === 'LAND_READY' && res.snapshot.lastEvent === 'catch_landed') {
+      fishingInputRef.current = { left: false, right: false };
+      socketRef.current?.send({ type: 'fishing_complete', outcome: 'landed' });
+    }
+  }, []);
+
+  const handleFishingActionPressRef = useRef(handleFishingActionPress);
+  handleFishingActionPressRef.current = handleFishingActionPress;
+
+  // Keep FishingMinigameController synced with Admin Panel live config
+  useEffect(() => {
+    if (gameConfig.fishing?.system?.minigame) {
+      fishingControllerRef.current?.updateConfig(gameConfig.fishing.system.minigame);
+    }
+  }, [gameConfig]);
+
+  // Auto-select an owned Bait/Lure when none is selected or current bait is depleted
+  useEffect(() => {
+    const ownedBaits = inventory.filter((s) => isBaitItem(s.itemId) && s.qty > 0);
+    if (ownedBaits.length === 0) {
+      if (selectedBaitId !== null) setSelectedBaitId(null);
+      engineRef.current?.setSelectedBaitItemId(null);
+      return;
+    }
+    const stillOwned = selectedBaitId !== null && ownedBaits.some((s) => s.itemId === selectedBaitId);
+    const nextBaitId = stillOwned ? selectedBaitId : ownedBaits[0].itemId;
+    if (nextBaitId !== selectedBaitId) {
+      setSelectedBaitId(nextBaitId);
+    }
+    engineRef.current?.setSelectedBaitItemId(nextBaitId);
+  }, [inventory, selectedBaitId]);
+
+  const handleSubscribeFishingFrame = useCallback(
+    (listener: (snap: FishingMinigameSnapshot) => void) => {
+      const ctrl = fishingControllerRef.current;
+      if (!ctrl) return () => {};
+      return ctrl.subscribeFrame(listener);
+    },
+    []
+  );
+
+  // Step FishingMinigameController smoothly while active (WAITING / STRIKE_WINDOW / REELING / LAND_READY)
+  useEffect(() => {
+    if (fishingSnapshot.phase === 'IDLE_READY') return;
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const tick = (nowTs: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (nowTs - lastTs) / 1000));
+      lastTs = nowTs;
+      const ctrl = fishingControllerRef.current;
+      if (!ctrl || ctrl.getPhase() === 'IDLE_READY') return;
+
+      const prevPhase = ctrl.getPhase();
+      const res = ctrl.step(dt);
+      const snap = res.snapshot;
+      // Only trigger a root React state update when discrete phase/status/timer buckets change;
+      // 60fps continuous fishPos/reticlePos/catchProgress updates stream directly via ctrl.subscribeFrame!
+      setFishingSnapshot((prev) => {
+        if (
+          prev.phase !== snap.phase ||
+          prev.overlapping !== snap.overlapping ||
+          prev.fishRunActive !== snap.fishRunActive ||
+          prev.effectiveDepth !== snap.effectiveDepth ||
+          prev.bitePayload?.itemId !== snap.bitePayload?.itemId ||
+          Math.round(prev.catchProgress * 100) !== Math.round(snap.catchProgress * 100) ||
+          Math.ceil(prev.strikeRemainingSec * 10) !== Math.ceil(snap.strikeRemainingSec * 10)
+        ) {
+          return snap;
+        }
+        return prev;
+      });
+      engineRef.current?.setLocalFishingPhase(snap.phase, snap.fishRunActive);
+
+      // Report terminal failures from local FSM to authoritative server
+      if (prevPhase !== 'IDLE_READY' && snap.phase === 'IDLE_READY') {
+        fishingInputRef.current = { left: false, right: false };
+        setFishingSnapshot(snap);
+        if (snap.lastEvent === 'missed_strike') {
+          socketRef.current?.send({ type: 'fishing_complete', outcome: 'missed_strike' });
+          engineRef.current?.queuePlayerAnnouncement('Missed the strike!', 'info');
+        } else if (snap.lastEvent === 'line_snap') {
+          socketRef.current?.send({ type: 'fishing_complete', outcome: 'line_snap' });
+          engineRef.current?.queuePlayerAnnouncement('Line snapped during a Fish Run!', 'ruby');
+        } else if (snap.lastEvent === 'fish_lost') {
+          socketRef.current?.send({ type: 'fishing_complete', outcome: 'escaped' });
+          engineRef.current?.queuePlayerAnnouncement('The fish got away!', 'ruby');
+        }
+        return;
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(rafId);
+    };
+  }, [fishingSnapshot.phase]);
+
   // Mount isolated Canvas2D engine + WebSocket client once
   useEffect(() => {
     const mount = canvasMountRef.current;
@@ -475,9 +640,20 @@ export default function App() {
         socket.send({ type: 'inspect_player', targetPlayerId }),
       onCoordsChange: (tx, ty) =>
         setCoords((prev) => (prev.tx === tx && prev.ty === ty ? prev : { tx, ty })),
-      onCastFishing: (tx, ty, rodItemId) =>
-        socket.send({ type: 'cast_fishing', tx, ty, rodItemId }),
-      onReelFishing: () => socket.send({ type: 'reel_fishing' }),
+      onCastFishing: (tx, ty, rodItemId, baitItemId) =>
+        socket.send({ type: 'cast_fishing', tx, ty, rodItemId, baitItemId }),
+      onFishingEarlyCancel: () => {
+        const ctrl = fishingControllerRef.current;
+        if (!ctrl || ctrl.getPhase() !== 'WAITING') return;
+        const res = ctrl.cancelEarly();
+        fishingInputRef.current = { left: false, right: false };
+        setFishingSnapshot(res.snapshot);
+        engineRef.current?.setLocalFishingPhase('IDLE_READY', false);
+        socket.send({ type: 'fishing_complete', outcome: 'cancelled' });
+      },
+      onFishingActionPress: () => {
+        handleFishingActionPressRef.current();
+      },
       onUseConsumable: (itemId) => socket.send({ type: 'use_consumable', itemId }),
       onUseDoor: (tx, ty) => socket.send({ type: 'use_door', tx, ty }),
       onUseEntrancePortal: () => socket.send({ type: 'use_entrance_portal' }),
@@ -494,7 +670,7 @@ export default function App() {
       onContextActionChange: (action) => setContextAction(action),
     });
     engineRef.current = engine;
-    engine.setZoomViewIndex(zoomViewIndex);
+    engine.setZoomMultiplier(zoomMultiplier);
     engine.setCanvasHelpers({ showGhostPreview, showReachRing });
     engine.setMode('title');
 
@@ -618,9 +794,12 @@ export default function App() {
           if (!isReconnectSameWorld) setVaultboxPlacementActive(false);
           setWorldKind(msg.world.worldKind ?? 'standard');
           setMineExpiresAt(msg.world.expiresAt ?? null);
-          setFishingCast(null);
-          setFishingBiting(false);
-          setFishingProgress(0);
+          if (fishingControllerRef.current) {
+            fishingControllerRef.current.forceReset();
+            fishingInputRef.current = { left: false, right: false };
+            setFishingSnapshot(fishingControllerRef.current.getSnapshot());
+          }
+          engine.setLocalFishingPhase('IDLE_READY', false);
           setPlayerCount(msg.players.length);
           setServerRevision(msg.world.revision ?? 0);
           setChatMessages(msg.chatHistory);
@@ -732,16 +911,17 @@ export default function App() {
           );
           setInventory(cleanInv);
           syncHotbarWithInventory(cleanInv);
-          setEquipped(msg.equipped);
-          setStats({ ...DEFAULT_STATS, ...msg.stats });
-          setClaimedAchievements(msg.claimedAchievements);
-          setFriends(msg.friends);
-          setIncomingRequests(msg.incomingRequests);
+          const safeEquipped = msg.equipped ?? {};
+          setEquipped(safeEquipped);
+          setStats({ ...DEFAULT_STATS, ...(msg.stats ?? {}) });
+          setClaimedAchievements(msg.claimedAchievements ?? []);
+          setFriends(msg.friends ?? []);
+          setIncomingRequests(msg.incomingRequests ?? []);
           setFavoriteWorlds(msg.favoriteWorlds?.length ? msg.favoriteWorlds : ['NEXUS']);
           setRecentWorlds(msg.recentWorlds?.length ? msg.recentWorlds : ['NEXUS']);
           setActiveBuffs(msg.activeBuffs ?? []);
           setUnclaimedWl(msg.unclaimedWl ?? 0);
-          engine.setLocalEquipped(msg.equipped);
+          engine.setLocalEquipped(safeEquipped);
           engine.setActiveBuffs(msg.activeBuffs ?? []);
           if (msg.notice) engine.queuePlayerAnnouncement(msg.notice, 'info');
           break;
@@ -778,6 +958,12 @@ export default function App() {
           break;
         case 'chat_message':
           setChatMessages((prev) => [...prev.slice(-39), msg.message]);
+          if (!msg.message.system && msg.message.senderId) {
+            engine.showPlayerChatBubble(msg.message.senderId, msg.message.text, 5000);
+          }
+          break;
+        case 'player_typing':
+          engine.setPlayerTyping(msg.playerId, msg.isTyping);
           break;
         case 'worlds_list':
           setWorlds(msg.worlds);
@@ -797,43 +983,72 @@ export default function App() {
           }
           break;
         case 'fishing_started':
-                    setFishingProgress(msg.cast.pullProgress ?? 0);
-          setFishingLineTension(msg.cast.lineTension ?? 0.15);
-          setFishingFightPattern(msg.cast.fightPattern ?? 'darting');
           engine.setFishingCast(msg.cast);
-          if (msg.cast.playerId === playerIdRef.current) {
-            setFishingCast(msg.cast);
-            setFishingBiting(msg.cast.biting);
+          if (msg.cast.playerId === playerIdRef.current && fishingControllerRef.current) {
+            setCaughtFishSummary(null);
+            const res = fishingControllerRef.current.startCast({
+              bobberTx: msg.cast.bobberTx,
+              bobberTy: msg.cast.bobberTy,
+              effectiveDepth: msg.cast.depthLevel,
+              facing: 1,
+              modifiers: msg.modifiers,
+              waitDurationSec: msg.waitDurationSec,
+              bitePayload: msg.bitePayload ?? null,
+              lureAlreadyConsumed: true,
+            });
+            fishingInputRef.current = { left: false, right: false };
+            setFishingSnapshot(res.snapshot);
+            engine.setLocalFishingPhase(res.snapshot.phase, false);
           }
           break;
         case 'fishing_progress':
           engine.updateFishingProgress(msg.playerId, msg.progress, msg.lineTension, msg.bobberOffset, msg.fightPattern);
-          if (msg.playerId === playerIdRef.current) {
-            setFishingProgress(msg.progress);
-            setFishingLineTension(msg.lineTension);
-            setFishingFightPattern(msg.fightPattern);
-            setFishingCast((current) => current ? { ...current, lineTension: msg.lineTension, bobberOffset: msg.bobberOffset, fightPattern: msg.fightPattern, pullProgress: msg.progress } : current);
-          }
           break;
         case 'fishing_bite':
           engine.markFishingBite(msg.playerId);
-          if (msg.playerId === playerIdRef.current) {
-            soundEngine.fishingBite();
-            setFishingBiting(true);
-            engine.queuePlayerAnnouncement('! Fish biting! Tap Reel!', 'gold');
+          if (msg.playerId === playerIdRef.current && fishingControllerRef.current) {
+            const payload = msg.bitePayload ?? {
+              kind: 'fish' as const,
+              itemId: ITEM_IDS.FISH_BLUEGILL,
+              name: 'Fish',
+              depth: msg.effectiveDepth ?? 1,
+            };
+            if (msg.modifiers) {
+              fishingControllerRef.current.updateModifiers(msg.modifiers);
+            }
+            const res = fishingControllerRef.current.triggerBite(payload);
+            setFishingSnapshot(res.snapshot);
+            engine.setLocalFishingPhase(res.snapshot.phase, false);
+            if (res.snapshot.lastEvent === 'lure_stolen') {
+              socket.send({ type: 'fishing_complete', outcome: 'lure_stolen' });
+              engine.queuePlayerAnnouncement('Lure stolen on the bite!', 'ruby');
+            }
           }
           break;
         case 'fishing_ended':
           engine.removeFishingCast(msg.playerId);
-          if (msg.playerId === playerIdRef.current) {
-            setFishingCast(null);
-            setFishingBiting(false);
-            setFishingProgress(0);
-            setFishingLineTension(0.15);
-            setFishingFightPattern('darting');
-            if (msg.caughtName) {
-              soundEngine.unlock();
-              engine.queuePlayerAnnouncement(`Caught ${msg.caughtName}!`, 'emerald');
+          if (msg.playerId === playerIdRef.current && fishingControllerRef.current) {
+            fishingControllerRef.current.forceReset();
+            fishingInputRef.current = { left: false, right: false };
+            setFishingSnapshot(fishingControllerRef.current.getSnapshot());
+            engine.setLocalFishingPhase('IDLE_READY', false);
+            if (msg.caughtName && typeof msg.caughtItemId === 'number') {
+              setCaughtFishSummary({
+                itemId: msg.caughtItemId,
+                name: msg.caughtName,
+                weightGrams: msg.weightGrams,
+                sizeTier: msg.sizeTier,
+                caughtDepth: msg.caughtDepth ?? 1,
+                gemValue: msg.gemValue,
+                isInstantCatch: msg.isInstantCatch,
+              });
+              const weightLabel =
+                typeof msg.weightGrams === 'number' && msg.weightGrams > 0
+                  ? ` (${formatFishWeight(msg.weightGrams)}${msg.sizeTier ? ` · ${msg.sizeTier}` : ''})`
+                  : '';
+              engine.queuePlayerAnnouncement(`Caught ${msg.caughtName}${weightLabel}!`, 'emerald');
+            } else if (msg.reason && msg.reason !== 'Cancelled') {
+              engine.queuePlayerAnnouncement(msg.reason, 'info');
             }
           }
           break;
@@ -859,9 +1074,12 @@ export default function App() {
           setInspectInfo(null);
           setPublicProfile(null);
           setWorldEntities(null);
-          setFishingCast(null);
-          setFishingBiting(false);
-          setFishingProgress(0);
+          if (fishingControllerRef.current) {
+            fishingControllerRef.current.forceReset();
+            fishingInputRef.current = { left: false, right: false };
+            setFishingSnapshot(fishingControllerRef.current.getSnapshot());
+          }
+          engine.setLocalFishingPhase('IDLE_READY', false);
           engine.setMode('title');
           setAppState('hub');
           void fetchWorldsList();
@@ -882,9 +1100,12 @@ export default function App() {
             setInspectInfo(null);
             setPublicProfile(null);
             setWorldEntities(null);
-            setFishingCast(null);
-            setFishingBiting(false);
-            setFishingProgress(0);
+            if (fishingControllerRef.current) {
+              fishingControllerRef.current.forceReset();
+              fishingInputRef.current = { left: false, right: false };
+              setFishingSnapshot(fishingControllerRef.current.getSnapshot());
+            }
+            engine.setLocalFishingPhase('IDLE_READY', false);
             engine.setMode('title');
             setErrorMessage(msg.message);
             setAppState('auth');
@@ -918,10 +1139,14 @@ export default function App() {
         .then(async (r) => {
           if (!r.ok) throw new Error('expired');
           const data = (await r.json()) as {
-            user: AuthUserProfile;
-            gameConfig: GameConfig;
+            ok?: boolean;
+            user?: AuthUserProfile;
+            gameConfig?: GameConfig;
             announcements?: GameAnnouncement[];
           };
+          if (!data.ok || !data.user || !data.gameConfig) {
+            throw new Error('expired');
+          }
           applyUserProfile(data.user);
           setGameConfig(data.gameConfig);
           if (Array.isArray(data.announcements)) {
@@ -1350,6 +1575,12 @@ export default function App() {
           }
           onPause={() => setAppState('paused')}
           onResume={() => setAppState('playing')}
+          onRespawn={() => {
+            engineRef.current?.respawnToEntryGate();
+            if (engineRef.current) {
+              socketRef.current?.updateLocalPose(engineRef.current.getLocalPose());
+            }
+          }}
           onReturnToHub={handleReturnToHub}
           onLeaveWorld={handleSignOut}
           worlds={worlds}
@@ -1360,7 +1591,15 @@ export default function App() {
             socketRef.current?.send({ type: 'toggle_favorite_world', worldName: name })
           }
           chatMessages={chatMessages}
-          onSendChat={(text) => socketRef.current?.send({ type: 'chat', text })}
+          onSendChat={(text) => {
+            engineRef.current?.setPlayerTyping(playerIdRef.current, false);
+            engineRef.current?.showPlayerChatBubble(playerIdRef.current, text, 5000);
+            socketRef.current?.send({ type: 'chat', text });
+          }}
+          onChatTyping={(isTyping) => {
+            engineRef.current?.setPlayerTyping(playerIdRef.current, isTyping);
+            socketRef.current?.send({ type: 'chat_typing', isTyping });
+          }}
           systemLogs={systemLogs}
           onClearSystemLogs={() => setSystemLogs([])}
           onSpliceSeeds={(seedA, seedB) =>
@@ -1398,17 +1637,20 @@ export default function App() {
           activeBuffs={activeBuffs}
           unclaimedWl={unclaimedWl}
           exchange={exchangeSnapshot}
-          fishingActive={Boolean(fishingCast)}
-          fishingBiting={fishingBiting}
-          fishingProgress={fishingProgress}
-          fishingLineTension={fishingLineTension}
-          fishingFightPattern={fishingFightPattern}
-          fishingDepthLevel={fishingCast?.depthLevel ?? null}
+          fishingSnapshot={fishingSnapshot}
+          selectedBaitId={selectedBaitId}
+          onSelectBait={(baitId) => setSelectedBaitId(baitId)}
+          onFishingInputLeft={handleFishingInputLeft}
+          onFishingInputRight={handleFishingInputRight}
+          onFishingActionPress={handleFishingActionPress}
+          onFishingCancelWaiting={handleFishingCancelWaiting}
+          onSubscribeFishingFrame={handleSubscribeFishingFrame}
+          caughtFishSummary={caughtFishSummary}
+          onDismissCaughtFish={() => setCaughtFishSummary(null)}
           onExitMineShaft={() => socketRef.current?.send({ type: 'exit_mine_shaft' })}
           onUseConsumable={(itemId) =>
             socketRef.current?.send({ type: 'use_consumable', itemId })
           }
-          onReelFishing={() => socketRef.current?.send({ type: 'reel_fishing' })}
           onConfigureFurnace={(tx, ty, opts) =>
             socketRef.current?.send({ type: 'configure_furnace', tx, ty, ...opts })
           }
@@ -1436,6 +1678,9 @@ export default function App() {
           onTrashInventoryItem={(opts) =>
             socketRef.current?.send({ type: 'trash_inventory_item', ...opts })
           }
+          onDropInventoryItem={(opts) =>
+            socketRef.current?.send({ type: 'drop_inventory_item', ...opts })
+          }
           onConfigureVaultbox={(tx, ty, opts) =>
             socketRef.current?.send({ type: 'configure_vaultbox', tx, ty, ...opts })
           }
@@ -1462,8 +1707,8 @@ export default function App() {
             socketRef.current?.send({ type: 'admin_teleport_entity', ...opts })
           }
           orientation={orientation}
-          zoomViewIndex={zoomViewIndex}
-          onChangeZoomView={(nextView) => setZoomViewIndex(clampZoomViewIndex(nextView))}
+          zoomMultiplier={zoomMultiplier}
+          onChangeZoomMultiplier={(nextMult) => setZoomMultiplier(clampZoomMultiplier(nextMult))}
           contextAction={contextAction}
           onTriggerContextAction={() => engineRef.current?.triggerContextAction()}
           showGhostPreview={showGhostPreview}

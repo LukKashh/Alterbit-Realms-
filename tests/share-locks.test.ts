@@ -4,12 +4,8 @@ import { generateWorld } from '../src/game/worldGen.ts';
 import { canEnterWorld, getCoveringShareLock, hasEditPermission, hasShareLockConflict } from '../src/game/rules.ts';
 import { SHARE_LOCK_SPECS, DEFAULT_SHARE_LOCK_PERMISSIONS } from '../src/game/shareLocks.ts';
 
-test('Share Lock catalogue uses the agreed dimensions and prices', () => {
-  assert.deepEqual(SHARE_LOCK_SPECS.map(({ width, height, gemPrice }) => [width, height, gemPrice]), [
-    [3, 2, 500],
-    [5, 5, 1500],
-    [7, 10, 3500],
-  ]);
+test('Share Lock catalogue is empty after retiring all 3 Share Locks', () => {
+  assert.deepEqual(SHARE_LOCK_SPECS, []);
 });
 
 test('Share Lock grants access only inside its rectangle and respects individual permissions', () => {

@@ -46,10 +46,6 @@ export function buildOwnedWalletBricks(opts: {
   unclaimedWl?: number;
   coreTokens?: number;
 }): OwnedWalletBrick[] {
-  const wlInBag =
-    opts.inventory.find((s) => s.itemId === ITEM_IDS.WORLD_LOCK)?.qty ?? 0;
-  const wlOwned = wlInBag + Math.max(0, Math.floor(opts.unclaimedWl ?? 0));
-  const wlIconUrl = getItemIconUrl(ITEM_IDS.WORLD_LOCK);
   const coreTokenIconUrl = getItemIconUrl(ITEM_IDS.WORLD_CORE);
 
   const catalog: OwnedWalletBrick[] = [
@@ -84,21 +80,6 @@ export function buildOwnedWalletBricks(opts: {
       badgeColor: 'text-fuchsia-200',
       renderIcon: (compact) => (
         <PixobyteIcon size={compact ? 15 : 22} className="shrink-0" />
-      ),
-    },
-    {
-      id: 'world_locks',
-      name: 'World Locks',
-      subtitle: 'Global Exchange Trade Standard',
-      qty: Math.max(0, Math.floor(wlOwned || 0)),
-      accentBorder: 'border-amber-400/65',
-      badgeColor: 'text-amber-200',
-      renderIcon: (compact) => (
-        <img
-          src={wlIconUrl}
-          alt="World Lock"
-          className={`${compact ? 'w-3.5 h-3.5' : 'w-5 h-5'} pixelated object-contain shrink-0`}
-        />
       ),
     },
     {

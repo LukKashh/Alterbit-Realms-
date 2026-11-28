@@ -14,9 +14,37 @@ import {defineConfig, type Plugin} from 'vite';
 const ACTIVE_AISTUDIO_SPRITES = new Set<string>([
   // 6-frame Dragon Bone Wings HD sprite sheet (src/game/playerSpriteHD.ts)
   'file_000000004b548246aa191527fbd08976_acc22d5c.png',
+  // 5-frame Angel, Devil & Legendary Stellar Wings HD sprite sheets (src/game/playerSpriteHD.ts)
+  'file_00000000904c8246942f849980a90b5a_35e504cc.png',
+  'file_0000000006648246be1aba4f12c834a7_d3f5eff8.png',
+  'file_0000000091648246a7437da3078d29c7_2becede5.png',
+  // Enhanced Matteragen Engine Generators (Tiers I-V) & ATM Machine sprites (src/game/generatorSprites.ts)
+  'file_0000000023548246b00196405cbfb4d8_a81b9c5d.png',
+  'file_0000000092b48246bf067eea7acaa740_66986d08.png',
+  'file_00000000267482469268df06c680f569_4bd334a0.png',
+  'file_0000000011e882468f4aa619c55b8120_4cbb7d14.png',
+  'file_0000000079cc82468dab7e1874c2475b_8fde7b4a.png',
+  'file_00000000c3888246b7f7a2536e8e7853_7cdc51c7.png',
   // DigiBits currency emblem (src/components/DigiBitsIcon.tsx)
   'file_000000007cac8246a758fd2b7857df24_56dec2a9.png',
 ]);
+
+function collectReferencedAiStudioSprites(srcDir: string): Set<string> {
+  const referenced = new Set<string>(ACTIVE_AISTUDIO_SPRITES);
+  const re = /\/assets\/aistudio\/([A-Za-z0-9._-]+)/g;
+  for (const filePath of walkFiles(srcDir)) {
+    if (!/\.(ts|tsx|js|jsx|css|html)$/i.test(filePath)) continue;
+    try {
+      const content = fs.readFileSync(filePath, 'utf8');
+      for (const match of content.matchAll(re)) {
+        if (match[1]) referenced.add(match[1]);
+      }
+    } catch {
+      // Ignore unreadable files
+    }
+  }
+  return referenced;
+}
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const PNG_KEEP_CHUNKS = new Set(['IHDR', 'PLTE', 'tRNS', 'sRGB', 'IDAT', 'IEND']);
@@ -217,13 +245,14 @@ function spriteSheetOptimizeAndCachePlugin(): Plugin {
       if (!fs.existsSync(distAssetsDir)) return;
       fs.mkdirSync(spriteOptCacheDir, {recursive: true});
 
-      // 1. Prune unreferenced archival dumps in dist/assets/aistudio/ (keeps active HD wing & icon sheets)
+      // 1. Prune unreferenced archival dumps in dist/assets/aistudio/ (keeps all active runtime sprites)
+      const activeSprites = collectReferencedAiStudioSprites(path.resolve(projectRoot, 'src'));
       const distAiStudioDir = path.join(distAssetsDir, 'aistudio');
       let prunedArchivalFiles = 0;
       let prunedArchivalBytes = 0;
       if (fs.existsSync(distAiStudioDir)) {
         for (const entry of fs.readdirSync(distAiStudioDir)) {
-          if (!ACTIVE_AISTUDIO_SPRITES.has(entry)) {
+          if (!activeSprites.has(entry)) {
             const target = path.join(distAiStudioDir, entry);
             const stat = fs.statSync(target);
             if (stat.isFile()) {
@@ -365,28 +394,6 @@ export default defineConfig(() => {
               return 'assets/sprites/[name]-[hash][extname]';
             }
             return 'assets/[name]-[hash][extname]';
-          },
-          manualChunks(id) {
-            if (id.includes('node_modules')) {
-              if (id.includes('firebase')) return 'vendor-firebase';
-              if (id.includes('lucide-react')) return 'vendor-icons';
-              if (id.includes('react') || id.includes('scheduler')) return 'vendor-react';
-              return 'vendor';
-            }
-            if (
-              id.includes('src/components/Admin') ||
-              id.includes('AnnouncementStudioModal')
-            ) {
-              return 'admin-suite';
-            }
-            // Isolate HD player model & wing sprite rendering into its own long-term cached chunk
-            if (id.includes('playerSpriteHD')) {
-              return 'game-player-hd';
-            }
-            if (id.includes('catalogArt30') || id.includes('farmableArt')) {
-              return 'game-art';
-            }
-            return undefined;
           },
         },
       },

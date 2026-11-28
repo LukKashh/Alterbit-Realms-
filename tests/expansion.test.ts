@@ -44,33 +44,26 @@ test('physical reservoir depth maps consistently to six fishing depth levels',()
  assert.equal(getFishingDepthLevel(0),0);
 });
 
-test('catalog exposes six rod types with three upgrade levels each',()=>{
- const ids=[ITEM_IDS.BAMBOO_ROD,ITEM_IDS.ANGLER_ROD,ITEM_IDS.FISHING_ROD_III,ITEM_IDS.FISHING_ROD_IV,ITEM_IDS.FISHING_ROD_V,ITEM_IDS.FISHING_ROD_VI];
+test('catalog exposes six new rod types with three upgrade levels each (Catalogue & Admin only)',()=>{
+ const ids=[ITEM_IDS.TOY_OF_A_ROD,ITEM_IDS.RUSTY_DUSTY_ROD,ITEM_IDS.HOBBYIST_FISHING_ROD,ITEM_IDS.COMPETITIVE_FISHING_ROD,ITEM_IDS.REINFORCED_STRONGMAN_ROD,ITEM_IDS.UNIVERSAL_MASTER_ROD];
  assert.deepEqual(ids.map(id=>getItemDef(id)?.rodType),[1,2,3,4,5,6]);
  assert.ok(ids.every(id=>getItemDef(id)?.rodUpgradeLevels?.join(',')==='1,2,3'));
 });
 
-test('all six fishing rods have durability and a repair path',()=>{
- const ids=[ITEM_IDS.BAMBOO_ROD,ITEM_IDS.ANGLER_ROD,ITEM_IDS.FISHING_ROD_III,ITEM_IDS.FISHING_ROD_IV,ITEM_IDS.FISHING_ROD_V,ITEM_IDS.FISHING_ROD_VI];
+test('all six new fishing rods have durability, repair material, and no furnace recipes (Catalogue & Admin only)',()=>{
+ const ids=[ITEM_IDS.TOY_OF_A_ROD,ITEM_IDS.RUSTY_DUSTY_ROD,ITEM_IDS.HOBBYIST_FISHING_ROD,ITEM_IDS.COMPETITIVE_FISHING_ROD,ITEM_IDS.REINFORCED_STRONGMAN_ROD,ITEM_IDS.UNIVERSAL_MASTER_ROD];
  assert.ok(ids.every(id=>{
   const rod=getItemDef(id);
   return rod?.maxDurability && rod.repairMaterialId && rod.repairQty;
  }));
- const recipeIds=['craft_bamboo_rod','craft_angler_rod','craft_fishing_rod_iii','craft_fishing_rod_iv','craft_fishing_rod_v','craft_fishing_rod_vi'];
- assert.ok(recipeIds.every(id=>FURNACE_RECIPES.some(recipe=>recipe.id===id)));
+ assert.ok(ids.every(id=>!FURNACE_RECIPES.some(recipe=>recipe.outputItemId===id)));
 });
 
-test('existing fish species have overlapping depth bands and distinct preferred depths',()=>{
- const minnow=getItemDef(ITEM_IDS.FISH_MINNOW)?.fishDepthProfile;
- const carp=getItemDef(ITEM_IDS.FISH_CARP)?.fishDepthProfile;
- const trout=getItemDef(ITEM_IDS.FISH_GLACIER_TROUT)?.fishDepthProfile;
- assert.deepEqual(minnow,{minDepthLevel:1,maxDepthLevel:2,preferredDepthLevel:1});
- assert.deepEqual(carp,{minDepthLevel:2,maxDepthLevel:4,preferredDepthLevel:3});
- assert.deepEqual(trout,{minDepthLevel:5,maxDepthLevel:6,preferredDepthLevel:6});
- assert.ok(getFishDepthWeight(minnow!,2)>0 && getFishDepthWeight(carp!,2)>0);
- assert.equal(getFishDepthWeight(trout!,4),0);
+test('legacy fish species, starter bait, and fish buff foods are removed for fishing clean slate',()=>{
+ for(const retiredId of [220,221,222,223,224,230,231,232]){
+  assert.equal(getItemDef(retiredId),undefined,`Retired fishing item ${retiredId} must not be in CATALOG`);
+ }
 });
-
 
 test('fishing upgrade defaults are configurable and sanitize safely',()=>{
  const fishing=DEFAULT_GAME_CONFIG.fishing;
@@ -78,14 +71,15 @@ test('fishing upgrade defaults are configurable and sanitize safely',()=>{
  assert.deepEqual(fishing.pullingMultiplierByUpgrade,[1,1.35,1.75]);
  assert.equal(getRodUpgradeGemCost(6,3,fishing),2750);
  assert.equal(getFishingPullStrength(4,3,fishing),7);
- assert.equal(getFishPullResistance(ITEM_IDS.FISH_GLACIER_TROUT,fishing),1.4);
+ assert.equal(getFishPullResistance(222,fishing),1.4);
  const sanitized=sanitizeGameConfig({fishing:{
   upgradeGemCostsByRodType:[[0,-500,999999999]],
   pullingMultiplierByUpgrade:[99,1.5,8],
-  fishResistanceByItemId:{[ITEM_IDS.FISH_GLACIER_TROUT]:99},
+  fishResistanceByItemId:{222:99},
  }}).fishing;
  assert.deepEqual(sanitized.upgradeGemCostsByRodType[0],[0,0,1000000]);
  assert.deepEqual(sanitized.pullingMultiplierByUpgrade,[1,1.5,5]);
- assert.equal(sanitized.fishResistanceByItemId[ITEM_IDS.FISH_GLACIER_TROUT],5);
- assert.equal(sanitized.fishResistanceByItemId[ITEM_IDS.FISH_MINNOW],0.7);
+ assert.equal(sanitized.fishResistanceByItemId[222],5);
+ assert.equal(sanitized.fishResistanceByItemId[220],0.7);
 });
+

@@ -8,9 +8,12 @@ import {
   TILE_SIZE,
 } from './constants.ts';
 import {
+  clampZoomMultiplier,
   clampZoomViewIndex,
+  DEFAULT_ZOOM_MULTIPLIER,
   DEFAULT_ZOOM_VIEW,
-  resolveUniversalViewScale,
+  getZoomViewPreset,
+  resolveContinuousUniversalViewScale,
   type ZoomViewIndex,
 } from './orientation.ts';
 import {
@@ -20,9 +23,20 @@ import {
   subscribeTextureUpdates,
   syncLiveTextureOverrides,
 } from './textureOverrides.ts';
-import { preloadEnhancedGeneratorSprites } from './generatorSprites.ts';
+import {
+  getEnhancedGeneratorCanvas,
+  isEnhancedGeneratorItem,
+  preloadEnhancedGeneratorSprites,
+} from './generatorSprites.ts';
 import { COSMIC_CANVAS_FONTS } from './uiTheme.ts';
-import { CATALOG, getItemDef, isCropSeed, ITEM_IDS } from './catalog.ts';
+import {
+  ATM_MIN_INTERVAL_MS,
+  CATALOG,
+  getEffectiveMatteragenIntervalMs,
+  getItemDef,
+  isCropSeed,
+  ITEM_IDS,
+} from './catalog.ts';
 import {
   cloneGameConfig,
   DEFAULT_GAME_CONFIG,
@@ -30,6 +44,13 @@ import {
   type GameConfig,
 } from './config.ts';
 import { ensureFluidArrays, type FluidDelta } from './fluids.ts';
+import {
+  computeAutoFloaterDepth,
+  getRodProfile,
+  isBaitItem,
+  measureWaterColumnDepth,
+  type FishingPhase,
+} from './fishing.ts';
 import { createPlayerBody, stepPlayerPhysics, type PlayerBody } from './physics.ts';
 import {
   CRACK_STAGE_COUNT,
@@ -199,8 +220,9 @@ export interface EngineCallbacks {
   onPickupDrop?: (dropId: string) => void;
   onInspectTile?: (info: TileInspectInfo | null) => void;
   onCoordsChange?: (tx: number, ty: number) => void;
-  onCastFishing?: (tx: number, ty: number, rodItemId: number) => void;
-  onReelFishing?: () => void;
+  onCastFishing?: (tx: number, ty: number, rodItemId: number, baitItemId: number) => void;
+  onFishingEarlyCancel?: () => void;
+  onFishingActionPress?: () => void;
   onUseConsumable?: (itemId: number) => void;
   onHazardHit?: (hazard: 'acid' | 'spikes') => void;
   onUseDoor?: (tx: number, ty: number) => void;
@@ -240,6 +262,11 @@ export class BlockgroveEngine {
   private pickupRetryAt = new Map<string, number>();
   private activeBuffs: ActiveBuff[] = [];
   private activeCasts = new Map<string, FishingCastState>();
+  private selectedBaitItemId: number | null = null;
+  private localFishingPhase: FishingPhase = 'IDLE_READY';
+  private localFishingFishRun = false;
+  private typingPlayers = new Set<string>();
+  private chatBubbles = new Map<string, { text: string; startedAt: number; expiresAt: number }>();
 
   private camX = 0;
   private camY = 0;
@@ -279,6 +306,7 @@ export class BlockgroveEngine {
   private viewScale = DEFAULT_VIEW_SCALE;
   private playerZoomScale = DEFAULT_VIEW_SCALE;
   private zoomViewIndex: ZoomViewIndex = DEFAULT_ZOOM_VIEW;
+  private zoomMultiplier: number = DEFAULT_ZOOM_MULTIPLIER;
   private unsubscribeTextures: (() => void) | null = null;
   private adminWorldEdit = false;
   private adminBrushItemId: number | null = null;
@@ -816,6 +844,10 @@ export class BlockgroveEngine {
     return this.zoomViewIndex;
   }
 
+  public getZoomMultiplier(): number {
+    return this.zoomMultiplier;
+  }
+
   public getEffectiveViewScale(): number {
     return this.viewScale;
   }
@@ -827,6 +859,13 @@ export class BlockgroveEngine {
   public setZoomViewIndex(viewIndex: ZoomViewIndex) {
     const next = clampZoomViewIndex(viewIndex);
     this.zoomViewIndex = next;
+    this.zoomMultiplier = getZoomViewPreset(next).multiplier;
+    this.applyEffectiveViewScale();
+    this.snapCameraToPlayer();
+  }
+
+  public setZoomMultiplier(multiplier: number) {
+    this.zoomMultiplier = clampZoomMultiplier(multiplier);
     this.applyEffectiveViewScale();
     this.snapCameraToPlayer();
   }
@@ -842,8 +881,8 @@ export class BlockgroveEngine {
 
   private applyEffectiveViewScale() {
     const baseScale = this.gameConfig.mechanics.viewScale || DEFAULT_VIEW_SCALE;
-    this.viewScale = resolveUniversalViewScale(
-      this.zoomViewIndex,
+    this.viewScale = resolveContinuousUniversalViewScale(
+      this.zoomMultiplier,
       this.cssWidth || 1280,
       this.cssHeight || 720,
       baseScale
@@ -892,6 +931,142 @@ export class BlockgroveEngine {
 
   public removeFishingCast(playerId: string) {
     this.activeCasts.delete(playerId);
+    if (playerId === this.localPlayerId) {
+      this.localFishingPhase = 'IDLE_READY';
+      this.localFishingFishRun = false;
+    }
+  }
+
+  public setSelectedBaitItemId(baitItemId: number | null) {
+    this.selectedBaitItemId = baitItemId && isBaitItem(baitItemId) ? baitItemId : null;
+  }
+
+  public setLocalFishingPhase(phase: FishingPhase, fishRunActive = false) {
+    this.localFishingPhase = phase;
+    this.localFishingFishRun = fishRunActive;
+    if (phase === 'IDLE_READY') {
+      this.activeCasts.delete(this.localPlayerId);
+    }
+  }
+
+  private getEquippedOrSelectedRodId(): number | null {
+    const selDef = getItemDef(this.selectedItemId);
+    if (selDef?.toolKind === 'rod') return this.selectedItemId;
+    const handId = this.localEquipped?.hand;
+    if (handId && getItemDef(handId)?.toolKind === 'rod') return handId;
+    return null;
+  }
+
+  private resolveWaterSurfaceTile(tx: number, ty: number): { tx: number; ty: number; waterDepth: number } | null {
+    if (!inBoundsWorld(this.world, tx, ty)) return null;
+    ensureFluidArrays(this.world);
+    const checkWater = (x: number, y: number): boolean => {
+      if (!inBoundsWorld(this.world, x, y)) return false;
+      const idx = tileIndexIn(this.world, x, y);
+      const fg = this.world.fg[idx];
+      return fg === ITEM_IDS.WATER_SOURCE || (this.world.fluidType?.[idx] === 1 && (this.world.fluidLevel?.[idx] ?? 0) > 0);
+    };
+    let surfaceY = ty;
+    if (!checkWater(tx, surfaceY)) {
+      // Allow clicking 1 tile above the water surface (natural aim at shoreline)
+      if (checkWater(tx, surfaceY + 1)) {
+        surfaceY = surfaceY + 1;
+      } else {
+        return null;
+      }
+    }
+    while (surfaceY > 0 && checkWater(tx, surfaceY - 1)) {
+      surfaceY -= 1;
+    }
+    const scan = measureWaterColumnDepth(this.world, tx, surfaceY);
+    if (scan.waterColumnTiles <= 0) return null;
+    return { tx, ty: surfaceY, waterDepth: scan.waterColumnTiles };
+  }
+
+  private findNearbyFishableSurface(): { tx: number; ty: number; waterDepth: number; effectiveDepth: number } | null {
+    const rodId = this.getEquippedOrSelectedRodId();
+    if (!rodId) return null;
+    const rodProfile = getRodProfile(rodId, this.gameConfig.fishing?.system);
+    const rodMaxDepth = rodProfile?.maxDepth ?? 1;
+
+    // 1. Prefer hovered tile if valid water within reach
+    if (this.mouseInCanvas) {
+      const hover = this.getTargetTileFromCursor();
+      const px = this.body.x + PLAYER_WIDTH * 0.5;
+      const py = this.body.y + PLAYER_HEIGHT * 0.5;
+      const dx = hover.tx * TILE_SIZE + TILE_SIZE * 0.5 - px;
+      const dy = hover.ty * TILE_SIZE + TILE_SIZE * 0.5 - py;
+      if (Math.hypot(dx, dy) <= 5.5 * TILE_SIZE) {
+        const surf = this.resolveWaterSurfaceTile(hover.tx, hover.ty);
+        if (surf) {
+          return {
+            ...surf,
+            effectiveDepth: computeAutoFloaterDepth(surf.waterDepth, rodMaxDepth),
+          };
+        }
+      }
+    }
+
+    // 2. Otherwise scan adjacent water surfaces in facing direction first
+    const ptx = Math.floor((this.body.x + PLAYER_WIDTH * 0.5) / TILE_SIZE);
+    const pty = Math.floor((this.body.y + PLAYER_HEIGHT * 0.6) / TILE_SIZE);
+    let best: { tx: number; ty: number; waterDepth: number; effectiveDepth: number; score: number } | null = null;
+    for (let ox = -4; ox <= 4; ox++) {
+      for (let oy = -2; oy <= 3; oy++) {
+        const cx = ptx + ox;
+        const cy = pty + oy;
+        if (!inBoundsWorld(this.world, cx, cy)) continue;
+        const surf = this.resolveWaterSurfaceTile(cx, cy);
+        if (!surf) continue;
+        const dist = Math.hypot(surf.tx - ptx, surf.ty - pty);
+        if (dist > 4.6) continue;
+        const facingBonus = Math.sign(surf.tx - ptx) === this.body.facing ? -1.4 : 0;
+        const score = dist + facingBonus;
+        if (!best || score < best.score) {
+          best = {
+            ...surf,
+            effectiveDepth: computeAutoFloaterDepth(surf.waterDepth, rodMaxDepth),
+            score,
+          };
+        }
+      }
+    }
+    return best ? { tx: best.tx, ty: best.ty, waterDepth: best.waterDepth, effectiveDepth: best.effectiveDepth } : null;
+  }
+
+  public setPlayerTyping(playerId: string, isTyping: boolean) {
+    if (!playerId) return;
+    if (isTyping) {
+      this.typingPlayers.add(playerId);
+    } else {
+      this.typingPlayers.delete(playerId);
+    }
+  }
+
+  public showPlayerChatBubble(playerId: string, text: string, durationMs = 5000) {
+    if (!playerId) return;
+    const clean = text.trim().replace(/\s+/g, ' ').slice(0, 140);
+    this.typingPlayers.delete(playerId);
+    if (!clean) return;
+    const now = Date.now();
+    this.chatBubbles.set(playerId, {
+      text: clean,
+      startedAt: now,
+      expiresAt: now + Math.max(500, durationMs),
+    });
+  }
+
+  public getPlayerCommunicationState(playerId: string): {
+    isTyping: boolean;
+    activeBubbleText: string | null;
+  } {
+    const bubble = this.chatBubbles.get(playerId);
+    const now = Date.now();
+    const activeBubbleText = bubble && now < bubble.expiresAt ? bubble.text : null;
+    return {
+      isTyping: this.typingPlayers.has(playerId),
+      activeBubbleText,
+    };
   }
 
   public applyFluidDeltas(deltas: FluidDelta[]) {
@@ -903,6 +1078,8 @@ export class BlockgroveEngine {
       fluidLevel[idx] = d.fluidLevel;
     }
   }
+
+  private seamScratchCanvas: HTMLCanvasElement | null = null;
 
   /**
    * Draws a tile sprite and seamlessly blends away its outer 2px border along any cardinal
@@ -920,15 +1097,42 @@ export class BlockgroveEngine {
     connectLeft: boolean,
     clearSeamEdges = false
   ) {
-    sharedTileAtlas.drawTile(targetCtx, itemId, px, py, TILE_SIZE, getTileSprite);
     if (!connectTop && !connectRight && !connectBottom && !connectLeft) {
+      sharedTileAtlas.drawTile(targetCtx, itemId, px, py, TILE_SIZE, getTileSprite);
       return;
     }
 
     const src = getTileSprite(itemId);
     const sw = src.width;
     const sh = src.height;
-    if (sw < 12 || sh < 12) return;
+    if (sw < 12 || sh < 12) {
+      sharedTileAtlas.drawTile(targetCtx, itemId, px, py, TILE_SIZE, getTileSprite);
+      return;
+    }
+
+    // When clearSeamEdges is true (e.g. transparent horizontal platforms), composite on an
+    // isolated 60x60 scratch canvas so clearing the 5px seam border NEVER erases the
+    // background wall already painted onto targetCtx underneath!
+    let ctx = targetCtx;
+    let drawX = px;
+    let drawY = py;
+    if (clearSeamEdges && typeof document !== 'undefined') {
+      if (!this.seamScratchCanvas) {
+        this.seamScratchCanvas = document.createElement('canvas');
+        this.seamScratchCanvas.width = TILE_SIZE;
+        this.seamScratchCanvas.height = TILE_SIZE;
+      }
+      const sCtx = this.seamScratchCanvas.getContext('2d');
+      if (sCtx) {
+        sCtx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
+        sCtx.imageSmoothingEnabled = false;
+        ctx = sCtx;
+        drawX = 0;
+        drawY = 0;
+      }
+    }
+
+    sharedTileAtlas.drawTile(ctx, itemId, drawX, drawY, TILE_SIZE, getTileSprite);
 
     // Sample the clean interior strip directly adjacent to the tile's outer border
     const borderSrc = Math.max(3, Math.round(sw * 0.085));
@@ -942,22 +1146,22 @@ export class BlockgroveEngine {
       const srcX = connectLeft ? 0 : borderSrc;
       const srcW = Math.max(1, sw - (connectLeft ? 0 : borderSrc) - (connectRight ? 0 : borderSrc));
       const dstW = Math.max(1, TILE_SIZE - padL - padR);
-      if (clearSeamEdges) targetCtx.clearRect(px + padL, py, dstW, edgePx);
-      targetCtx.drawImage(src, srcX, borderSrc, srcW, borderSrc, px + padL, py, dstW, edgePx);
+      if (clearSeamEdges) ctx.clearRect(drawX + padL, drawY, dstW, edgePx);
+      ctx.drawImage(src, srcX, borderSrc, srcW, borderSrc, drawX + padL, drawY, dstW, edgePx);
     }
     if (connectBottom) {
       const srcX = connectLeft ? 0 : borderSrc;
       const srcW = Math.max(1, sw - (connectLeft ? 0 : borderSrc) - (connectRight ? 0 : borderSrc));
       const dstW = Math.max(1, TILE_SIZE - padL - padR);
-      if (clearSeamEdges) targetCtx.clearRect(px + padL, py + TILE_SIZE - edgePx, dstW, edgePx);
-      targetCtx.drawImage(
+      if (clearSeamEdges) ctx.clearRect(drawX + padL, drawY + TILE_SIZE - edgePx, dstW, edgePx);
+      ctx.drawImage(
         src,
         srcX,
         sh - borderSrc * 2,
         srcW,
         borderSrc,
-        px + padL,
-        py + TILE_SIZE - edgePx,
+        drawX + padL,
+        drawY + TILE_SIZE - edgePx,
         dstW,
         edgePx
       );
@@ -967,30 +1171,34 @@ export class BlockgroveEngine {
       const srcH = clearSeamEdges
         ? sh
         : Math.max(1, sh - (connectTop ? 0 : borderSrc) - (connectBottom ? 0 : borderSrc));
-      const dstY = clearSeamEdges ? py : py + padT;
+      const dstY = clearSeamEdges ? drawY : drawY + padT;
       const dstH = clearSeamEdges ? TILE_SIZE : Math.max(1, TILE_SIZE - padT - padB);
-      if (clearSeamEdges) targetCtx.clearRect(px, dstY, edgePx, dstH);
-      targetCtx.drawImage(src, borderSrc, srcY, borderSrc, srcH, px, dstY, edgePx, dstH);
+      if (clearSeamEdges) ctx.clearRect(drawX, dstY, edgePx, dstH);
+      ctx.drawImage(src, borderSrc, srcY, borderSrc, srcH, drawX, dstY, edgePx, dstH);
     }
     if (connectRight) {
       const srcY = clearSeamEdges || connectTop ? 0 : borderSrc;
       const srcH = clearSeamEdges
         ? sh
         : Math.max(1, sh - (connectTop ? 0 : borderSrc) - (connectBottom ? 0 : borderSrc));
-      const dstY = clearSeamEdges ? py : py + padT;
+      const dstY = clearSeamEdges ? drawY : drawY + padT;
       const dstH = clearSeamEdges ? TILE_SIZE : Math.max(1, TILE_SIZE - padT - padB);
-      if (clearSeamEdges) targetCtx.clearRect(px + TILE_SIZE - edgePx, dstY, edgePx, dstH);
-      targetCtx.drawImage(
+      if (clearSeamEdges) ctx.clearRect(drawX + TILE_SIZE - edgePx, dstY, edgePx, dstH);
+      ctx.drawImage(
         src,
         sw - borderSrc * 2,
         srcY,
         borderSrc,
         srcH,
-        px + TILE_SIZE - edgePx,
+        drawX + TILE_SIZE - edgePx,
         dstY,
         edgePx,
         dstH
       );
+    }
+
+    if (ctx !== targetCtx && this.seamScratchCanvas) {
+      targetCtx.drawImage(this.seamScratchCanvas, px, py, TILE_SIZE, TILE_SIZE);
     }
   }
 
@@ -1008,13 +1216,6 @@ export class BlockgroveEngine {
     const bgId = this.world.bg[idx];
     const fgId = this.world.fg[idx];
     const fgDef = CATALOG[fgId];
-    const fgTransparent =
-      fgId === ITEM_IDS.AIR ||
-      !!fgDef?.transparent ||
-      fgId === ITEM_IDS.ENTRANCE_PORTAL ||
-      fgId === ITEM_IDS.SMALL_LOCK ||
-      fgId === ITEM_IDS.LANDLORD_NPC ||
-      fgId === ITEM_IDS.GREENS_VENDOR_NPC;
 
     const aboveFg = ty > 0 ? this.world.fg[(ty - 1) * w + tx] : ITEM_IDS.AIR;
     const belowFg = ty + 1 < h ? this.world.fg[(ty + 1) * w + tx] : ITEM_IDS.BEDROCK;
@@ -1026,7 +1227,9 @@ export class BlockgroveEngine {
     const leftSolid = leftFg !== ITEM_IDS.AIR && CATALOG[leftFg]?.collision === 'solid';
     const rightSolid = rightFg !== ITEM_IDS.AIR && CATALOG[rightFg]?.collision === 'solid';
 
-    if (bgId !== ITEM_IDS.BG_SKY && fgTransparent) {
+    // Always paint the full 60x60 background wall tile whenever bgId !== BG_SKY so
+    // non-fully-covering decorative, interactive, or rounded foreground blocks never expose sky gaps or shrink the wall.
+    if (bgId !== ITEM_IDS.BG_SKY) {
       if (bgId === ITEM_IDS.PIXOBYTE_DIGICHANGE) {
         targetCtx.save();
         targetCtx.globalAlpha = 0.74;
@@ -1099,7 +1302,8 @@ export class BlockgroveEngine {
       fgId !== ITEM_IDS.AIR &&
       fgId !== ITEM_IDS.ENTRANCE_PORTAL &&
       fgId !== ITEM_IDS.LANDLORD_NPC &&
-      fgId !== ITEM_IDS.GREENS_VENDOR_NPC
+      fgId !== ITEM_IDS.GREENS_VENDOR_NPC &&
+      !isEnhancedGeneratorItem(fgId)
     ) {
       const fgGroup = getTileJoinGroup(fgId, 'fg');
       const fgJoinMode = getTileJoinMode(fgId, 'fg');
@@ -1200,6 +1404,16 @@ export class BlockgroveEngine {
     });
   }
 
+  public respawnToEntryGate() {
+    const spawnX = this.world?.spawnX ?? 12;
+    const spawnY = this.world?.spawnY ?? 20;
+    this.teleportLocalPlayer(spawnX, spawnY);
+    this.lastCoordTx = spawnX;
+    this.lastCoordTy = spawnY;
+    this.callbacks.onCoordsChange?.(spawnX, spawnY);
+    soundEngine.uiClick();
+  }
+
   private rebuildWorldLayer() {
     this.terrainChunks.invalidateAll();
   }
@@ -1248,6 +1462,8 @@ export class BlockgroveEngine {
       if (!seenIds.has(existingId)) {
         this.remotePlayers.delete(existingId);
         this.activeCasts.delete(existingId);
+        this.typingPlayers.delete(existingId);
+        this.chatBubbles.delete(existingId);
       }
     }
 
@@ -1329,6 +1545,8 @@ export class BlockgroveEngine {
     this.pickupRetryAt.clear();
     this.activeCasts.clear();
     if (!isSameWorldReconnect) {
+      this.typingPlayers.clear();
+      this.chatBubbles.clear();
       this.vaultboxPlacementMode = false;
       const hasPortal = Boolean(
         getEntrancePortalAt(this.world, this.world.spawnX, this.world.spawnY)
@@ -1350,6 +1568,8 @@ export class BlockgroveEngine {
   public removeRemotePlayer(playerId: string) {
     this.remotePlayers.delete(playerId);
     this.activeCasts.delete(playerId);
+    this.typingPlayers.delete(playerId);
+    this.chatBubbles.delete(playerId);
   }
 
   public updateRemotePlayer(p: RemotePlayerState) {
@@ -1727,12 +1947,8 @@ export class BlockgroveEngine {
             Boolean(CATALOG[fgId]?.key.includes('sign')) ||
             Boolean(getMarketStandAt(this.world, tx, ty)) ||
             fgId === ITEM_IDS.VENDING_MACHINE ||
-            fgId === ITEM_IDS.WORLD_LOCK ||
-            fgId === ITEM_IDS.SMALL_LOCK ||
             fgId === ITEM_IDS.STONE_FURNACE ||
             bgId === ITEM_IDS.STONE_FURNACE ||
-            fgId === ITEM_IDS.BFG_COLLECTOR ||
-            fgId === ITEM_IDS.EXCHANGE_TERMINAL ||
             fgId === ITEM_IDS.LANDLORD_NPC ||
             fgId === ITEM_IDS.GREENS_VENDOR_NPC ||
             fgId === ITEM_IDS.WORLD_CORE ||
@@ -1847,12 +2063,8 @@ export class BlockgroveEngine {
       Boolean(stand) ||
       Boolean(digichange) ||
       fgId === ITEM_IDS.WORLD_CORE ||
-      fgId === ITEM_IDS.WORLD_LOCK ||
-      fgId === ITEM_IDS.SMALL_LOCK ||
       fgId === ITEM_IDS.VENDING_MACHINE ||
       hasFurnace ||
-      fgId === ITEM_IDS.BFG_COLLECTOR ||
-      fgId === ITEM_IDS.EXCHANGE_TERMINAL ||
       fgId === ITEM_IDS.PIXOBYTE_DIGICHANGE ||
       bgId === ITEM_IDS.PIXOBYTE_DIGICHANGE ||
       fgId === ITEM_IDS.LANDLORD_NPC ||
@@ -1939,16 +2151,16 @@ export class BlockgroveEngine {
               ? 'Stone Furnace'
               : (fgDef?.name ?? 'Air'),
       bgName: bgDef?.name ?? 'Open Sky',
-      worldLock: fgId === ITEM_IDS.WORLD_CORE || fgId === ITEM_IDS.WORLD_LOCK ? this.world.worldLock : null,
-      areaLock: fgId === ITEM_IDS.SMALL_LOCK ? (this.world.areaLocks?.[key] ?? null) : getCoveringAreaLock(this.world, tx, ty),
+      worldLock: fgId === ITEM_IDS.WORLD_CORE ? this.world.worldLock : null,
+      areaLock: getCoveringAreaLock(this.world, tx, ty),
       shareLock: this.world.shareLocks?.[key] ?? null,
       isLandlord: stand?.kind === 'landlord' || fgId === ITEM_IDS.LANDLORD_NPC,
       isGreensVendor: stand?.kind === 'greens_vendor' || fgId === ITEM_IDS.GREENS_VENDOR_NPC,
       isWorldCore: fgId === ITEM_IDS.WORLD_CORE,
       vendingMachine: fgId === ITEM_IDS.VENDING_MACHINE ? (this.world.vendingMachines?.[key] ?? null) : null,
       furnace: hasFurnace ? (this.world.furnaces?.[key] ?? null) : null,
-      bfgCollector: fgId === ITEM_IDS.BFG_COLLECTOR ? (this.world.bfgCollectors?.[key] ?? null) : null,
-      isExchangeTerminal: fgId === ITEM_IDS.EXCHANGE_TERMINAL,
+      bfgCollector: null,
+      isExchangeTerminal: false,
       isPixobyteDigichange: Boolean(digichange) || fgId === ITEM_IDS.PIXOBYTE_DIGICHANGE || bgId === ITEM_IDS.PIXOBYTE_DIGICHANGE,
       signText: canEditSign && Boolean(CATALOG[fgId]?.key.includes('sign')) ? (this.world.signs?.[key] ?? '') : null,
       matteragenEngine:
@@ -2047,16 +2259,12 @@ export class BlockgroveEngine {
       return;
     }
 
-    // Tapping Entrance Portal (in player/standard worlds), WorldCore, Furnace, ready Matteragen, 3x2 Market Stand, or Doorway
+    // Tapping Entrance Portal (in player/standard worlds), WorldCore, Furnace, 3x2 Market Stand, or Doorway
     const tileIdx = tileIndexIn(this.world, tx, ty);
     const targetFgId = this.world.fg[tileIdx];
     const targetBgId = this.world.bg[tileIdx];
     const targetHasDoor = isDoorBlock(targetBgId) || isDoorBlock(targetFgId);
     const targetHasFurnace = targetFgId === ITEM_IDS.STONE_FURNACE || targetBgId === ITEM_IDS.STONE_FURNACE;
-    const targetEngine =
-      targetFgId >= ITEM_IDS.MATTERAGEN_BOTANICAL && targetFgId <= ITEM_IDS.MATTERAGEN_COSMIC
-        ? this.world.matteragenEngines?.[`${tx},${ty}`]
-        : undefined;
     const isBreakTool = activeItemId === ITEM_IDS.FIST || selectedDef?.toolKind === 'pickaxe';
     const allowSmartInteract = !lockedStrokeMode || lockedStrokeMode === 'interact';
     if (allowSmartInteract && !(this.adminWorldEdit && isBreakTool)) {
@@ -2091,12 +2299,6 @@ export class BlockgroveEngine {
         this.mouseDown = false;
         soundEngine.uiClick();
         this.callbacks.onUseDoor?.(tx, ty);
-        return;
-      }
-      if (targetEngine?.isReady) {
-        this.punchTimer = 0.25;
-        this.mouseDown = false;
-        this.emitInspectAt(tx, ty);
         return;
       }
       if (
@@ -2134,16 +2336,38 @@ export class BlockgroveEngine {
       return;
     }
 
-    if (selectedDef?.toolKind === 'rod') {
-      if (this.activeCasts.has(this.localPlayerId)) {
-        this.punchTimer = 0.35;
-        soundEngine.reelTick(0.45);
-        this.callbacks.onReelFishing?.();
-      } else {
-        this.punchTimer = 0.45;
-        soundEngine.castRod();
-        this.callbacks.onCastFishing?.(tx, ty, activeItemId);
+    const activeRodId =
+      selectedDef?.toolKind === 'rod'
+        ? activeItemId
+        : this.resolveWaterSurfaceTile(tx, ty)
+          ? this.getEquippedOrSelectedRodId()
+          : null;
+
+    if (this.localFishingPhase !== 'IDLE_READY') {
+      if (this.localFishingPhase === 'STRIKE_WINDOW' || this.localFishingPhase === 'LAND_READY') {
+        this.punchTimer = 0.2;
+        this.callbacks.onFishingActionPress?.();
       }
+      return;
+    }
+
+    if (activeRodId) {
+      const surf = this.resolveWaterSurfaceTile(tx, ty);
+      if (!surf) {
+        if (selectedDef?.toolKind === 'rod') {
+          this.punchTimer = 0.35;
+          this.queuePlayerAnnouncement('Cast your rod into water tiles to fish.', 'info');
+        }
+        return;
+      }
+      if (!this.selectedBaitItemId || !isBaitItem(this.selectedBaitItemId)) {
+        this.punchTimer = 0.45;
+        this.queuePlayerAnnouncement('Equip or select Bait / Lure first — cannot fish without bait!', 'ruby');
+        return;
+      }
+      this.punchTimer = 0.45;
+      this.body.facing = surf.tx * TILE_SIZE + TILE_SIZE * 0.5 >= this.body.x + PLAYER_WIDTH * 0.5 ? 1 : -1;
+      this.callbacks.onCastFishing?.(surf.tx, surf.ty, activeRodId, this.selectedBaitItemId);
       return;
     }
 
@@ -2170,14 +2394,10 @@ export class BlockgroveEngine {
         if (
           fgId === ITEM_IDS.VENDING_MACHINE ||
           fgId === ITEM_IDS.STONE_FURNACE ||
-          fgId === ITEM_IDS.BFG_COLLECTOR ||
-          fgId === ITEM_IDS.EXCHANGE_TERMINAL ||
           fgId === ITEM_IDS.LANDLORD_NPC ||
           fgId === ITEM_IDS.GREENS_VENDOR_NPC ||
           fgId === ITEM_IDS.WORLD_CORE ||
-          fgId === ITEM_IDS.ATM_MACHINE ||
-          targetHasFurnace ||
-          (fgId >= ITEM_IDS.MATTERAGEN_BOTANICAL && fgId <= ITEM_IDS.MATTERAGEN_COSMIC)
+          targetHasFurnace
         ) {
           this.emitInspectAt(tx, ty);
         }
@@ -2271,17 +2491,14 @@ export class BlockgroveEngine {
     if (fgId === ITEM_IDS.GREENS_VENDOR_NPC) {
       return { tx, ty, label: 'Greens Trader', verb: 'Trade', tone: 'emerald', actionKind: 'inspect' };
     }
-    if (fgId === ITEM_IDS.EXCHANGE_TERMINAL || getPixobyteDigichangeAt(this.world, tx, ty)) {
-      return { tx, ty, label: 'Exchange Terminal', verb: 'Open', tone: 'cyan', actionKind: 'inspect' };
+    if (getPixobyteDigichangeAt(this.world, tx, ty)) {
+      return { tx, ty, label: 'Pixobyte Digichange', verb: 'Open', tone: 'cyan', actionKind: 'inspect' };
     }
     if (fgId === ITEM_IDS.VENDING_MACHINE) {
       return { tx, ty, label: 'Vending Machine', verb: 'Browse', tone: 'cyan', actionKind: 'inspect' };
     }
     if (fgId === ITEM_IDS.ATM_MACHINE) {
       return { tx, ty, label: 'Gem ATM', verb: 'Use', tone: 'gold', actionKind: 'inspect' };
-    }
-    if (fgId === ITEM_IDS.BFG_COLLECTOR) {
-      return { tx, ty, label: 'BFG Collector', verb: 'Open', tone: 'cyan', actionKind: 'inspect' };
     }
     if (fgId === ITEM_IDS.VAULTBOX) {
       return { tx, ty, label: 'WorldCore Vaultbox', verb: 'Open', tone: 'gold', actionKind: 'inspect' };
@@ -2593,10 +2810,11 @@ export class BlockgroveEngine {
     this.render(nowMs);
 
     const frameWorkMs = performance.now() - frameStart;
-    if (frameWorkMs > 2 || (typeof navigator !== 'undefined' && navigator.webdriver)) {
+    const isWebDriver = typeof navigator !== 'undefined' && navigator.webdriver;
+    if (frameWorkMs > 2 || isWebDriver) {
       this.throttleTimerId = window.setTimeout(() => {
         this.rafId = requestAnimationFrame(this.loop);
-      }, 24);
+      }, isWebDriver ? 110 : 24);
     } else {
       this.rafId = requestAnimationFrame(this.loop);
     }
@@ -2736,15 +2954,34 @@ export class BlockgroveEngine {
 
     this.updateSmartContextAction();
 
-    const left = !isLeavingViaPortal && (this.keysHeld.has('KeyA') || this.keysHeld.has('ArrowLeft') || this.touchState.left);
-    const right = !isLeavingViaPortal && (this.keysHeld.has('KeyD') || this.keysHeld.has('ArrowRight') || this.touchState.right);
-    const down = !isLeavingViaPortal && (this.keysHeld.has('KeyS') || this.keysHeld.has('ArrowDown') || this.touchState.down);
-    const jumpHeld =
-      !isLeavingViaPortal &&
-      (this.keysHeld.has('Space') ||
-        this.keysHeld.has('KeyW') ||
-        this.keysHeld.has('ArrowUp') ||
-        this.touchState.jumpHeld);
+    const rawLeft = this.keysHeld.has('KeyA') || this.keysHeld.has('ArrowLeft') || this.touchState.left;
+    const rawRight = this.keysHeld.has('KeyD') || this.keysHeld.has('ArrowRight') || this.touchState.right;
+    const rawDown = this.keysHeld.has('KeyS') || this.keysHeld.has('ArrowDown') || this.touchState.down;
+    const rawJumpHeld =
+      this.keysHeld.has('Space') ||
+      this.keysHeld.has('KeyW') ||
+      this.keysHeld.has('ArrowUp') ||
+      this.touchState.jumpHeld;
+
+    // Fishing movement rules:
+    // - WAITING: player movement cancels cast early
+    // - STRIKE_WINDOW / REELING / LAND_READY: lock character movement in one-handed rod stance facing bobber
+    const isFishingLocked =
+      this.localFishingPhase === 'STRIKE_WINDOW' ||
+      this.localFishingPhase === 'REELING' ||
+      this.localFishingPhase === 'LAND_READY';
+
+    if (
+      this.localFishingPhase === 'WAITING' &&
+      (rawLeft || rawRight || rawJumpHeld || this.jumpJustPressed)
+    ) {
+      this.callbacks.onFishingEarlyCancel?.();
+    }
+
+    const left = !isLeavingViaPortal && !isFishingLocked && rawLeft;
+    const right = !isLeavingViaPortal && !isFishingLocked && rawRight;
+    const down = !isLeavingViaPortal && !isFishingLocked && rawDown;
+    const jumpHeld = !isLeavingViaPortal && !isFishingLocked && rawJumpHeld;
 
     const speedBonus = this.getActiveBuffBonusPct('move_speed');
     const effMechanics =
@@ -2763,12 +3000,23 @@ export class BlockgroveEngine {
         right,
         down,
         jumpHeld,
-        jumpJustPressed: !isLeavingViaPortal && this.jumpJustPressed,
+        jumpJustPressed: !isLeavingViaPortal && !isFishingLocked && this.jumpJustPressed,
       },
       dt,
       effMechanics
     );
     this.jumpJustPressed = false;
+
+    if (isFishingLocked) {
+      const localCast = this.activeCasts.get(this.localPlayerId);
+      if (localCast) {
+        this.body.facing =
+          localCast.bobberTx * TILE_SIZE + TILE_SIZE * 0.5 >= this.body.x + PLAYER_WIDTH * 0.5
+            ? 1
+            : -1;
+      }
+      this.body.vx = 0;
+    }
 
     // Keep player facing direction strictly consistent with any active breaking/placing action
     if (this.punchStick.active) {
@@ -2890,7 +3138,16 @@ export class BlockgroveEngine {
     const px = this.body.x + PLAYER_WIDTH * 0.5;
     const py = this.body.y + PLAYER_HEIGHT * 0.5;
     const magnetRadius = this.gameConfig.mechanics.dropMagnetRadius;
+    const wallNow = Date.now();
     for (const drop of this.drops.values()) {
+      if (
+        drop.droppedByPlayerId &&
+        drop.droppedByPlayerId === this.localPlayerId &&
+        drop.pickupUnlockAt &&
+        wallNow < drop.pickupUnlockAt
+      ) {
+        continue;
+      }
       const dx = px - drop.x;
       const dy = py - drop.y;
       const dist = Math.hypot(dx, dy);
@@ -2975,11 +3232,9 @@ export class BlockgroveEngine {
       ctx.fillStyle = nexusGrad;
       ctx.fillRect(0, 0, w, h);
 
-      // Camera-linked vanishing point with gentle cosmic drift (clamped cleanly near center)
-      const rawVpX = w * 0.5 + Math.sin(nowMs * 0.00025) * 14 - (cx - 50 * TILE_SIZE) * 0.025;
-      const rawVpY = h * 0.42 + Math.cos(nowMs * 0.0002) * 10 - (cy - 27 * TILE_SIZE) * 0.02;
-      const vpX = Math.max(w * 0.34, Math.min(w * 0.66, rawVpX));
-      const vpY = Math.max(h * 0.28, Math.min(h * 0.56, rawVpY));
+      // Standstill screen-centered vanishing point with gentle ambient cosmic drift only
+      const vpX = w * 0.5 + Math.sin(nowMs * 0.00025) * 14;
+      const vpY = h * 0.42 + Math.cos(nowMs * 0.0002) * 10;
       const maxSpan = Math.hypot(w, h) * 0.66;
       const minDim = Math.min(w, h);
 
@@ -3130,10 +3385,10 @@ export class BlockgroveEngine {
       ctx.fillStyle = caveGrad;
       ctx.fillRect(0, 0, w, h);
 
-      // Distant subterranean pillars & glowing crystal veins
+      // Standstill distant subterranean pillars & glowing crystal veins
       ctx.fillStyle = 'rgba(26, 36, 56, 0.55)';
       for (let i = 0; i < 10; i++) {
-        const px = ((i * 220 - Math.floor(cx * 0.16)) % (w + 260)) - 80;
+        const px = ((i * 220) % (w + 260)) - 40;
         ctx.fillRect(px, 0, 44, h);
         ctx.fillStyle = 'rgba(140, 247, 238, 0.14)';
         ctx.fillRect(px + 18, (i * 83) % Math.max(120, h - 80), 6, 28);
@@ -3147,18 +3402,18 @@ export class BlockgroveEngine {
       ctx.fillStyle = arcticGrad;
       ctx.fillRect(0, 0, w, h);
 
-      // Shimmering Aurora Borealis ribbons
+      // Shimmering Aurora Borealis ribbons (ambient sky motion only)
       for (let band = 0; band < 3; band++) {
         const ay = 46 + band * 28 + Math.sin(nowMs * 0.0012 + band) * 8;
         ctx.fillStyle = band === 1 ? 'rgba(140, 247, 238, 0.16)' : 'rgba(87, 200, 135, 0.15)';
         ctx.fillRect(0, Math.round(ay), w, 14);
       }
 
-      // Snow-capped parallax alpine peaks
+      // Standstill snow-capped alpine peaks
       ctx.fillStyle = 'rgba(42, 78, 112, 0.52)';
       for (let i = 0; i < 12; i++) {
-        const mx = i * 220 - Math.floor(cx * 0.22);
-        const my = Math.floor(24 * TILE_SIZE - cy * 0.32 - 90);
+        const mx = i * 195 - 40;
+        const my = Math.floor(h * 0.55 + (i % 3) * 22);
         ctx.beginPath();
         ctx.moveTo(mx - 70, h);
         ctx.lineTo(mx + 75, my);
@@ -3174,19 +3429,19 @@ export class BlockgroveEngine {
       ctx.fillStyle = desertGrad;
       ctx.fillRect(0, 0, w, h);
 
-      // Blazing desert sun with coronal rings
-      const sunX = Math.round(w * 0.76 - cx * 0.04);
-      const sunY = Math.round(Math.max(58, h * 0.18 - cy * 0.03));
+      // Standstill blazing desert sun with coronal rings
+      const sunX = Math.round(w * 0.76);
+      const sunY = Math.round(Math.max(58, h * 0.18));
       ctx.fillStyle = 'rgba(255, 244, 184, 0.22)';
       ctx.fillRect(sunX - 42, sunY - 42, 84, 84);
       ctx.fillStyle = '#fff5bd';
       ctx.fillRect(sunX - Math.round(TILE_SIZE * 0.5), sunY - Math.round(TILE_SIZE * 0.5), TILE_SIZE, TILE_SIZE);
 
-      // Layered red-sandstone mesas
+      // Standstill layered red-sandstone mesas
       ctx.fillStyle = 'rgba(156, 68, 42, 0.38)';
       for (let i = 0; i < 10; i++) {
-        const mx = i * 250 - Math.floor(cx * 0.22);
-        const my = Math.floor(24 * TILE_SIZE - cy * 0.34 - 64);
+        const mx = i * 220 - 30;
+        const my = Math.floor(h * 0.62 + (i % 3) * 18);
         ctx.fillRect(mx, my, 150, h - my);
         ctx.fillStyle = 'rgba(224, 126, 69, 0.28)';
         ctx.fillRect(mx + 12, my, 126, 8);
@@ -3196,9 +3451,9 @@ export class BlockgroveEngine {
       ctx.fillStyle = this.skyGradient ?? '#7ec8f2';
       ctx.fillRect(0, 0, w, h);
 
-      // Warm pixel sun with soft coronal glow rings
-      const sunX = Math.round(w * 0.78 - cx * 0.04);
-      const sunY = Math.round(Math.max(54, h * 0.16 - cy * 0.03));
+      // Standstill warm pixel sun with soft coronal glow rings
+      const sunX = Math.round(w * 0.78);
+      const sunY = Math.round(Math.max(54, h * 0.16));
       ctx.fillStyle = 'rgba(255, 248, 196, 0.18)';
       ctx.fillRect(sunX - 38, sunY - 38, 76, 76);
       ctx.fillStyle = 'rgba(255, 242, 166, 0.35)';
@@ -3206,11 +3461,11 @@ export class BlockgroveEngine {
       ctx.fillStyle = '#fff9d2';
       ctx.fillRect(sunX - 16, sunY - 16, 32, 32);
 
-      // Far misty mountain range
+      // Standstill far misty mountain range
       ctx.fillStyle = 'rgba(58, 112, 156, 0.26)';
       for (let i = 0; i < 12; i++) {
-        const mx = i * 260 - Math.floor(cx * 0.16);
-        const my = Math.floor(24 * TILE_SIZE - cy * 0.28 - 110);
+        const mx = i * 220 - 40;
+        const my = Math.floor(h * 0.53 + (i % 3) * 20);
         ctx.beginPath();
         ctx.moveTo(mx - 80, h);
         ctx.lineTo(mx + 90, my);
@@ -3219,10 +3474,10 @@ export class BlockgroveEngine {
         ctx.fill();
       }
 
-      // Mid-ground ridged mountains with sunlit snow caps
+      // Standstill mid-ground ridged mountains
       for (let i = 0; i < 12; i++) {
-        const mx = i * 220 - Math.floor(cx * 0.26);
-        const my = Math.floor(24 * TILE_SIZE - cy * 0.35 - 62);
+        const mx = i * 190 - 30;
+        const my = Math.floor(h * 0.63 + ((i + 1) % 3) * 18);
         ctx.fillStyle = 'rgba(42, 88, 128, 0.34)';
         ctx.beginPath();
         ctx.moveTo(mx - 60, h);
@@ -3232,10 +3487,10 @@ export class BlockgroveEngine {
         ctx.fill();
       }
 
-      // 3-tone sculpted pixel clouds (top sunlit rim, fluffy body, cool slate under-shadow)
+      // 3-tone sculpted pixel clouds (ambient gentle sky drift only, fixed against player movement)
       for (let i = 0; i < 8; i++) {
-        const cloudX = Math.floor(((i * 260 - cx * 0.18 + nowMs * 0.008) % (w + 320)) - 150);
-        const cloudY = Math.floor(96 + (i % 3) * 46 - cy * 0.05);
+        const cloudX = Math.floor(((i * 250 + nowMs * 0.008) % (w + 320)) - 150);
+        const cloudY = Math.floor(84 + (i % 3) * 44);
         ctx.fillStyle = 'rgba(182, 214, 240, 0.65)';
         ctx.fillRect(cloudX + 4, cloudY + 14, 96, 8);
         ctx.fillStyle = 'rgba(255, 255, 255, 0.86)';
@@ -3272,33 +3527,7 @@ export class BlockgroveEngine {
       }
     );
 
-    // 3a. Share Lock claimed rectangle boundaries & corner sigils
-    if (this.world.shareLocks) {
-      for (const lock of Object.values(this.world.shareLocks)) {
-        const lx = lock.x * TILE_SIZE - cx;
-        const ly = lock.y * TILE_SIZE - cy;
-        const lw = lock.width * TILE_SIZE;
-        const lh = lock.height * TILE_SIZE;
-        if (lx + lw < 0 || ly + lh < 0 || lx > viewW || ly > viewH) continue;
-        const borderCol =
-          lock.itemId === ITEM_IDS.MICRO_SHARE_LOCK
-            ? 'rgba(72, 198, 213, 0.75)'
-            : lock.itemId === ITEM_IDS.SMALL_SHARE_LOCK
-              ? 'rgba(87, 200, 135, 0.75)'
-              : 'rgba(182, 138, 255, 0.78)';
-        const fillCol =
-          lock.itemId === ITEM_IDS.MICRO_SHARE_LOCK
-            ? 'rgba(72, 198, 213, 0.07)'
-            : lock.itemId === ITEM_IDS.SMALL_SHARE_LOCK
-              ? 'rgba(87, 200, 135, 0.07)'
-              : 'rgba(182, 138, 255, 0.08)';
-        ctx.fillStyle = fillCol;
-        ctx.fillRect(lx, ly, lw, lh);
-        ctx.strokeStyle = borderCol;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(lx + 1, ly + 1, lw - 2, lh - 2);
-      }
-    }
+    // 3a. Share Locks retired
 
     // 3b. Dynamic Water & Acid fluid cells with subsurface shimmer & surface waves
     const ww = worldWidth(this.world);
@@ -3345,14 +3574,23 @@ export class BlockgroveEngine {
       const sy = Number(atyStr) * TILE_SIZE - cy;
       if (sx + TILE_SIZE < 0 || sy + TILE_SIZE < 0 || sx > viewW || sy > viewH) continue;
 
+      const animSprite = isEnhancedGeneratorItem(anim.itemId)
+        ? (getEnhancedGeneratorCanvas(anim.itemId, 240) ?? getTileSprite(anim.itemId))
+        : getTileSprite(anim.itemId);
+      const useHighDpiAnim = isEnhancedGeneratorItem(anim.itemId);
+
       if (anim.kind === 'hit') {
         const recoil = Math.sin(t * Math.PI) * 3.5;
         const dx = anim.dirX * recoil;
         const dy = anim.dirY * recoil * 0.6;
         const flashAlpha = (1 - t) * 0.42;
         ctx.save();
+        if (useHighDpiAnim) {
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+        }
         ctx.translate(sx + dx, sy + dy);
-        ctx.drawImage(getTileSprite(anim.itemId), 0, 0, TILE_SIZE, TILE_SIZE);
+        ctx.drawImage(animSprite, 0, 0, TILE_SIZE, TILE_SIZE);
         ctx.fillStyle = `rgba(255, 255, 255, ${flashAlpha})`;
         ctx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
         ctx.restore();
@@ -3361,9 +3599,13 @@ export class BlockgroveEngine {
         const spring = 1 + Math.sin(t * Math.PI) * (1 - t) * 0.28;
         const flashAlpha = (1 - t) * 0.35;
         ctx.save();
+        if (useHighDpiAnim) {
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+        }
         ctx.translate(sx + TILE_SIZE * 0.5, sy + TILE_SIZE * 0.5);
         ctx.scale(spring, 2 - spring * 0.95);
-        ctx.drawImage(getTileSprite(anim.itemId), -TILE_SIZE * 0.5, -TILE_SIZE * 0.5, TILE_SIZE, TILE_SIZE);
+        ctx.drawImage(animSprite, -TILE_SIZE * 0.5, -TILE_SIZE * 0.5, TILE_SIZE, TILE_SIZE);
         ctx.fillStyle = `rgba(255, 250, 224, ${flashAlpha})`;
         ctx.fillRect(-TILE_SIZE * 0.5, -TILE_SIZE * 0.5, TILE_SIZE, TILE_SIZE);
         ctx.restore();
@@ -3665,7 +3907,24 @@ export class BlockgroveEngine {
       });
     }
 
-    // 5c. Matteragen Engine in-world status & readiness cues
+    // 5c. Custom High-DPI Matteragen Engine Generators (Tiers I–V, IDs 551..555)
+    // Rendered directly in the live HiDPI world pass from their 240x240 aspect-locked canvases
+    // so they bypass 60x60 chunk-cache quantization and stay razor-sharp at every zoom level.
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    for (let ty = ty0; ty <= ty1; ty++) {
+      for (let tx = tx0; tx <= tx1; tx++) {
+        const fgId = this.world.fg[ty * ww + tx];
+        if (!isEnhancedGeneratorItem(fgId)) continue;
+        if (this.tileAnims.has(`${tx},${ty}`)) continue;
+        const genSprite = getEnhancedGeneratorCanvas(fgId, 240) ?? getTileSprite(fgId);
+        ctx.drawImage(genSprite, tx * TILE_SIZE - cx, ty * TILE_SIZE - cy, TILE_SIZE, TILE_SIZE);
+      }
+    }
+    ctx.restore();
+
+    // Matteragen Engine in-world status & readiness cues
     // Glows are confined cleanly inside the open central crystal chamber so the
     // enhanced generator artwork and Roman numeral crest (I..V) stay crisp.
     if (this.world.matteragenEngines) {
@@ -3691,7 +3950,7 @@ export class BlockgroveEngine {
 
           const bounce = Math.sin(nowMs * 0.007) * 3;
           ctx.font = COSMIC_CANVAS_FONTS.display(9, 700);
-          const text = 'TAP TO CLAIM!';
+          const text = 'PUNCH TO COLLECT!';
           const tw = ctx.measureText(text).width;
           const bx = Math.round(esx + TILE_SIZE / 2 - tw / 2 - 5);
           const by = Math.round(esy - 13 + bounce);
@@ -3728,9 +3987,7 @@ export class BlockgroveEngine {
           if (Math.random() < 0.06) {
             this.spawnPlus(atm.x * TILE_SIZE + TILE_SIZE * 0.5, atm.y * TILE_SIZE + 8, '#fde047');
           }
-          ctx.fillStyle = `rgba(250, 204, 21, ${ledPulse * 0.42})`;
-          ctx.fillRect(asx + 4, asy + 4, TILE_SIZE - 8, TILE_SIZE - 8);
-          ctx.strokeStyle = '#fde047';
+          ctx.strokeStyle = `rgba(253, 224, 71, ${0.55 + ledPulse * 0.4})`;
           ctx.lineWidth = 2;
           ctx.strokeRect(asx + 1, asy + 1, TILE_SIZE - 2, TILE_SIZE - 2);
 
@@ -3746,9 +4003,6 @@ export class BlockgroveEngine {
           ctx.fillRect(bx, by, tw + 8, 13);
           ctx.fillStyle = '#fefce8';
           ctx.fillText(text, bx + 4, by + 10);
-        } else {
-          ctx.fillStyle = `rgba(56, 232, 216, ${ledPulse * 0.55})`;
-          ctx.fillRect(asx + 12, asy + 11, 24, 11);
         }
       }
     }
@@ -3841,7 +4095,7 @@ export class BlockgroveEngine {
         selDef?.toolKind === 'pickaxe' || this.selectedItemId === ITEM_IDS.WRENCH ? 'mine' : 'punch';
       const localCast = this.activeCasts.get(this.localPlayerId);
       const localFishState: 'none' | 'hold' | 'reel' = localCast
-        ? localCast.biting
+        ? this.localFishingPhase === 'REELING' || this.localFishingPhase === 'LAND_READY' || localCast.biting
           ? 'reel'
           : 'hold'
         : 'none';
@@ -3992,49 +4246,130 @@ export class BlockgroveEngine {
         }
       }
 
-      // Fishing lines + bobbers + ! bite alerts
+      // World-space Castable Lure Icon + Auto Floater Depth Indicator when holding a Fishing Rod in IDLE_READY
+      if (this.localFishingPhase === 'IDLE_READY' && this.getEquippedOrSelectedRodId()) {
+        const spot = this.findNearbyFishableSurface();
+        if (spot) {
+          const lx = spot.tx * TILE_SIZE + TILE_SIZE * 0.5 - cx;
+          const ly = spot.ty * TILE_SIZE + TILE_SIZE * 0.35 - cy + Math.sin(nowMs * 0.006) * 2.5;
+          const hasBait = Boolean(this.selectedBaitItemId);
+          ctx.save();
+          // Pulsing surface cast ring
+          ctx.strokeStyle = hasBait ? 'rgba(52, 211, 153, 0.85)' : 'rgba(248, 113, 113, 0.82)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(lx, ly + 8, 11 + Math.sin(nowMs * 0.008) * 1.5, 4.5, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Tappable Lure bobber emblem
+          ctx.fillStyle = '#0c1628';
+          ctx.beginPath();
+          ctx.arc(lx, ly, 7.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = hasBait ? '#34d399' : '#f87171';
+          ctx.beginPath();
+          ctx.arc(lx, ly, 5.5, Math.PI, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath();
+          ctx.arc(lx, ly, 5.5, 0, Math.PI);
+          ctx.fill();
+
+          // Depth badge (shows effectiveDepth / waterDepth when capped by rod)
+          const depthText =
+            spot.waterDepth > spot.effectiveDepth
+              ? `D${spot.effectiveDepth}/${spot.waterDepth}`
+              : `D${spot.effectiveDepth}`;
+          ctx.font = COSMIC_CANVAS_FONTS.mono(9, 700);
+          ctx.textAlign = 'center';
+          ctx.fillStyle = 'rgba(8, 16, 30, 0.86)';
+          const tw = ctx.measureText(depthText).width + 8;
+          ctx.fillRect(Math.round(lx - tw * 0.5), Math.round(ly - 21), Math.round(tw), 12);
+          ctx.fillStyle = hasBait ? '#6ee7b7' : '#fca5a5';
+          ctx.fillText(depthText, Math.round(lx), Math.round(ly - 12));
+          ctx.restore();
+        }
+      }
+
+      // Fishing lines + bobbers + water ripples + bold green STRIKE logo
       for (const cast of this.activeCasts.values()) {
+        const isLocal = cast.playerId === this.localPlayerId;
+        const isReeling = isLocal
+          ? this.localFishingPhase === 'REELING' || this.localFishingPhase === 'LAND_READY'
+          : Boolean(cast.biting);
+        const isStrike = isLocal
+          ? this.localFishingPhase === 'STRIKE_WINDOW'
+          : Boolean(cast.biting);
+        const isFishRun = isLocal && this.localFishingFishRun;
+
         let rodX = 0;
         let rodY = 0;
-        const rodOffX = cast.biting ? 21 : 24;
-        const rodOffY = cast.biting ? 27 : 30;
-        if (cast.playerId === this.localPlayerId) {
+        let headX = 0;
+        let headY = 0;
+        const rodOffX = isReeling ? 21 : 24;
+        const rodOffY = isReeling ? 25 : 29;
+        if (isLocal) {
           rodX = this.body.x + PLAYER_WIDTH * 0.5 + this.body.facing * rodOffX - cx;
           rodY = this.body.y + rodOffY - cy;
+          headX = this.body.x + PLAYER_WIDTH * 0.5 - cx;
+          headY = this.body.y - 14 - cy;
         } else {
           const rp = this.remotePlayers.get(cast.playerId);
           if (!rp) continue;
           rodX = rp.renderX + PLAYER_WIDTH * 0.5 + rp.facing * rodOffX - cx;
           rodY = rp.renderY + rodOffY - cy;
+          headX = rp.renderX + PLAYER_WIDTH * 0.5 - cx;
+          headY = rp.renderY - 14 - cy;
         }
+
         const bobX = cast.bobberTx * TILE_SIZE + TILE_SIZE * 0.5 - cx;
-        const bobY =
-          cast.bobberTy * TILE_SIZE +
-          TILE_SIZE * 0.45 +
-          Math.sin(nowMs * (cast.biting ? 0.035 : 0.008)) * (cast.biting ? 5 : 2) +
-          (cast.biting ? (cast.bobberOffset ?? 0) : 0) - cy;
-        const tension = cast.lineTension ?? 0.15;
-        ctx.strokeStyle = tension > 0.82 ? '#ff6255' : tension < 0.38 ? '#77e7ff' : '#e8eff7';
-        ctx.lineWidth = 1.2 + tension * 1.2;
+        const splashWave = isStrike || isReeling ? Math.sin(nowMs * 0.042) * 4.5 : Math.sin(nowMs * 0.007) * 2;
+        const bobY = cast.bobberTy * TILE_SIZE + TILE_SIZE * 0.44 + splashWave - cy;
+
+        // Animated water surface ripple rings around bobber
+        ctx.save();
+        const ripplePeriod = isStrike || isReeling ? 520 : 1400;
+        const rippleT = (nowMs % ripplePeriod) / ripplePeriod;
+        ctx.strokeStyle = isFishRun
+          ? `rgba(251, 191, 36, ${Math.max(0, 0.85 - rippleT * 0.85)})`
+          : `rgba(186, 230, 253, ${Math.max(0, 0.65 - rippleT * 0.65)})`;
+        ctx.lineWidth = isStrike || isReeling ? 1.8 : 1.1;
+        ctx.beginPath();
+        ctx.ellipse(bobX, bobY + 4, 6 + rippleT * (isStrike || isReeling ? 18 : 10), 2.5 + rippleT * 4, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Fishing line curve (slack when waiting, taut during reeling, amber pulse on Fish Run)
+        ctx.strokeStyle = isFishRun ? '#fbbf24' : isReeling ? '#6ee7b7' : '#e2e8f0';
+        ctx.lineWidth = isFishRun ? 2.2 : isReeling ? 1.8 : 1.2;
         ctx.beginPath();
         ctx.moveTo(rodX, rodY);
         const midX = (rodX + bobX) * 0.5;
-        const midY = (rodY + bobY) * 0.5 + (1 - tension) * 7;
+        const midY = (rodY + bobY) * 0.5 + (isReeling ? 2 : 9);
         ctx.quadraticCurveTo(midX, midY, bobX, bobY);
         ctx.stroke();
 
-        ctx.fillStyle = '#151b26';
-        ctx.fillRect(Math.round(bobX - 6), Math.round(bobY - 6), 12, 12);
-        ctx.fillStyle = cast.biting ? '#ff4a36' : '#e0503e';
-        ctx.fillRect(Math.round(bobX - 4), Math.round(bobY - 4), 8, 5);
-        ctx.fillStyle = '#f7f4eb';
-        ctx.fillRect(Math.round(bobX - 4), Math.round(bobY + 1), 8, 3);
+        // Bobber floater
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(Math.round(bobX - 5), Math.round(bobY - 5), 10, 10);
+        ctx.fillStyle = isStrike ? '#22c55e' : isFishRun ? '#f59e0b' : '#ef4444';
+        ctx.fillRect(Math.round(bobX - 3), Math.round(bobY - 3), 6, 4);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(Math.round(bobX - 3), Math.round(bobY + 1), 6, 3);
 
-        if (cast.biting) {
-          ctx.fillStyle = '#ffe18c';
-          ctx.font = COSMIC_CANVAS_FONTS.display(16, 700);
-          ctx.fillText('!', Math.round(bobX - 4), Math.round(bobY - 12));
+        // Bold high-visibility green "STRIKE" logo directly above player's head in STRIKE_WINDOW
+        if (isStrike) {
+          const pulseScale = 1 + Math.sin(nowMs * 0.025) * 0.08;
+          ctx.translate(headX, headY - 10);
+          ctx.scale(pulseScale, pulseScale);
+          ctx.font = COSMIC_CANVAS_FONTS.display(15, 700);
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = '#052e16';
+          ctx.strokeText('STRIKE!', 0, 0);
+          ctx.fillStyle = '#4ade80';
+          ctx.fillText('STRIKE!', 0, 0);
         }
+        ctx.restore();
       }
 
       // Directional tool swing slash arc when punching/mining
@@ -4245,29 +4580,68 @@ export class BlockgroveEngine {
       }
 
       const nearbyDistSqMax = (TILE_SIZE * 8.5) ** 2;
+      const nameplateZoomScale = viewScale / DEFAULT_VIEW_SCALE;
       for (const pt of queuedPlayerTags) {
         const { canvas: tagCanvas, iconCssHeight } =
           this.getPlayerTitleCanvas(pt.name, pt.role === 'admin', pt.access);
-        const cw = tagCanvas.width / 2;
-        const ch = tagCanvas.height / 2;
+        const cw = Math.round((tagCanvas.width / 2) * nameplateZoomScale);
+        const ch = Math.round((tagCanvas.height / 2) * nameplateZoomScale);
         const tagX = Math.round(pt.screenX - cw * 0.5);
-        const tagY = Math.round(pt.screenY - ch - 5);
+        const tagY = Math.round(pt.screenY - ch - 5 * nameplateZoomScale);
         ctx.drawImage(tagCanvas, tagX, tagY, cw, ch);
 
+        let topAnchorY = tagY - Math.round(4 * nameplateZoomScale);
         if (!pt.isRemote) {
           const ptx = Math.floor((this.body.x + PLAYER_WIDTH * 0.5) / TILE_SIZE);
           const pty = Math.floor((this.body.y + PLAYER_HEIGHT * 0.5) / TILE_SIZE);
           const feetTy = Math.floor((this.body.y + PLAYER_HEIGHT - 4) / TILE_SIZE);
           const standingPlant =
             this.world.plants[`${ptx},${pty}`] ?? this.world.plants[`${ptx},${feetTy}`];
-          let topAnchorY = tagY - 4;
           if (standingPlant) {
             this.drawSeedProgressPopup(ctx, standingPlant, pt.screenX, topAnchorY, w);
             topAnchorY -= 34;
           }
+          const standingEngine =
+            this.world.matteragenEngines?.[`${ptx},${pty}`] ??
+            this.world.matteragenEngines?.[`${ptx},${feetTy}`];
+          if (standingEngine) {
+            this.drawGeneratorProgressPopup(ctx, standingEngine, pt.screenX, topAnchorY, w);
+            topAnchorY -= 34;
+          }
+          const standingAtm =
+            this.world.atmMachines?.[`${ptx},${pty}`] ??
+            this.world.atmMachines?.[`${ptx},${feetTy}`];
+          if (standingAtm) {
+            this.drawAtmProgressPopup(ctx, standingAtm, pt.screenX, topAnchorY, w);
+            topAnchorY -= 34;
+          }
           if (this.playerAnnouncements.length > 0) {
             this.drawPlayerAnnouncements(ctx, pt.screenX, topAnchorY, w);
+            topAnchorY -= this.playerAnnouncements.length * 23;
           }
+        }
+
+        const chatBubble = this.chatBubbles.get(pt.playerId);
+        if (chatBubble) {
+          if (wallNowMs >= chatBubble.expiresAt) {
+            this.chatBubbles.delete(pt.playerId);
+          } else {
+            const usedH = this.drawPlayerSpeechCloud(
+              ctx,
+              chatBubble.text,
+              chatBubble.startedAt,
+              chatBubble.expiresAt,
+              wallNowMs,
+              pt.screenX,
+              topAnchorY,
+              w
+            );
+            topAnchorY -= usedH + 6;
+          }
+        }
+
+        if (this.typingPlayers.has(pt.playerId)) {
+          this.drawPlayerTypingIndicator(ctx, nowMs, pt.screenX, topAnchorY, w);
         }
 
         if (
@@ -4275,8 +4649,8 @@ export class BlockgroveEngine {
           this.selectedItemId === ITEM_IDS.WRENCH &&
           pt.worldDistSq <= nearbyDistSqMax
         ) {
-          const wSize = Math.round(iconCssHeight);
-          const wx = Math.round(tagX + cw + 4);
+          const wSize = Math.max(14, Math.round(iconCssHeight * nameplateZoomScale));
+          const wx = Math.round(tagX + cw + 4 * nameplateZoomScale);
           const wy = tagY;
           this.drawWrenchBadge(ctx, wx, wy, wSize);
           this.wrenchIconTargets.push({
@@ -4598,6 +4972,111 @@ export class BlockgroveEngine {
     ctx.restore();
   }
 
+  private formatRemainingCycleLabel(remainingMs: number): string {
+    const totalSec = Math.max(0, Math.ceil(remainingMs / 1000));
+    if (totalSec <= 0) return '0s';
+    const hrs = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    if (hrs > 0) return `${hrs}h ${mins}m ${secs}s`;
+    if (mins > 0) return `${mins}m ${secs}s`;
+    return `${secs}s`;
+  }
+
+  private drawGeneratorProgressPopup(
+    ctx: CanvasRenderingContext2D,
+    engine: MatteragenRecord,
+    centerX: number,
+    bottomY: number,
+    viewCssW: number
+  ) {
+    const wallNowMs = Date.now();
+    const engLevel = Math.max(1, engine.level || 1);
+    const engName = `${getItemDef(engine.typeId)?.name ?? 'Generator'} · Lv.${engLevel}`;
+    const intervalMs = getEffectiveMatteragenIntervalMs(engine.typeId, engLevel);
+    const remainingMs = Math.max(0, engine.lastHarvestMs + intervalMs - wallNowMs);
+    const isReady = Boolean(engine.isReady || remainingMs <= 0);
+    const dropTotal = (engine.storedDrops ?? []).reduce((sum, d) => sum + (d?.count || 0), 0);
+    const statusLabel = isReady
+      ? `READY! Punch to Collect${dropTotal > 0 ? ` (${dropTotal} Items)` : ''}`
+      : `Cycle: ${this.formatRemainingCycleLabel(remainingMs)}`;
+
+    this.drawBlockProgressCard(ctx, engName, statusLabel, isReady, centerX, bottomY, viewCssW);
+  }
+
+  private drawAtmProgressPopup(
+    ctx: CanvasRenderingContext2D,
+    atm: AtmMachineRecord,
+    centerX: number,
+    bottomY: number,
+    viewCssW: number
+  ) {
+    const wallNowMs = Date.now();
+    const intervalMs = Math.max(ATM_MIN_INTERVAL_MS, atm.intervalMs || ATM_MIN_INTERVAL_MS);
+    const remainingMs = Math.max(0, atm.lastHarvestMs + intervalMs - wallNowMs);
+    const isReady = Boolean(atm.isReady);
+    const gemsReady = Math.max(5, Math.round(atm.storedGems || 0));
+    const statusLabel = isReady
+      ? `READY! Punch to Collect (+${gemsReady} Gems)`
+      : remainingMs <= 0
+        ? 'Synthesizing Gems...'
+        : `Next Payout: ${this.formatRemainingCycleLabel(remainingMs)}`;
+
+    this.drawBlockProgressCard(ctx, 'ATM Machine', statusLabel, isReady, centerX, bottomY, viewCssW);
+  }
+
+  private drawBlockProgressCard(
+    ctx: CanvasRenderingContext2D,
+    titleLabel: string,
+    statusLabel: string,
+    isReady: boolean,
+    centerX: number,
+    bottomY: number,
+    viewCssW: number
+  ) {
+    ctx.save();
+    ctx.font = 'bold 11px "Pixelify Sans", monospace';
+    const nameW = ctx.measureText(titleLabel).width;
+    ctx.font = 'bold 10px "Pixelify Sans", monospace';
+    const timerW = ctx.measureText(statusLabel).width;
+    const boxW = Math.ceil(Math.max(nameW, timerW) + 18);
+    const boxH = 30;
+    const bx = Math.round(Math.max(6, Math.min(viewCssW - boxW - 6, centerX - boxW * 0.5)));
+    const by = Math.round(Math.max(6, bottomY - boxH));
+
+    const grad = ctx.createLinearGradient(bx, by, bx, by + boxH);
+    grad.addColorStop(0, COSMIC_AETHER_CANVAS.hullTop);
+    grad.addColorStop(1, COSMIC_AETHER_CANVAS.hullBottom);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, boxW, boxH, 8);
+    ctx.fill();
+
+    ctx.strokeStyle = COSMIC_AETHER_CANVAS.frostSpecular;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(bx + 6, by + 2.5);
+    ctx.lineTo(bx + boxW - 6, by + 2.5);
+    ctx.stroke();
+
+    ctx.strokeStyle = isReady ? COSMIC_AETHER_CANVAS.emerald : COSMIC_AETHER_CANVAS.borderPrimary;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(bx + 1, by + 1, boxW - 2, boxH - 2, 7);
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 11px "Pixelify Sans", monospace';
+    ctx.fillStyle = COSMIC_AETHER_CANVAS.textPrimary;
+    ctx.fillText(titleLabel, bx + boxW * 0.5, by + 10);
+
+    ctx.font = 'bold 10px "Pixelify Sans", monospace';
+    ctx.fillStyle = isReady ? COSMIC_AETHER_CANVAS.emerald : COSMIC_AETHER_CANVAS.cyan;
+    ctx.fillText(statusLabel, bx + boxW * 0.5, by + 22);
+    ctx.restore();
+  }
+
   private drawPlayerAnnouncements(
     ctx: CanvasRenderingContext2D,
     centerX: number,
@@ -4655,6 +5134,202 @@ export class BlockgroveEngine {
     ctx.restore();
   }
 
+  private drawPlayerSpeechCloud(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    startedAt: number,
+    expiresAt: number,
+    wallNowMs: number,
+    centerX: number,
+    bottomY: number,
+    viewCssW: number
+  ): number {
+    ctx.save();
+    const font = 'bold 12px "Plus Jakarta Sans", "Pixelify Sans", sans-serif';
+    ctx.font = font;
+
+    const maxTextWidth = 188;
+    const words = text.split(' ');
+    const lines: string[] = [];
+    let current = '';
+
+    const pushLineWithHardBreak = (token: string) => {
+      let chunk = '';
+      for (const ch of token) {
+        const next = chunk + ch;
+        if (ctx.measureText(next).width > maxTextWidth && chunk.length > 0) {
+          lines.push(chunk);
+          chunk = ch;
+        } else {
+          chunk = next;
+        }
+      }
+      return chunk;
+    };
+
+    for (const word of words) {
+      if (ctx.measureText(word).width > maxTextWidth) {
+        if (current) {
+          lines.push(current);
+          current = '';
+        }
+        current = pushLineWithHardBreak(word);
+        continue;
+      }
+      const candidate = current ? `${current} ${word}` : word;
+      if (ctx.measureText(candidate).width <= maxTextWidth || !current) {
+        current = candidate;
+      } else {
+        lines.push(current);
+        current = word;
+      }
+    }
+    if (current) lines.push(current);
+
+    const displayLines = lines.slice(0, 3);
+    if (lines.length > 3) {
+      const last = displayLines[2];
+      displayLines[2] = last.length > 3 ? `${last.slice(0, -3)}...` : `${last}...`;
+    }
+
+    let widest = 0;
+    for (const l of displayLines) {
+      widest = Math.max(widest, Math.ceil(ctx.measureText(l).width));
+    }
+
+    const lineH = 15;
+    const padX = 11;
+    const padY = 7;
+    const tailH = 6;
+    const boxW = Math.max(38, widest + padX * 2);
+    const boxH = displayLines.length * lineH + padY * 2;
+    const bx = Math.round(Math.max(6, Math.min(viewCssW - boxW - 6, centerX - boxW * 0.5)));
+    const by = Math.round(Math.max(6, bottomY - boxH - tailH));
+
+    const elapsedMs = Math.max(0, wallNowMs - startedAt);
+    const remainingMs = Math.max(0, expiresAt - wallNowMs);
+    const fadeIn = Math.min(1, elapsedMs / 120);
+    const fadeOut = remainingMs < 350 ? Math.max(0, remainingMs / 350) : 1;
+    ctx.globalAlpha = fadeIn * fadeOut;
+
+    // Cloud body with soft pixel-art stepped rim + cosmic frost fill
+    const grad = ctx.createLinearGradient(bx, by, bx, by + boxH);
+    grad.addColorStop(0, 'rgba(248, 252, 255, 0.97)');
+    grad.addColorStop(1, 'rgba(224, 242, 254, 0.96)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, boxW, boxH, 9);
+    ctx.fill();
+
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, boxW, boxH, 9);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.roundRect(bx + 1.5, by + 1.5, boxW - 3, boxH - 3, 7.5);
+    ctx.stroke();
+
+    // Speech cloud pointer tail anchored toward player head
+    const tailTipX = Math.round(Math.max(bx + 12, Math.min(bx + boxW - 12, centerX)));
+    const tailBaseY = by + boxH - 1;
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.97)';
+    ctx.beginPath();
+    ctx.moveTo(tailTipX - 5, tailBaseY);
+    ctx.lineTo(tailTipX, tailBaseY + tailH);
+    ctx.lineTo(tailTipX + 5, tailBaseY);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(tailTipX - 5, tailBaseY + 0.5);
+    ctx.lineTo(tailTipX, tailBaseY + tailH);
+    ctx.lineTo(tailTipX + 5, tailBaseY + 0.5);
+    ctx.stroke();
+
+    // Text lines
+    ctx.font = font;
+    ctx.fillStyle = '#0f172a';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const textCenterX = bx + boxW * 0.5;
+    for (let i = 0; i < displayLines.length; i++) {
+      const ly = by + padY + lineH * (i + 0.5);
+      ctx.fillText(displayLines[i], textCenterX, ly);
+    }
+
+    ctx.restore();
+    return boxH + tailH;
+  }
+
+  private drawPlayerTypingIndicator(
+    ctx: CanvasRenderingContext2D,
+    nowMs: number,
+    centerX: number,
+    bottomY: number,
+    viewCssW: number
+  ): number {
+    ctx.save();
+    const bob = Math.sin(nowMs * 0.006) * 1.5;
+    const boxW = 36;
+    const boxH = 20;
+    const tailH = 5;
+    const bx = Math.round(Math.max(6, Math.min(viewCssW - boxW - 6, centerX - boxW * 0.5)));
+    const by = Math.round(Math.max(6, bottomY - boxH - tailH + bob));
+
+    // Pixel chatbox icon shell
+    const grad = ctx.createLinearGradient(bx, by, bx, by + boxH);
+    grad.addColorStop(0, COSMIC_AETHER_CANVAS.hullTop);
+    grad.addColorStop(1, COSMIC_AETHER_CANVAS.hullBottom);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, boxW, boxH, 7);
+    ctx.fill();
+
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1, 6.5);
+    ctx.stroke();
+
+    // Pointer tail
+    const tailTipX = Math.round(Math.max(bx + 10, Math.min(bx + boxW - 10, centerX)));
+    const tailBaseY = by + boxH - 1;
+    ctx.fillStyle = COSMIC_AETHER_CANVAS.hullBottom;
+    ctx.beginPath();
+    ctx.moveTo(tailTipX - 4, tailBaseY);
+    ctx.lineTo(tailTipX, tailBaseY + tailH);
+    ctx.lineTo(tailTipX + 4, tailBaseY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(tailTipX - 4, tailBaseY);
+    ctx.lineTo(tailTipX, tailBaseY + tailH);
+    ctx.lineTo(tailTipX + 4, tailBaseY);
+    ctx.stroke();
+
+    // 3 animated bouncing typing dots inside the chatbox icon
+    for (let i = 0; i < 3; i++) {
+      const phase = nowMs * 0.009 - i * 0.95;
+      const wave = Math.max(0, Math.sin(phase));
+      const dotOffsetY = -Math.round(wave * 3.2);
+      const dotX = bx + 10 + i * 8;
+      const dotY = by + 10 + dotOffsetY;
+      ctx.fillStyle = wave > 0.35 ? '#7dd3fc' : '#e2e8f0';
+      ctx.fillRect(dotX - 2, dotY - 2, 4, 4);
+    }
+
+    ctx.restore();
+    return boxH + tailH;
+  }
+
   private playerTitleCache = new Map<
     string,
     { canvas: HTMLCanvasElement; textOffsetCssX: number; textCssWidth: number; iconCssHeight: number }
@@ -4667,7 +5342,7 @@ export class BlockgroveEngine {
   ): { canvas: HTMLCanvasElement; textOffsetCssX: number; textCssWidth: number; iconCssHeight: number } {
     const displayName = name;
     const roleIconKind = isAdmin ? 'admin' : access;
-    const cacheKey = `pillbox_aether_v3::${displayName}::${roleIconKind}`;
+    const cacheKey = `bgless_aether_v4::${displayName}::${roleIconKind}`;
     const existing = this.playerTitleCache.get(cacheKey);
     if (existing) return existing;
 
@@ -4682,8 +5357,8 @@ export class BlockgroveEngine {
     measureCtx.font = fontStr;
     const textW = Math.ceil(measureCtx.measureText(displayName).width);
 
-    // Trim outer frame strictly down to the outer edge border lining up with circular role icon
-    const rightPad = 6;
+    // Backgroundless layout: only the circular role icon badge + high-contrast outlined username
+    const rightPad = 4;
     const pillH = Math.max(circleDia + 2, fontPx + 6);
     const pillW = Math.ceil(pillH + gap + textW + rightPad);
 
@@ -4693,33 +5368,6 @@ export class BlockgroveEngine {
 
     const ctx = c.getContext('2d')!;
     ctx.scale(2, 2);
-
-    // Unified Deep Cosmic Slate & Frosted Aether Glass Player Title Pill
-    ctx.save();
-    const hullGrad = ctx.createLinearGradient(0, 0, 0, pillH);
-    if (isAdmin) {
-      hullGrad.addColorStop(0, COSMIC_AETHER_CANVAS.adminHullTop);
-      hullGrad.addColorStop(1, COSMIC_AETHER_CANVAS.adminHullBottom);
-    } else {
-      hullGrad.addColorStop(0, COSMIC_AETHER_CANVAS.hullTop);
-      hullGrad.addColorStop(1, COSMIC_AETHER_CANVAS.hullBottom);
-    }
-    ctx.fillStyle = hullGrad;
-    ctx.strokeStyle = isAdmin ? COSMIC_AETHER_CANVAS.gold : COSMIC_AETHER_CANVAS.borderPrimary;
-    ctx.lineWidth = 2;
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.roundRect(1, 1, pillW - 2, pillH - 2, (pillH - 2) / 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Subtle frosted top specular rim
-    ctx.strokeStyle = isAdmin ? 'rgba(253, 230, 138, 0.38)' : COSMIC_AETHER_CANVAS.frostSpecular;
-    ctx.lineWidth = 0.9;
-    ctx.beginPath();
-    ctx.roundRect(2, 2, pillW - 4, pillH - 4, (pillH - 4) / 2);
-    ctx.stroke();
-    ctx.restore();
 
     const cy = pillH / 2;
     const circCx = pillH / 2;
@@ -4757,7 +5405,7 @@ export class BlockgroveEngine {
             ? '#34d399'
             : '#94a3b8';
 
-      ctx.fillStyle = 'rgba(19, 35, 54, 0.78)';
+      ctx.fillStyle = 'rgba(19, 35, 54, 0.84)';
       ctx.beginPath();
       ctx.arc(circCx, circCy, r, 0, Math.PI * 2);
       ctx.fill();
@@ -4793,11 +5441,18 @@ export class BlockgroveEngine {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    ctx.lineWidth = 3.8;
-    ctx.strokeStyle = '#0b1622';
+    ctx.lineWidth = 4.2;
+    ctx.strokeStyle = '#070e18';
     const textY = cy + 0.5;
     ctx.strokeText(displayName, textStartX, textY);
-    ctx.fillStyle = isAdmin ? '#fde047' : '#ffffff';
+    ctx.fillStyle =
+      roleIconKind === 'admin'
+        ? '#fde047'
+        : roleIconKind === 'owner'
+          ? '#fef08a'
+          : roleIconKind === 'shared'
+            ? '#a7f3d0'
+            : '#ffffff';
     ctx.fillText(displayName, textStartX, textY);
 
     const result = {

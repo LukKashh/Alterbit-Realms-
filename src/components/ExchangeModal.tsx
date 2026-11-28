@@ -53,7 +53,6 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
           d &&
           d.tradeable &&
           !d.maxDurability &&
-          s.itemId !== ITEM_IDS.WORLD_LOCK &&
           s.qty > 0
         );
       }),
@@ -69,7 +68,7 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
     ? sellItemId
     : (listableItems[0]?.itemId ?? 0);
 
-  const wlInBag = inventory.find((s) => s.itemId === ITEM_IDS.WORLD_LOCK)?.qty ?? 0;
+  const wlInBag = 0;
 
   const filteredListings = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -117,8 +116,8 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = ({
       <div className="pixel-box-header -mx-3 -mt-3 flex items-center justify-between gap-2 px-3 py-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <img
-            src={getItemIconUrl(ITEM_IDS.WORLD_LOCK)}
-            alt="World Lock"
+            src={getItemIconUrl(ITEM_IDS.WORLD_CORE)}
+            alt="World Core"
             className="w-6 h-6 pixelated shrink-0"
             referrerPolicy="no-referrer"
           />

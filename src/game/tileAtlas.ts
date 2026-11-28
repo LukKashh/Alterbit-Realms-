@@ -1,10 +1,10 @@
 /**
  * Shared Offscreen Tile Sprite Atlas
  *
- * Packs individual procedurally-generated tile sprites into a single shared
- * 1024×1024 offscreen canvas (32×32px slots → up to 1,024 tiles per atlas page)
- * so the Canvas2D backend binds ONE texture instead of hundreds of separate
- * canvases when baking terrain chunks or rendering tiles.
+ * Packs individual procedurally-generated tile sprites into a shared
+ * 1920×1920 offscreen canvas (60×60px native tile slots → up to 1,024 tiles per atlas page)
+ * so the Canvas2D backend binds ONE texture at full native 60×60 tile resolution
+ * without any 60→32→60 downscale distortion.
  */
 
 export interface AtlasRegion {
@@ -15,7 +15,7 @@ export interface AtlasRegion {
   sh: number;
 }
 
-const ATLAS_CELL_SIZE = 32;
+const ATLAS_CELL_SIZE = 60;
 const ATLAS_COLS = 32;
 const ATLAS_ROWS = 32;
 const ATLAS_CAPACITY = ATLAS_COLS * ATLAS_ROWS;
@@ -68,7 +68,13 @@ export class TileSpriteAtlas {
     const sx = col * ATLAS_CELL_SIZE;
     const sy = row * ATLAS_CELL_SIZE;
     page.ctx.clearRect(sx, sy, ATLAS_CELL_SIZE, ATLAS_CELL_SIZE);
+    const needsSmoothDownscale = src.width > ATLAS_CELL_SIZE || src.height > ATLAS_CELL_SIZE;
+    page.ctx.imageSmoothingEnabled = needsSmoothDownscale;
+    if (needsSmoothDownscale) {
+      page.ctx.imageSmoothingQuality = 'high';
+    }
     page.ctx.drawImage(src, 0, 0, src.width, src.height, sx, sy, ATLAS_CELL_SIZE, ATLAS_CELL_SIZE);
+    page.ctx.imageSmoothingEnabled = false;
 
     const region: AtlasRegion = {
       canvas: page.canvas,

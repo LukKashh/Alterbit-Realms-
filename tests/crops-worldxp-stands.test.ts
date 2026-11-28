@@ -116,8 +116,8 @@ test('NEXUS Compact Cosmic Hub spawns Main Concourse Deck with Categorized NPC W
     'Landlord NPC anchor should be at (61, 29) on the East Wing'
   );
 
-  // Upper Terminal Loft (y = 24): Exchange Terminal (46, 23), Return Gateway Door (50, 23), 1x2 Digichange (54, 22..23), Loft Sign (48, 23)
-  assert.equal(nexus.fg[tileIndexIn(nexus, 46, 23)], ITEM_IDS.EXCHANGE_TERMINAL);
+  // Upper Terminal Loft (y = 24): Return Gateway Door (50, 23), 1x2 Digichange (54, 22..23), Loft Sign (48, 23)
+  assert.equal(nexus.fg[tileIndexIn(nexus, 46, 23)], ITEM_IDS.AIR);
   assert.equal(nexus.bg[tileIndexIn(nexus, 50, 23)], ITEM_IDS.SCIFI_AIRLOCK_DOOR);
   assert.equal(nexus.fg[tileIndexIn(nexus, 50, 23)], ITEM_IDS.AIR);
   assert.equal(nexus.bg[tileIndexIn(nexus, 54, 22)], ITEM_IDS.PIXOBYTE_DIGICHANGE);

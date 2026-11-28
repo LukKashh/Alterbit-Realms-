@@ -10,11 +10,18 @@ import {
 import {
   CATALOG,
   GEM_STORE_LISTINGS,
+  MATTERAGEN_TIER_FILTER_DEFAULTS,
   type DropEntry,
   type GemStoreListing,
   type ItemDefinition,
   type ItemRarity,
+  type MatteragenTierFilterConfig,
 } from './catalog.ts';
+import {
+  DEFAULT_FISHING_SYSTEM_CONFIG,
+  sanitizeFishingSystemConfig,
+  type FishingSystemConfig,
+} from './fishing.ts';
 
 export interface GameMechanicsConfig {
   viewScale: number;
@@ -54,8 +61,10 @@ export interface FishingMechanicsConfig {
   upgradeGemCostsByRodType: [number, number, number][];
   /** Pulling multiplier for upgrade levels 1, 2 and 3. */
   pullingMultiplierByUpgrade: [number, number, number];
-  /** Resistance multiplier keyed by fish item ID. */
+  /** Resistance multiplier keyed by fish item ID (legacy compatibility). */
   fishResistanceByItemId: Record<number, number>;
+  /** Full Admin-editable 6-Depth Fishing Ecosystem (6 Rods, 12 Baits/Lures, 20 Fish, Minigame Physics). */
+  system: FishingSystemConfig;
 }
 
 export type BuiltinDatasetKey =
@@ -97,6 +106,7 @@ export interface GameConfig {
   itemOverrides: Record<number, ItemConfigOverride>;
   storeListings?: GemStoreListing[];
   datasets?: DatasetValueConfig;
+  matteragenFilters?: Record<1 | 2 | 3 | 4 | 5, MatteragenTierFilterConfig>;
 }
 
 export const DEFAULT_DATASET_VALUE_CONFIG: DatasetValueConfig = {
@@ -134,7 +144,7 @@ export const DEFAULT_DATASET_VALUE_CONFIG: DatasetValueConfig = {
     id: 'farmablockMastery',
     label: 'Farmablock Mastery',
     unitLabel: 'Farma XP',
-    description: 'Specialized mastery progression unlocking Tier 1–8 Farmablock cultivation and splicing.',
+    description: 'Specialized mastery progression governing Tier 1–5 Generator Fuel Cell Farmablock tiers.',
     baseAmount: 40,
     levelStepAmount: 30,
     growthFactor: 1,
@@ -142,13 +152,10 @@ export const DEFAULT_DATASET_VALUE_CONFIG: DatasetValueConfig = {
     levelOverrides: {},
     unlockLevelOverrides: {
       1: 1,
-      2: 2,
-      3: 3,
-      4: 5,
-      5: 7,
-      6: 9,
-      7: 11,
-      8: 13,
+      2: 3,
+      3: 5,
+      4: 8,
+      5: 12,
     },
   },
   worldCoreXp: {
@@ -182,6 +189,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
       222: 1.4,
       223: 1.2,
     },
+    system: JSON.parse(JSON.stringify(DEFAULT_FISHING_SYSTEM_CONFIG)) as FishingSystemConfig,
   },
   mechanics: {
     viewScale: DEFAULT_VIEW_SCALE,
@@ -197,6 +205,9 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   itemOverrides: {},
   storeListings: [...GEM_STORE_LISTINGS],
   datasets: JSON.parse(JSON.stringify(DEFAULT_DATASET_VALUE_CONFIG)) as DatasetValueConfig,
+  matteragenFilters: JSON.parse(
+    JSON.stringify(MATTERAGEN_TIER_FILTER_DEFAULTS)
+  ) as Record<1 | 2 | 3 | 4 | 5, MatteragenTierFilterConfig>,
 };
 
 let activeDatasetConfig: DatasetValueConfig = JSON.parse(
@@ -333,7 +344,9 @@ export function cloneGameConfig(cfg: GameConfig): GameConfig {
   return JSON.parse(JSON.stringify(cfg)) as GameConfig;
 }
 
-export function sanitizeGameConfig(raw: Partial<GameConfig> | null | undefined): GameConfig {
+export function sanitizeGameConfig(
+  raw: (Partial<Omit<GameConfig, 'fishing'>> & { fishing?: Partial<FishingMechanicsConfig> }) | null | undefined
+): GameConfig {
   const m = raw?.mechanics ?? ({} as Partial<GameMechanicsConfig>);
   const clamp = (val: unknown, fallback: number, min: number, max: number) => {
     const n = Number(val);
@@ -375,6 +388,7 @@ export function sanitizeGameConfig(raw: Partial<GameConfig> | null | undefined):
     upgradeGemCostsByRodType,
     pullingMultiplierByUpgrade: pullingValues as [number, number, number],
     fishResistanceByItemId,
+    system: sanitizeFishingSystemConfig(rawFishing?.system),
   };
 
   const mechanics: GameMechanicsConfig = {
@@ -594,12 +608,44 @@ export function sanitizeGameConfig(raw: Partial<GameConfig> | null | undefined):
   const datasets = sanitizeDatasetValueConfig(raw?.datasets);
   setActiveDatasetConfig(datasets);
 
+  const matteragenFilters: Record<1 | 2 | 3 | 4 | 5, MatteragenTierFilterConfig> = {
+    1: { ...MATTERAGEN_TIER_FILTER_DEFAULTS[1], volumeWeightsPct: [...MATTERAGEN_TIER_FILTER_DEFAULTS[1].volumeWeightsPct] as [number, number, number, number, number] },
+    2: { ...MATTERAGEN_TIER_FILTER_DEFAULTS[2], volumeWeightsPct: [...MATTERAGEN_TIER_FILTER_DEFAULTS[2].volumeWeightsPct] as [number, number, number, number, number] },
+    3: { ...MATTERAGEN_TIER_FILTER_DEFAULTS[3], volumeWeightsPct: [...MATTERAGEN_TIER_FILTER_DEFAULTS[3].volumeWeightsPct] as [number, number, number, number, number] },
+    4: { ...MATTERAGEN_TIER_FILTER_DEFAULTS[4], volumeWeightsPct: [...MATTERAGEN_TIER_FILTER_DEFAULTS[4].volumeWeightsPct] as [number, number, number, number, number] },
+    5: { ...MATTERAGEN_TIER_FILTER_DEFAULTS[5], volumeWeightsPct: [...MATTERAGEN_TIER_FILTER_DEFAULTS[5].volumeWeightsPct] as [number, number, number, number, number] },
+  };
+  if (raw?.matteragenFilters && typeof raw.matteragenFilters === 'object') {
+    for (const t of [1, 2, 3, 4, 5] as const) {
+      const rf = raw.matteragenFilters[t];
+      const defF = MATTERAGEN_TIER_FILTER_DEFAULTS[t];
+      if (!rf || typeof rf !== 'object') continue;
+      const minUnits = Math.round(clamp(rf.minUnits, defF.minUnits, 1, 10));
+      const maxUnits = Math.max(minUnits, Math.round(clamp(rf.maxUnits, defF.maxUnits, minUnits, 12)));
+      const rawWeights = Array.isArray(rf.volumeWeightsPct) && rf.volumeWeightsPct.length === 5
+        ? rf.volumeWeightsPct.map((w, idx) => clamp(w, defF.volumeWeightsPct[idx], 0, 100))
+        : [...defF.volumeWeightsPct];
+      const totalW = rawWeights.reduce((acc, v) => acc + v, 0);
+      const normWeights =
+        totalW > 0
+          ? rawWeights.map((w) => Number(((w / totalW) * 100).toFixed(2)))
+          : [...defF.volumeWeightsPct];
+      matteragenFilters[t] = {
+        ...defF,
+        minUnits,
+        maxUnits,
+        volumeWeightsPct: normWeights as [number, number, number, number, number],
+      };
+    }
+  }
+
   return {
     mechanics,
     fishing,
     itemOverrides,
     storeListings: storeListings ?? [...GEM_STORE_LISTINGS],
     datasets,
+    matteragenFilters,
   };
 }
 

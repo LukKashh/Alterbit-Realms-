@@ -41,9 +41,18 @@ export const ZOOM_VIEW_PRESETS: readonly ZoomViewPreset[] = [
 ] as const;
 
 export const DEFAULT_ZOOM_VIEW: ZoomViewIndex = 2;
+export const MIN_ZOOM_MULTIPLIER = 0.725;
+export const MAX_ZOOM_MULTIPLIER = 1.35;
+export const DEFAULT_ZOOM_MULTIPLIER = 1.0;
 
 export const CANONICAL_FOV_WIDTH = 1280;
 export const CANONICAL_FOV_HEIGHT = 720;
+
+export function clampZoomMultiplier(value: unknown): number {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return DEFAULT_ZOOM_MULTIPLIER;
+  return Math.round(Math.max(MIN_ZOOM_MULTIPLIER, Math.min(MAX_ZOOM_MULTIPLIER, n)) * 1000) / 1000;
+}
 
 export function clampZoomViewIndex(value: unknown): ZoomViewIndex {
   const n = Math.round(Number(value));
@@ -79,6 +88,25 @@ export function computeViewportFitFactor(cssWidth: number, cssHeight: number): n
 }
 
 /**
+ * Resolves the exact pixel render scale for a given continuous zoom multiplier and viewport size.
+ */
+export function resolveContinuousUniversalViewScale(
+  zoomMultiplier: number,
+  cssWidth: number,
+  cssHeight: number,
+  baseViewScale: number = DEFAULT_VIEW_SCALE
+): number {
+  const clampedMult = clampZoomMultiplier(zoomMultiplier);
+  const safeBase =
+    typeof baseViewScale === 'number' && Number.isFinite(baseViewScale) && baseViewScale > 0
+      ? baseViewScale
+      : DEFAULT_VIEW_SCALE;
+  const fit = computeViewportFitFactor(cssWidth, cssHeight);
+  const resolved = safeBase * fit * clampedMult;
+  return Math.round(resolved * 1000) / 1000;
+}
+
+/**
  * Resolves the exact pixel render scale for a given discrete 5-view zoom index and viewport size.
  * Guarantees universal screen-independent FOV across desktop, laptop, tablet, and mobile sizes.
  */
@@ -89,13 +117,7 @@ export function resolveUniversalViewScale(
   baseViewScale: number = DEFAULT_VIEW_SCALE
 ): number {
   const preset = getZoomViewPreset(viewIndex);
-  const safeBase =
-    typeof baseViewScale === 'number' && Number.isFinite(baseViewScale) && baseViewScale > 0
-      ? baseViewScale
-      : DEFAULT_VIEW_SCALE;
-  const fit = computeViewportFitFactor(cssWidth, cssHeight);
-  const resolved = safeBase * fit * preset.multiplier;
-  return Math.round(resolved * 1000) / 1000;
+  return resolveContinuousUniversalViewScale(preset.multiplier, cssWidth, cssHeight, baseViewScale);
 }
 
 /**

@@ -9,10 +9,16 @@ import {
 } from './catalogArt30.ts';
 import {
   drawFarmableBlock32,
-  drawFarmableSeed32,
   getFarmableTexture32,
 } from './farmableArt.ts';
-import { renderHighDefPlayerSprite } from './playerSpriteHD.ts';
+import {
+  drawFishingItem32,
+  getFishingItemTexture32,
+} from './fishingArt.ts';
+import {
+  onWingSpriteSheetReady,
+  renderHighDefPlayerSprite,
+} from './playerSpriteHD.ts';
 import {
   getLiveTextureOverrideCanvas,
   registerTextureCacheInvalidator,
@@ -65,6 +71,7 @@ export interface EquippedWearables {
   face?: number;
   torso?: number;
   back?: number;
+  hand?: number;
   legs?: number;
   feet?: number;
 }
@@ -96,6 +103,10 @@ export function invalidateItemTextureCaches(itemIds?: number[]): void {
 }
 
 registerTextureCacheInvalidator(invalidateItemTextureCaches);
+onWingSpriteSheetReady((itemId) => {
+  playerFrames.clear();
+  invalidateItemTextureCaches([itemId]);
+});
 if (typeof window !== 'undefined') {
   preloadEnhancedGeneratorSprites();
 }
@@ -115,14 +126,15 @@ function drawTile48(itemId: number): HTMLCanvasElement {
   const def = CATALOG[itemId];
   if (!def && itemId !== 3 && !(itemId >= 600 && itemId <= 609)) return c;
 
-  // Dedicated 32-bit downscaled pixel art renderers for 40 Farmables (900..939)
-  if (itemId >= 900 && itemId <= 939) {
+  // Dedicated 32-bit downscaled pixel art renderers for 25 Generator Fuel Cell Farmablocks (1200..1224)
+  if (itemId >= 1200 && itemId <= 1224) {
     if (drawFarmableBlock32(ctx, itemId, def, TILE_PX, TILE_PX)) {
       return c;
     }
   }
-  if (itemId >= 950 && itemId <= 989) {
-    if (drawFarmableSeed32(ctx, itemId, def, TILE_PX, TILE_PX)) {
+  // Dedicated 32-bit pixel art renderers for 12 Baits/Lures (240..251) & 20 Fish Species (260..279)
+  if ((itemId >= 240 && itemId <= 251) || (itemId >= 260 && itemId <= 279)) {
+    if (drawFishingItem32(ctx, itemId, def, TILE_PX, TILE_PX)) {
       return c;
     }
   }
@@ -140,7 +152,7 @@ export function getDefaultTileSprite(itemId: number): HTMLCanvasElement {
   let cached = defaultTileCache.get(itemId);
   if (!cached) {
     if (isEnhancedGeneratorItem(itemId)) {
-      const enhanced = getEnhancedGeneratorCanvas(itemId, TILE_PX);
+      const enhanced = getEnhancedGeneratorCanvas(itemId, 240);
       if (enhanced) {
         cached = enhanced;
         defaultTileCache.set(itemId, cached);
@@ -148,8 +160,23 @@ export function getDefaultTileSprite(itemId: number): HTMLCanvasElement {
       }
     }
 
-    if ((itemId >= 900 && itemId <= 939) || (itemId >= 950 && itemId <= 989)) {
+    if (itemId >= 1200 && itemId <= 1224) {
       const tex32 = getFarmableTexture32(itemId, CATALOG[itemId]);
+      if (tex32) {
+        const scaled = document.createElement('canvas');
+        scaled.width = TILE_PX;
+        scaled.height = TILE_PX;
+        const sCtx = scaled.getContext('2d')!;
+        sCtx.imageSmoothingEnabled = false;
+        sCtx.drawImage(tex32, 0, 0, 32, 32, 0, 0, TILE_PX, TILE_PX);
+        cached = scaled;
+        defaultTileCache.set(itemId, cached);
+        return cached;
+      }
+    }
+
+    if ((itemId >= 240 && itemId <= 251) || (itemId >= 260 && itemId <= 279)) {
+      const tex32 = getFishingItemTexture32(itemId, CATALOG[itemId]);
       if (tex32) {
         const scaled = document.createElement('canvas');
         scaled.width = TILE_PX;
@@ -236,9 +263,13 @@ export function getItemIconUrl(itemId: number): string {
   let url = iconDataUrls.get(itemId);
   if (!url) {
     const sprite = getTileSprite(itemId);
-    const [out, ctx] = makeCanvas(TILE_PX, TILE_PX);
-    ctx.drawImage(sprite, 0, 0, TILE_PX, TILE_PX);
-    url = out.toDataURL();
+    if (isEnhancedGeneratorItem(itemId) && sprite.width >= 120) {
+      url = sprite.toDataURL();
+    } else {
+      const [out, ctx] = makeCanvas(TILE_PX, TILE_PX);
+      ctx.drawImage(sprite, 0, 0, TILE_PX, TILE_PX);
+      url = out.toDataURL();
+    }
     iconDataUrls.set(itemId, url);
   }
   return url;

@@ -465,7 +465,7 @@
   border-color: #fecaca;
 }
 
-/* 5-View Instant Frame-Cut Zoom Switcher */
+/* Zoom Drag Bar Slider & Legacy Switch */
 .hud-zoom-switch {
   display: inline-flex;
   align-items: center;
@@ -477,35 +477,38 @@
   box-shadow: inset 0 1px 0 rgba(210, 238, 255, 0.14);
 }
 
-.hud-zoom-step-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 24px;
-  height: 22px;
-  padding: 0 5px;
-  border-radius: 5px;
-  font-family: var(--alteria-font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: #96b7d8;
-  background: transparent;
-  border: 1px solid transparent;
+.hud-zoom-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 96px;
+  height: 6px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, rgba(14, 165, 233, 0.28) 0%, rgba(56, 189, 248, 0.65) 100%);
+  border: 1px solid rgba(125, 211, 252, 0.45);
+  outline: none;
   cursor: pointer;
-  transition: background-color 0.08s ease, color 0.08s ease, border-color 0.08s ease;
 }
 
-.hud-zoom-step-btn:hover {
-  color: #ecf6ff;
-  background: rgba(56, 189, 248, 0.14);
+.hud-zoom-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #e0f2fe 0%, #38bdf8 100%);
+  border: 1.5px solid #082f49;
+  box-shadow: 0 1px 4px rgba(2, 132, 199, 0.65);
+  cursor: grab;
 }
 
-.hud-zoom-step-btn[data-active="true"] {
-  color: #f8fafc;
-  background: linear-gradient(180deg, #0ea5e9 0%, #0369a1 100%);
-  border-color: #7dd3fc;
-  box-shadow: 0 0 8px rgba(56, 189, 248, 0.32);
+.hud-zoom-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #e0f2fe 0%, #38bdf8 100%);
+  border: 1.5px solid #082f49;
+  box-shadow: 0 1px 4px rgba(2, 132, 199, 0.65);
+  cursor: grab;
 }
 
 /* Compact Top-Left Profile Cell + Merged Stemmed Gem Frame */
@@ -518,23 +521,26 @@
 
 .hud-profile-stem-gem {
   position: relative;
-  margin-top: -1.5px;
-  padding: 3px 10px 4px 9px;
-  border-left: 1.5px solid var(--alteria-border);
-  border-right: 1.5px solid var(--alteria-border);
-  border-bottom: 1.5px solid var(--alteria-border);
-  border-bottom-left-radius: 9px;
-  border-bottom-right-radius: 9px;
-  background: transparent;
+  margin-top: 3px;
+  padding: 3.5px 11px 3.5px 9px;
+  border: 1.5px solid var(--alteria-border);
+  border-radius: 9999px;
+  background: linear-gradient(180deg, rgba(14, 27, 54, 0.88) 0%, rgba(8, 16, 34, 0.92) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(210, 238, 255, 0.18),
+    0 2px 6px rgba(3, 7, 18, 0.45);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  transition: border-color 0.12s ease, transform 0.08s ease;
+  gap: 6px;
+  transition: border-color 0.12s ease, transform 0.08s ease, box-shadow 0.12s ease;
 }
 
 .hud-profile-stem-gem:hover {
   border-color: #fb7185;
+  box-shadow:
+    inset 0 1px 0 rgba(254, 205, 211, 0.25),
+    0 2px 8px rgba(251, 113, 133, 0.22);
 }
 
 .hud-profile-stem-gem:active {
@@ -542,9 +548,7 @@
 }
 
 .hud-profile-stem-gem--admin {
-  border-left-color: rgba(245, 185, 66, 0.78);
-  border-right-color: rgba(245, 185, 66, 0.78);
-  border-bottom-color: rgba(245, 185, 66, 0.78);
+  border-color: rgba(245, 185, 66, 0.78);
 }
 
 /* Cosmic Slate Frosted Scrollbar */

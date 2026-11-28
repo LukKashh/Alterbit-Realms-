@@ -153,7 +153,12 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
     setOwnerProfile(null);
 
     try {
-      const token = localStorage.getItem('blockgrove_auth_token') || '';
+      let token = '';
+      try {
+        token = localStorage.getItem('blockgrove_auth_token') || '';
+      } catch {
+        token = '';
+      }
       const params = new URLSearchParams();
       if (targetId) params.set('id', targetId);
       else if (targetName) params.set('name', targetName);

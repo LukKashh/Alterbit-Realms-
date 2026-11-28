@@ -13,52 +13,52 @@ import {
   isFarmableSeed,
   ITEM_IDS,
   MATTERAGEN_UPGRADE_COSTS,
+  RETIRED_ITEM_IDS,
 } from '../src/game/catalog.ts';
 import { BEDROCK_ROWS, TILE_SIZE } from '../src/game/constants.ts';
 import { canPlaceTile, tileIndexIn } from '../src/game/rules.ts';
 import { generateWorld } from '../src/game/worldGen.ts';
 import { AuthoritativeWorldStore } from '../server/worldStore.ts';
 
-test('40 Farmablocks registry synced with exact tier self-drops and 950..989 Misc items completely removed', () => {
-  assert.equal(FARMABLE_SPECS.length, 40);
+test('25 Fuel Cell Farmablocks (1200..1224) span 5 Matteragen tiers x 5 volumes and retire all legacy 900..989 IDs', () => {
+  assert.equal(FARMABLE_SPECS.length, 25);
 
   const ids = new Set<number>();
-  const miscIds = new Set<number>();
   const branches = new Set<string>();
   const tiers = new Set<number>();
 
   for (const spec of FARMABLE_SPECS) {
-    assert.ok(spec.id >= 900 && spec.id <= 939, `Unexpected farmable block ID ${spec.id}`);
-    assert.ok(spec.seedId >= 950 && spec.seedId <= 989, `Unexpected farmable misc ID ${spec.seedId}`);
+    assert.ok(spec.id >= 1200 && spec.id <= 1224, `Unexpected Fuel Cell block ID ${spec.id}`);
     assert.equal(ids.has(spec.id), false);
-    assert.equal(miscIds.has(spec.seedId), false);
     ids.add(spec.id);
-    miscIds.add(spec.seedId);
     branches.add(spec.branch);
     tiers.add(spec.tier);
 
     const blockDef = CATALOG[spec.id];
-    const miscDef = CATALOG[spec.seedId];
     assert.ok(blockDef, `Missing catalog block for ${spec.name}`);
-    assert.equal(miscDef, undefined, `Removed Misc item #${spec.seedId} must not exist in CATALOG`);
     assert.equal(blockDef.category, 'farmable');
     assert.equal(blockDef.seedId, undefined);
     assert.equal(blockDef.treeHarvestYield, undefined);
     assert.equal(blockDef.hardness, spec.hardness);
     assert.equal(blockDef.gemValue, spec.gemValue);
     assert.equal(blockDef.xpValue, spec.xpValue);
-    assert.deepEqual(blockDef.drops, [
-      { itemId: spec.id, chance: spec.blockDropRate, minQty: 1, maxQty: 1 },
-    ]);
-    assert.equal(isFarmableSeed(spec.seedId), false);
-    assert.equal(isFarmableMiscItem(spec.seedId), true);
+    assert.equal(blockDef.farmableTier, spec.tier);
+    assert.equal(blockDef.fuelCellVolume, spec.volume);
   }
 
   assert.deepEqual(
     Array.from(branches).sort(),
     ['arcane', 'botanical', 'cosmic', 'geomineral', 'luminescent']
   );
-  assert.deepEqual(Array.from(tiers).sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(Array.from(tiers).sort((a, b) => a - b), [1, 2, 3, 4, 5]);
+
+  // Legacy 900..939 & 950..989 retired
+  assert.equal(CATALOG[900], undefined);
+  assert.equal(CATALOG[950], undefined);
+  assert.equal(RETIRED_ITEM_IDS.has(900), true);
+  assert.equal(RETIRED_ITEM_IDS.has(950), true);
+  assert.equal(isFarmableSeed(950), false);
+  assert.equal(isFarmableMiscItem(950), false);
 
   // All non-farmable seeds are pruned & purged from general block drops
   assert.equal(CATALOG[ITEM_IDS.GP_SEED_DIRT], undefined);
@@ -124,10 +124,10 @@ test('personal world generation is 50x40 plain dirt preset, WorldCore lock, and 
   assert.equal(joined.world.state.worldLock?.lockItemId, ITEM_IDS.WORLD_CORE);
   assert.equal(joined.world.state.worldLock?.ownerId, reg.account.id);
 
-  // Acquirable legacy locks (WORLD_LOCK, SMALL_LOCK) are not sold or placeable
+  // Acquirable legacy locks (101, 102, 150..152) are retired and not sold or placeable
   assert.equal(
     GEM_STORE_LISTINGS.some((l) =>
-      l.grants.some((g) => g.itemId === ITEM_IDS.WORLD_LOCK || g.itemId === ITEM_IDS.SMALL_LOCK)
+      l.grants.some((g) => RETIRED_ITEM_IDS.has(g.itemId))
     ),
     false
   );
@@ -187,30 +187,30 @@ test('Seed Pots cost 500 Gems with no crafting recipe and 950..989 Miscellaneous
   joined.world.state.fg[tileIndexIn(joined.world.state, tx, ty)] = ITEM_IDS.AIR;
   joined.world.state.fg[tileIndexIn(joined.world.state, tx, ty + 1)] = ITEM_IDS.GP_DIRT;
 
-  store.addInventory(relogin.account, ITEM_IDS.SEED_FARM_SUGAR_CANE, 3);
-  store.addInventory(relogin.account, ITEM_IDS.FARM_SUGAR_CANE, 2);
+  store.addInventory(relogin.account, 950, 3);
+  store.addInventory(relogin.account, ITEM_IDS.FUELCELL_T1_V1, 2);
 
   // Place Seed Pot cleanly
   const placePot = store.handlePlaceTile(joined.world, relogin.account, ITEM_IDS.SEED_POT, tx, ty);
   assert.equal(placePot.ok, true);
   assert.equal(joined.world.state.fg[tileIndexIn(joined.world.state, tx, ty)], ITEM_IDS.SEED_POT);
 
-  // Removed Farmablock Misc specimen ID (#950) cannot be placed even on a Seed Pot
+  // Retired Farmablock Misc specimen ID (#950) cannot be placed even on a Seed Pot
   const tryMiscPlace = store.handlePlaceTile(
     joined.world,
     relogin.account,
-    ITEM_IDS.SEED_FARM_SUGAR_CANE,
+    950,
     tx,
     ty
   );
   assert.equal(tryMiscPlace.ok, false);
   assert.match(tryMiscPlace.reason ?? '', /cannot be placed|unknown item|out of stock/i);
 
-  // Farmablock itself (#900) remains placeable beside the pot
+  // Fuel Cell Farmablock (#1200) is placeable beside the pot
   const placeBlock = store.handlePlaceTile(
     joined.world,
     relogin.account,
-    ITEM_IDS.FARM_SUGAR_CANE,
+    ITEM_IDS.FUELCELL_T1_V1,
     tx + 1,
     ty
   );
@@ -317,14 +317,15 @@ test('Matteragen Engines: 5 tiers/intervals (-5%/lvl), LV1-5 Core Token upgrades
   );
   assert.equal(targetEng.isReady, true);
   const firstDropsSnapshot = JSON.stringify(targetEng.storedDrops);
-  assert.ok((targetEng.storedDrops?.length ?? 0) >= 1 && (targetEng.storedDrops?.length ?? 0) <= 3);
+  assert.ok((targetEng.storedDrops?.length ?? 0) >= 1 && (targetEng.storedDrops?.length ?? 0) <= 4);
 
-  // Verify universal pool bounds & 1-10 total blocks across 1-3 types
+  // Verify tier-locked pool bounds & 1-4 total Fuel Cell units rolled individually through the Tier filter
   const pool = getMatteragenGenerationPool(targetEng.typeId);
+  assert.equal(pool.length, 5, 'Each Matteragen tier must yield strictly from its 5 volume Fuel Cells');
   const totalYieldBlocks = (targetEng.storedDrops ?? []).reduce((sum, d) => sum + d.count, 0);
-  assert.ok(totalYieldBlocks >= 1 && totalYieldBlocks <= 10, `Total yield ${totalYieldBlocks} must be 1..10`);
+  assert.ok(totalYieldBlocks >= 1 && totalYieldBlocks <= 4, `Total yield ${totalYieldBlocks} must be 1..4`);
   for (const d of targetEng.storedDrops ?? []) {
-    assert.ok(pool.some((spec) => spec.id === d.itemId), `Yielded item ${d.itemId} must be in Gen pool`);
+    assert.ok(pool.some((spec) => spec.id === d.itemId), `Yielded item ${d.itemId} must be in Gen tier pool`);
   }
 
   // Subsequent ticks do NOT generate past the single yield until claimed
@@ -335,19 +336,26 @@ test('Matteragen Engines: 5 tiers/intervals (-5%/lvl), LV1-5 Core Token upgrades
   );
   assert.equal(JSON.stringify(targetEng.storedDrops), firstDropsSnapshot);
 
-  // Punching a ready engine redirects to interact UI instead of breaking or dropping inside the block
-  pState.x = targetEng.x * TILE_SIZE;
-  pState.y = (targetEng.y - 1) * TILE_SIZE;
-  store['lastPunchAt'].delete(acct.id);
-  const readyPunch = store.handlePunchTile(world, acct, targetEng.x, targetEng.y);
-  assert.equal(readyPunch.ok, false);
-  assert.equal(targetEng.isReady, true);
-
   // Claim yield directly via Claim UI handler -> transfers items to Backpack & clears isReady
   const claimRes = store.claimMatteragenEngine(acct, realmName, targetEng.x, targetEng.y);
   assert.equal(claimRes.ok, true);
   assert.equal(targetEng.isReady, false);
   assert.deepEqual(targetEng.storedDrops, []);
+  assert.equal(
+    world.state.fg[tileIndexIn(world.state, targetEng.x, targetEng.y)],
+    targetEng.typeId
+  );
+
+  // Ready engine can also be harvested directly by punching without breaking the engine block
+  targetEng.lastHarvestMs = baseTime - interval * 2;
+  store.tickAllWorlds(baseTime);
+  assert.equal(targetEng.isReady, true);
+  pState.x = targetEng.x * TILE_SIZE;
+  pState.y = (targetEng.y - 1) * TILE_SIZE;
+  store['lastPunchAt'].delete(acct.id);
+  const readyPunch = store.handlePunchTile(world, acct, targetEng.x, targetEng.y);
+  assert.equal(readyPunch.ok, true);
+  assert.equal(targetEng.isReady, false);
   assert.equal(
     world.state.fg[tileIndexIn(world.state, targetEng.x, targetEng.y)],
     targetEng.typeId

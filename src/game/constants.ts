@@ -31,5 +31,6 @@ export const PLANT_DEFAULT_GROWTH_MS = 20_000;
 export const DROP_MAGNET_RADIUS = 69;
 export const DROP_PICKUP_RADIUS = 36;
 export const MAX_INVENTORY_SLOTS = 20;
+export const MAX_WARDROBE_SLOTS = 20;
 export const MAX_INVENTORY_STACK = 500;
 

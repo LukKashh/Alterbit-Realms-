@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BEDROCK_ROWS,
+  MAX_INVENTORY_SLOTS,
+  MAX_WARDROBE_SLOTS,
   PLAYABLE_ROWS,
   TILE_SIZE,
   WORLD_HEIGHT,
@@ -21,14 +23,20 @@ import {
   canBreakTile,
   canEnterWorld,
   canPlaceTile,
+  countStandardBackpackSlots,
+  countWardrobeSlots,
   getCoveringAreaLock,
   getPlantGrowthState,
+  getWardrobeSlotForItem,
   hasAreaLockConflict,
   hasEditPermission,
+  isStandardBackpackItem,
+  isWardrobeItem,
   resolveSplice,
   tileIndex,
   tileIndexIn,
   validateWorldName,
+  WARDROBE_EQUIP_CATEGORIES,
 } from './rules.ts';
 import { createPlayerBody, stepPlayerPhysics } from './physics.ts';
 
@@ -165,45 +173,22 @@ test('world lock, share lock permissions, restricted entry, and vending machine 
   world.shareLocks = world.shareLocks ?? {};
   world.vendingMachines = world.vendingMachines ?? {};
 
-  // Assign WorldCore ownership to p1 with private access
+  // Assign WorldCore ownership to p1 with p2 as an authorized editor
   world.worldLock = {
     lockItemId: ITEM_IDS.WORLD_CORE,
     ownerId: 'p1',
     ownerName: 'OwnerOne',
     x: world.spawnX,
     y: world.spawnY + 1,
-    editors: [],
-    editorNames: {},
+    editors: ['p2'],
+    editorNames: { p2: 'BuilderTwo' },
     publicAccess: false,
   };
 
-  // Place a 5x5 Small-Share Lock owned by p1 granting p2 build/break/interact access
-  world.fg[tileIndex(lx, ly)] = ITEM_IDS.SMALL_SHARE_LOCK;
-  world.shareLocks[`${lx},${ly}`] = {
-    ownerId: 'p1',
-    ownerName: 'OwnerOne',
-    x: lx,
-    y: ly,
-    itemId: ITEM_IDS.SMALL_SHARE_LOCK,
-    width: 5,
-    height: 5,
-    access: {
-      p2: {
-        playerName: 'BuilderTwo',
-        permissions: { build: true, break: true, interact: true },
-      },
-    },
-  };
-
-  // Owner (p1) and authorized Share Lock builder (p2) can edit inside rectangle, stranger (p3) cannot
+  // Owner (p1) and authorized WorldCore editor (p2) can edit, stranger (p3) cannot
   assert.equal(hasEditPermission(world, 'p1', lx + 1, ly), true);
   assert.equal(hasEditPermission(world, 'p2', lx + 1, ly), true);
   assert.equal(hasEditPermission(world, 'p3', lx + 1, ly), false);
-
-  // Outside the 5x5 Share Lock, only the world owner (p1) can edit
-  assert.equal(hasEditPermission(world, 'p1', lx + 10, ly), true);
-  assert.equal(hasEditPermission(world, 'p2', lx + 10, ly), false);
-  assert.equal(hasEditPermission(world, 'p3', lx + 10, ly), false);
 
   assert.equal(canEnterWorld(world, 'p1').ok, true);
   assert.equal(canEnterWorld(world, 'p2').ok, true);
@@ -220,7 +205,7 @@ test('world lock, share lock permissions, restricted entry, and vending machine 
     y: vy,
     stockItemId: ITEM_IDS.GP_DIRT,
     stockQty: 5,
-    priceItemId: ITEM_IDS.SMALL_LOCK,
+    priceItemId: ITEM_IDS.IRON_INGOT,
     priceQty: 1,
     earningsQty: 0,
   };
@@ -462,18 +447,18 @@ test('calculated Farmability system function determines positive block yield ran
   assert.equal(dirtDefault.hasSeedCycle, false);
   assert.equal(dirtDefault.linkedSeedId, null);
 
-  // 2. Farmablocks from the 40-block registry drop block-back + misc specimen without seed cycles,
+  // 2. 5-Tier Fuel Cell Farmablocks (1200..1224) drop block-back without seed cycles,
   //    and admin farmability overrides can elevate them into positive direct yields
   for (const farmId of [
-    ITEM_IDS.FARM_SUGAR_CANE,
-    ITEM_IDS.FARM_CHANDELIER,
-    ITEM_IDS.FARM_STARLIGHT_PRISM,
-    ITEM_IDS.FARM_OMEGA_MONOLITH,
+    ITEM_IDS.FUELCELL_T1_V1,
+    ITEM_IDS.FUELCELL_T2_V3,
+    ITEM_IDS.FUELCELL_T4_V4,
+    ITEM_IDS.FUELCELL_T5_V5,
   ]) {
     const baseProfile = calculateFarmabilityProfile(farmId, DEFAULT_GAME_CONFIG);
     assert.equal(baseProfile.hasSeedCycle, false);
     assert.equal(baseProfile.linkedSeedId, null);
-    assert.ok(baseProfile.directBlockReturn > 0 && baseProfile.directBlockReturn < 0.15);
+    assert.ok(baseProfile.directBlockReturn > 0 && baseProfile.directBlockReturn <= 0.4);
 
     const { targetItemId, override } = buildFarmabilityOverride(farmId, 'farmable', DEFAULT_GAME_CONFIG);
     assert.equal(targetItemId, farmId);
@@ -483,30 +468,30 @@ test('calculated Farmability system function determines positive block yield ran
     const farmProfile = calculateFarmabilityProfile(farmId, nextCfg);
     assert.ok(
       farmProfile.expectedBlockYield >= 1.3,
-      `Farmable block #${farmId} farmable override must produce positive block yield >= 1.3x (got ${farmProfile.expectedBlockYield})`
+      `Fuel Cell block #${farmId} farmable override must produce positive block yield >= 1.3x (got ${farmProfile.expectedBlockYield})`
     );
     assert.equal(farmProfile.isPositiveYield, true);
   }
 
-  // Assign Sink vs Balanced vs Farmable vs Abundant to Sugar Cane
-  const sinkCfg = applyFarmabilityTier(DEFAULT_GAME_CONFIG, [ITEM_IDS.FARM_SUGAR_CANE], 'sink');
-  const caneSink = calculateFarmabilityProfile(ITEM_IDS.FARM_SUGAR_CANE, sinkCfg);
-  assert.ok(caneSink.expectedBlockYield < 1.0, 'Sink tier must yield < 1.0x');
-  assert.equal(caneSink.isPositiveYield, false);
+  // Assign Sink vs Balanced vs Farmable vs Abundant to Tier 1 Botanical Fuel Cell
+  const sinkCfg = applyFarmabilityTier(DEFAULT_GAME_CONFIG, [ITEM_IDS.FUELCELL_T1_V1], 'sink');
+  const cellSink = calculateFarmabilityProfile(ITEM_IDS.FUELCELL_T1_V1, sinkCfg);
+  assert.ok(cellSink.expectedBlockYield < 1.0, 'Sink tier must yield < 1.0x');
+  assert.equal(cellSink.isPositiveYield, false);
 
-  const balancedCfg = applyFarmabilityTier(DEFAULT_GAME_CONFIG, [ITEM_IDS.FARM_SUGAR_CANE], 'balanced');
-  const caneBalanced = calculateFarmabilityProfile(ITEM_IDS.FARM_SUGAR_CANE, balancedCfg);
-  assert.ok(caneBalanced.expectedBlockYield > 1.0 && caneBalanced.expectedBlockYield < 1.2);
-  assert.equal(caneBalanced.isPositiveYield, true);
+  const balancedCfg = applyFarmabilityTier(DEFAULT_GAME_CONFIG, [ITEM_IDS.FUELCELL_T1_V1], 'balanced');
+  const cellBalanced = calculateFarmabilityProfile(ITEM_IDS.FUELCELL_T1_V1, balancedCfg);
+  assert.ok(cellBalanced.expectedBlockYield > 1.0 && cellBalanced.expectedBlockYield < 1.2);
+  assert.equal(cellBalanced.isPositiveYield, true);
 
-  const farmableCfg = applyFarmabilityTier(DEFAULT_GAME_CONFIG, [ITEM_IDS.FARM_SUGAR_CANE], 'farmable');
-  const caneFarmable = calculateFarmabilityProfile(ITEM_IDS.FARM_SUGAR_CANE, farmableCfg);
-  assert.ok(caneFarmable.expectedBlockYield >= 1.25, 'Farmable tier must yield >= 1.25x positive block yield');
-  assert.equal(caneFarmable.isPositiveYield, true);
+  const farmableCfg = applyFarmabilityTier(DEFAULT_GAME_CONFIG, [ITEM_IDS.FUELCELL_T1_V1], 'farmable');
+  const cellFarmable = calculateFarmabilityProfile(ITEM_IDS.FUELCELL_T1_V1, farmableCfg);
+  assert.ok(cellFarmable.expectedBlockYield >= 1.25, 'Farmable tier must yield >= 1.25x positive block yield');
+  assert.equal(cellFarmable.isPositiveYield, true);
 
-  const abundantCfg = applyFarmabilityTier(DEFAULT_GAME_CONFIG, [ITEM_IDS.FARM_SUGAR_CANE], 'abundant');
-  const caneAbundant = calculateFarmabilityProfile(ITEM_IDS.FARM_SUGAR_CANE, abundantCfg);
-  assert.ok(caneAbundant.expectedBlockYield >= 1.65, 'Abundant tier must yield >= 1.65x');
+  const abundantCfg = applyFarmabilityTier(DEFAULT_GAME_CONFIG, [ITEM_IDS.FUELCELL_T1_V1], 'abundant');
+  const cellAbundant = calculateFarmabilityProfile(ITEM_IDS.FUELCELL_T1_V1, abundantCfg);
+  assert.ok(cellAbundant.expectedBlockYield >= 1.65, 'Abundant tier must yield >= 1.65x');
 
   // Direct non-seed item (Stone Furnace #120) has no seed cycle
   const furnaceProfile = calculateFarmabilityProfile(ITEM_IDS.STONE_FURNACE, DEFAULT_GAME_CONFIG);
@@ -612,50 +597,36 @@ test('mining shaft 50x150 isolation (0 Gems), pickaxe durability + furnace craft
   if (!reg.ok) return;
   const acct = reg.account;
 
-  // Give Mining Scroll + Stone Pickaxe + Bamboo Rod + Copper Fragments + Coal + Glacier Trout
-  store.addInventory(acct, ITEM_IDS.MINING_SCROLL, 1);
-  store.addInventory(acct, ITEM_IDS.STONE_PICKAXE, 1);
-  store.addInventory(acct, ITEM_IDS.BAMBOO_ROD, 1);
+  // Give Stonetip Pickaxe + Toy of a Rod + Copper Fragments + Coal
+  store.addInventory(acct, ITEM_IDS.STONETIP_PICKAXE, 1);
+  store.addInventory(acct, ITEM_IDS.TOY_OF_A_ROD, 1);
   store.addInventory(acct, ITEM_IDS.COPPER_FRAGMENT, 3);
   store.addInventory(acct, ITEM_IDS.COAL_FUEL, 2);
-  store.addInventory(acct, ITEM_IDS.FISH_GLACIER_TROUT, 2);
 
-  // Activate Mining Scroll -> creates ephemeral MINE_* shaft
-  const scrollRes = store.handleUseConsumable(acct, ITEM_IDS.MINING_SCROLL);
-  assert.equal(scrollRes.ok, true);
-  if (!scrollRes.ok || !scrollRes.mineWorldName) return;
-
-  const joined = store.joinWorld(acct, scrollRes.mineWorldName);
-  assert.equal(joined.ok, true);
-  if (!joined.ok) return;
-
-  // Break an ore/stone tile inside shaft using Stone Pickaxe -> 0 Gems, durability decrements
-  const tx = joined.world.state.spawnX + 1;
-  const ty = joined.world.state.spawnY + 1;
-  joined.world.state.fg[tileIndexIn(joined.world.state, tx, ty)] = ITEM_IDS.COPPER_VEIN;
-  const pickSlotBefore = acct.inventory.find((s) => s.itemId === ITEM_IDS.STONE_PICKAXE);
-  const durBefore = pickSlotBefore?.durability ?? 0;
-  assert.ok(durBefore > 0);
-
-  for (let i = 0; i < 6; i++) {
-    store['lastPunchAt'].delete(acct.id);
-    const punch = store.handlePunchTile(joined.world, acct, tx, ty, ITEM_IDS.STONE_PICKAXE);
-    if (punch.ok && punch.broken) {
-      assert.equal(punch.gemsGained, 0, 'Mining shafts must award 0 standard Gems');
-      assert.ok(!punch.drops.some((d) => d.isGem), 'Mining shaft drops must not spawn Gems');
-      break;
-    }
-  }
-  const durAfter = acct.inventory.find((s) => s.itemId === ITEM_IDS.STONE_PICKAXE)?.durability ?? 0;
-  assert.equal(durAfter, durBefore - 1, 'Pickaxe durability must decrement by 1 per broken foreground tile');
-
-  // Leave mine shaft & verify WorldCore Lv.5 Furnace Expansion + smelting in owned realm
-  store.leaveWorld(scrollRes.mineWorldName, acct.id);
+  // Owned realm creation + mining durability + WorldCore Lv.5 Furnace Expansion + smelting
   const testWorldName = `CRAFT_${suffix.toUpperCase()}`;
   assert.equal(store.createOwnedWorld(acct, testWorldName).ok, true);
   const startJoined = store.joinWorld(acct, testWorldName);
   assert.equal(startJoined.ok, true);
   if (!startJoined.ok) return;
+
+  // Break an ore/stone tile inside realm using Stonetip Pickaxe -> durability decrements
+  const tx = startJoined.world.state.spawnX + 2;
+  const ty = startJoined.world.state.spawnY;
+  startJoined.world.state.fg[tileIndexIn(startJoined.world.state, tx, ty)] = ITEM_IDS.COPPER_VEIN;
+  const pickSlotBefore = acct.inventory.find((s) => s.itemId === ITEM_IDS.STONETIP_PICKAXE);
+  const durBefore = pickSlotBefore?.durability ?? 0;
+  assert.ok(durBefore > 0);
+
+  for (let i = 0; i < 6; i++) {
+    store['lastPunchAt'].delete(acct.id);
+    const punch = store.handlePunchTile(startJoined.world, acct, tx, ty, ITEM_IDS.STONETIP_PICKAXE);
+    if (punch.ok && punch.broken) {
+      break;
+    }
+  }
+  const durAfter = acct.inventory.find((s) => s.itemId === ITEM_IDS.STONETIP_PICKAXE)?.durability ?? 0;
+  assert.equal(durAfter, durBefore - 1, 'Pickaxe durability must decrement by 1 per broken foreground tile');
 
   // Furnace Expansion is blocked below World Level 5
   acct.alterbits = 3000;
@@ -676,14 +647,14 @@ test('mining shaft 50x150 isolation (0 Gems), pickaxe durability + furnace craft
   assert.equal(acct.alterbits, 500);
   assert.equal(startJoined.world.state.coreTokens, 0);
 
-  // Repair Stone Pickaxe using Rock
+  // Repair Stonetip Pickaxe using Rock
   store.addInventory(acct, ITEM_IDS.GP_ROCK, 10);
   const repairRes = store.handleConfigureFurnace(startJoined.world, acct, fTx, fTy, {
     action: 'repair',
-    toolItemId: ITEM_IDS.STONE_PICKAXE,
+    toolItemId: ITEM_IDS.STONETIP_PICKAXE,
   });
   assert.equal(repairRes.ok, true);
-  const pickAfterRepair = acct.inventory.find((s) => s.itemId === ITEM_IDS.STONE_PICKAXE);
+  const pickAfterRepair = acct.inventory.find((s) => s.itemId === ITEM_IDS.STONETIP_PICKAXE);
   assert.equal(pickAfterRepair?.durability, pickAfterRepair?.maxDurability);
 
   // Smelt Copper Ingot & fast-forward finish timestamp
@@ -699,184 +670,36 @@ test('mining shaft 50x150 isolation (0 Gems), pickaxe durability + furnace craft
   assert.equal(collectRes.ok, true);
   assert.ok((acct.inventory.find((s) => s.itemId === ITEM_IDS.COPPER_INGOT)?.qty ?? 0) >= 1);
 
-  // Cook & consume Glacier Fillet for move_speed buff
-  const cookRes = store.handleConfigureFurnace(startJoined.world, acct, fTx, fTy, {
-    action: 'craft',
-    recipeId: 'cook_glacier_fillet',
-  });
-  assert.equal(cookRes.ok, true);
-  startJoined.world.state.furnaces![`${fTx},${fTy}`].finishesAt = Date.now() - 100;
-  store.handleConfigureFurnace(startJoined.world, acct, fTx, fTy, { action: 'collect' });
-  const buffRes = store.handleUseConsumable(acct, ITEM_IDS.BUFF_GLACIER_FILLET);
-  assert.equal(buffRes.ok, true);
-  assert.ok(acct.activeBuffs.some((b) => b.buffType === 'move_speed' && b.bonusPct > 0));
-
-  // Cast & reel fishing inside Water pool (0 Gems awarded)
-  const wTx = startJoined.world.state.spawnX - 2;
-  const wTy = startJoined.world.state.spawnY;
-  ensureFluidArrays(startJoined.world.state);
-  startJoined.world.state.fg[tileIndexIn(startJoined.world.state, wTx, wTy)] = ITEM_IDS.AIR;
-  startJoined.world.state.fluidType![tileIndexIn(startJoined.world.state, wTx, wTy)] = 1;
-  startJoined.world.state.fluidLevel![tileIndexIn(startJoined.world.state, wTx, wTy)] = 4;
-
-  const gemsBeforeFish = acct.gems;
-  const castRes = store.handleCastFishing(startJoined.world, acct, wTx, wTy, ITEM_IDS.BAMBOO_ROD);
-  assert.equal(castRes.ok, true);
-  const castObj = startJoined.world.activeCasts.get(acct.id);
-  assert.ok(castObj);
-  if (castObj) castObj.biting = true;
-  let reelRes = store.handleReelFishing(startJoined.world, acct);
-  let safetyPulls = 0;
-  while (reelRes.ok && !reelRes.finished && safetyPulls < 12) {
-    if (castObj) castObj.lastReelAt = 0;
-    reelRes = store.handleReelFishing(startJoined.world, acct);
-    safetyPulls++;
-  }
-  assert.equal(reelRes.ok, true);
-  if (reelRes.ok) {
-    assert.equal(reelRes.caught, true);
-    assert.ok(reelRes.caughtItemId);
-  }
-  assert.equal(acct.gems, gemsBeforeFish, 'Fishing must yield fish/XP without standard Gems');
-
   store.leaveWorld(testWorldName, acct.id);
 });
 
-test('Global WL Exchange escrow, 5% WL sink, 10-Gem clearing fee, Claim Vault & BFG Auto-Collector', () => {
+test('Retired Exchange Terminal and BFG Auto-Collector actions cleanly reject', () => {
   const store = new AuthoritativeWorldStore();
   const s1 = Math.random().toString(36).slice(2, 7);
-  const s2 = Math.random().toString(36).slice(2, 7);
   const sellerReg = store.registerAccount({
     email: `seller_${s1}@example.com`,
     username: `Seller_${s1}`,
     password: 'password123',
   });
-  const buyerReg = store.registerAccount({
-    email: `buyer_${s2}@example.com`,
-    username: `Buyer_${s2}`,
-    password: 'password123',
-  });
-  assert.equal(sellerReg.ok && buyerReg.ok, true);
-  if (!sellerReg.ok || !buyerReg.ok) return;
-
+  assert.equal(sellerReg.ok, true);
+  if (!sellerReg.ok) return;
   const seller = sellerReg.account;
-  const buyer = buyerReg.account;
-  store.addInventory(seller, ITEM_IDS.IRON_INGOT, 20);
-  store.addInventory(buyer, ITEM_IDS.WORLD_LOCK, 25);
-  seller.gems = 20;
 
-  // 1. 1-WL listing charges 10-Gem anti-spam clearing fee per bundle
-  const oneWlPost = store.handleExchangeAction(seller, {
+  const exRes = store.handleExchangeAction(seller, {
     action: 'post',
     itemId: ITEM_IDS.IRON_INGOT,
     bundleSize: 5,
     bundles: 1,
     priceWl: 1,
   });
-  assert.equal(oneWlPost.ok, true);
-  assert.equal(seller.gems, 10);
-  assert.ok(store.getExchangeSnapshot().totalGemsCleared >= 10);
+  assert.equal(exRes.ok, false);
 
-  // 2. 20-WL listing applies 5% WL sink (1 WL burned, 19 WL in Claim Vault)
-  const twentyWlPost = store.handleExchangeAction(seller, {
-    action: 'post',
-    itemId: ITEM_IDS.IRON_INGOT,
-    bundleSize: 10,
-    bundles: 1,
-    priceWl: 20,
-  });
-  assert.equal(twentyWlPost.ok, true);
-  const targetListing = store
-    .getExchangeSnapshot()
-    .listings.find((l) => l.sellerId === seller.id && l.priceWl === 20);
-  assert.ok(targetListing);
-  if (!targetListing) return;
-
-  const burnedBefore = store.getExchangeSnapshot().totalWlBurned;
-  const buyRes = store.handleExchangeAction(buyer, {
-    action: 'buy',
-    listingId: targetListing.id,
-    txId: `tx_ex_${Date.now()}`,
-  });
-  assert.equal(buyRes.ok, true);
-  assert.equal(store.getExchangeSnapshot().totalWlBurned, burnedBefore + 1);
-  assert.equal(buyer.inventory.find((s) => s.itemId === ITEM_IDS.IRON_INGOT)?.qty, 10);
-  assert.equal(buyer.inventory.find((s) => s.itemId === ITEM_IDS.WORLD_LOCK)?.qty, 5);
-  assert.equal(seller.unclaimedWl, 19);
-
-  // Seller claims World Locks from Claim Vault
-  const claimRes = store.handleExchangeAction(seller, { action: 'claim_wl' });
-  assert.equal(claimRes.ok, true);
-  assert.equal(seller.unclaimedWl, 0);
-  assert.equal(seller.inventory.find((s) => s.itemId === ITEM_IDS.WORLD_LOCK)?.qty, 19);
-
-  // 3. BFG Auto-Collector requires locked world & harvests/magnets into buffer
   const bfgWorldName = `BFGTEST_${s1.toUpperCase()}`;
   const joinedBfg = store.joinWorld(seller, bfgWorldName);
   assert.equal(joinedBfg.ok, true);
   if (!joinedBfg.ok) return;
-
-  const bTx = joinedBfg.world.state.spawnX + 2;
-  const bTy = joinedBfg.world.state.spawnY;
-  joinedBfg.world.state.fg[tileIndexIn(joinedBfg.world.state, bTx, bTy)] = ITEM_IDS.AIR;
-  joinedBfg.world.state.fg[tileIndexIn(joinedBfg.world.state, bTx - 1, bTy)] = ITEM_IDS.AIR;
-
-  const unlockedCheck = canPlaceTile(
-    joinedBfg.world.state,
-    { id: seller.id, x: joinedBfg.world.state.spawnX * TILE_SIZE, y: joinedBfg.world.state.spawnY * TILE_SIZE },
-    ITEM_IDS.BFG_COLLECTOR,
-    bTx,
-    bTy
-  );
-  assert.equal(unlockedCheck.ok, false, 'BFG Auto-Collector must reject placement in unlocked world');
-
-  // Assign WorldCore ownership to seller then place BFG Auto-Collector
-  joinedBfg.world.state.worldLock = {
-    x: joinedBfg.world.state.spawnX,
-    y: joinedBfg.world.state.spawnY + 1,
-    lockItemId: ITEM_IDS.WORLD_CORE,
-    ownerId: seller.id,
-    ownerName: seller.name,
-    editors: [],
-    editorNames: {},
-    publicAccess: false,
-  };
-
-  store.addInventory(seller, ITEM_IDS.BFG_COLLECTOR, 1);
-  const bfgPlace = store.handlePlaceTile(joinedBfg.world, seller, ITEM_IDS.BFG_COLLECTOR, bTx, bTy);
-  assert.equal(bfgPlace.ok, true);
-
-  // Spawn a nearby item drop + gem drop within 5 tiles -> BFG tick magnets & stores both
-  const dropTx = bTx + 2;
-  joinedBfg.world.drops.set('test_bfg_item', {
-    id: 'test_bfg_item',
-    itemId: ITEM_IDS.FARM_SUGAR_CANE,
-    qty: 3,
-    x: (dropTx + 0.5) * TILE_SIZE,
-    y: (bTy + 0.5) * TILE_SIZE,
-  });
-  joinedBfg.world.drops.set('test_bfg_gem', {
-    id: 'test_bfg_gem',
-    itemId: 0,
-    qty: 5,
-    x: (dropTx + 0.5) * TILE_SIZE,
-    y: (bTy + 0.5) * TILE_SIZE,
-    isGem: true,
-  });
-  store.tickBfgCollectors(Date.now());
-  const bfgRec = joinedBfg.world.state.bfgCollectors![`${bTx},${bTy}`];
-  assert.ok(bfgRec.storedItems.length >= 1, 'BFG tick must magnetize nearby item drops');
-  assert.equal(bfgRec.storedItems[0].itemId, ITEM_IDS.FARM_SUGAR_CANE);
-  assert.equal(bfgRec.storedItems[0].qty, 3);
-  assert.ok(bfgRec.storedGems >= 5, 'BFG tick must magnetize nearby Gem drops');
-
-  const withdrawRes = store.handleConfigureBfg(joinedBfg.world, seller, bTx, bTy, {
-    action: 'withdraw',
-  });
-  assert.equal(withdrawRes.ok, true);
-  assert.equal(bfgRec.storedGems, 0);
-  assert.equal(bfgRec.storedItems.length, 0);
-
+  const bfgRes = store.handleConfigureBfg(joinedBfg.world, seller, 10, 10, { action: 'withdraw' });
+  assert.equal(bfgRes.ok, false);
   store.leaveWorld(bfgWorldName, seller.id, true);
 });
 
@@ -941,29 +764,8 @@ test('16. Live connectivity & reconnect resumes exact player coordinates and pre
   assert.equal(j3.resumed, true);
   assert.equal(j3.world.players.get(account.id)?.x, clientResumeX);
 
-  // 3. Ephemeral Mine Shaft survives transient socket disconnect (explicitExit = false)
-  store.addInventory(account, ITEM_IDS.MINING_SCROLL, 1);
-  const mineRes = store.handleUseConsumable(account, ITEM_IDS.MINING_SCROLL);
-  assert.equal(mineRes.ok, true);
-  if (!mineRes.ok || !mineRes.mineWorldName) return;
-  const mineName = mineRes.mineWorldName;
+  // Explicit exit from START cleans up lastKnownPositions
   store.leaveWorld('START', account.id, true);
-
-  const mineJoin1 = store.joinWorld(account, mineName);
-  assert.equal(mineJoin1.ok, true);
-  if (!mineJoin1.ok) return;
-
-  // Simulate transient disconnect inside mine shaft
-  store.leaveWorld(mineName, account.id, false);
-
-  // Reconnect into the same mine shaft succeeds because transient disconnect keeps it alive
-  const mineJoin2 = store.joinWorld(account, mineName);
-  assert.equal(mineJoin2.ok, true, 'Mine shaft must remain in memory across transient disconnect');
-
-  // Explicit exit cleans up empty mine shaft
-  store.leaveWorld(mineName, account.id, true);
-  const mineJoinAfterExit = store.joinWorld(account, mineName);
-  assert.equal(mineJoinAfterExit.ok, false, 'Explicit exit should clean up empty mine shaft');
 
   // Flush dirty worlds without throwing
   store.flushDirtyWorlds();
@@ -1041,5 +843,134 @@ test('Username GOD is granted Administrator Role via exact case-insensitive matc
     assert.equal(cfgRes.ok, true);
   }
 });
+
+test('Wardrobe & Backpack partition wearables/handheld tools into separate 20-slot layers on shared inventory', () => {
+  assert.equal(MAX_INVENTORY_SLOTS, 20);
+  assert.equal(MAX_WARDROBE_SLOTS, 20);
+  assert.deepEqual(
+    WARDROBE_EQUIP_CATEGORIES.map((c) => c.key),
+    ['head', 'face', 'torso', 'back', 'hand', 'legs', 'feet']
+  );
+
+  // Action tools Fist & Wrench belong to neither Backpack nor Wardrobe grids
+  assert.equal(isWardrobeItem(ITEM_IDS.FIST), false);
+  assert.equal(isWardrobeItem(ITEM_IDS.WRENCH), false);
+  assert.equal(isStandardBackpackItem(ITEM_IDS.FIST), false);
+  assert.equal(isStandardBackpackItem(ITEM_IDS.WRENCH), false);
+
+  // Cosmetics & handheld tools belong to Wardrobe
+  assert.equal(isWardrobeItem(ITEM_IDS.WEAR_GOLD_CROWN), true);
+  assert.equal(getWardrobeSlotForItem(ITEM_IDS.WEAR_GOLD_CROWN), 'head');
+  assert.equal(isWardrobeItem(ITEM_IDS.WEAR_ANGEL_WINGS), true);
+  assert.equal(getWardrobeSlotForItem(ITEM_IDS.WEAR_ANGEL_WINGS), 'back');
+  assert.equal(isWardrobeItem(ITEM_IDS.STONETIP_PICKAXE), true);
+  assert.equal(getWardrobeSlotForItem(ITEM_IDS.STONETIP_PICKAXE), 'hand');
+  assert.equal(isWardrobeItem(ITEM_IDS.TOY_OF_A_ROD), true);
+  assert.equal(getWardrobeSlotForItem(ITEM_IDS.TOY_OF_A_ROD), 'hand');
+  assert.equal(isWardrobeItem(ITEM_IDS.FARMING_HOE), true);
+  assert.equal(getWardrobeSlotForItem(ITEM_IDS.FARMING_HOE), 'hand');
+
+  // Blocks/seeds/machines stay in Standard Backpack
+  assert.equal(isStandardBackpackItem(ITEM_IDS.GP_DIRT), true);
+  assert.equal(isWardrobeItem(ITEM_IDS.GP_DIRT), false);
+  assert.equal(isStandardBackpackItem(ITEM_IDS.STONE_FURNACE), true);
+  assert.equal(getWardrobeSlotForItem(ITEM_IDS.STONE_FURNACE), null);
+
+  const sampleSlots = [
+    { itemId: ITEM_IDS.FIST, qty: 1 },
+    { itemId: ITEM_IDS.WRENCH, qty: 1 },
+    { itemId: ITEM_IDS.GP_DIRT, qty: 10 },
+    { itemId: ITEM_IDS.GP_ROCK, qty: 5 },
+    { itemId: ITEM_IDS.WEAR_GOLD_CROWN, qty: 1 },
+    { itemId: ITEM_IDS.STONETIP_PICKAXE, qty: 1 },
+  ];
+  assert.equal(countStandardBackpackSlots(sampleSlots), 2);
+  assert.equal(countWardrobeSlots(sampleSlots), 2);
+
+  // Store checks: independent 20-slot capacity + equip toggle + layer-targeted clear
+  const store = new AuthoritativeWorldStore();
+  const reg = store.registerAccount({
+    email: `wardrobe_${Date.now()}@test.local`,
+    username: `Ward_${Math.random().toString(36).slice(2, 7)}`,
+    password: 'password123',
+  });
+  assert.equal(reg.ok, true);
+  if (!reg.ok) return;
+  const acct = reg.account;
+
+  // Fill all 20 Standard Backpack slots with distinct non-wardrobe items
+  const standardFillIds = [
+    ITEM_IDS.GP_DIRT,
+    ITEM_IDS.GP_GRASS,
+    ITEM_IDS.GP_ROCK,
+    ITEM_IDS.GP_WOOD_BLOCK,
+    ITEM_IDS.GP_RED_BRICKS,
+    ITEM_IDS.GP_GLASS_BLOCK,
+    ITEM_IDS.GP_SAND,
+    ITEM_IDS.GP_BUSH,
+    ITEM_IDS.GP_HEDGE,
+    ITEM_IDS.GP_DAISY,
+    ITEM_IDS.GP_ROSE,
+    ITEM_IDS.GP_CAVE_BACKGROUND,
+    ITEM_IDS.GP_WOODEN_BACKGROUND,
+    ITEM_IDS.GP_WINDOW,
+    ITEM_IDS.GP_DOOR,
+    ITEM_IDS.GP_SIGN,
+    ITEM_IDS.GP_MUSHROOM,
+    ITEM_IDS.GP_ORANGE_BLOCK,
+    ITEM_IDS.GP_BLUE_BLOCK,
+    ITEM_IDS.GP_YELLOW_BLOCK,
+  ];
+  for (const id of standardFillIds) {
+    assert.equal(store.addInventory(acct, id, 1), true);
+  }
+  assert.equal(countStandardBackpackSlots(acct.inventory), 20);
+  // 21st distinct standard item must be rejected
+  assert.equal(store.addInventory(acct, ITEM_IDS.GP_LAVA_ROCK, 1), false);
+
+  // Wardrobe still has all 20 slots available even though Backpack is full
+  assert.equal(store.addInventory(acct, ITEM_IDS.WEAR_GOLD_CROWN, 1), true);
+  assert.equal(store.addInventory(acct, ITEM_IDS.WEAR_ANGEL_WINGS, 1), true);
+  assert.equal(store.addInventory(acct, ITEM_IDS.STONETIP_PICKAXE, 1), true);
+  assert.equal(store.addInventory(acct, ITEM_IDS.FARMING_HOE, 1), true);
+  assert.equal(countWardrobeSlots(acct.inventory), 4);
+  assert.equal(countStandardBackpackSlots(acct.inventory), 20);
+
+  // Equip cosmetics and handheld tools via handleEquipWearable & toggle unequip
+  assert.equal(store.handleEquipWearable(acct, ITEM_IDS.WEAR_GOLD_CROWN).ok, true);
+  assert.equal(acct.equipped.head, ITEM_IDS.WEAR_GOLD_CROWN);
+  assert.equal(store.handleEquipWearable(acct, ITEM_IDS.WEAR_ANGEL_WINGS).ok, true);
+  assert.equal(acct.equipped.back, ITEM_IDS.WEAR_ANGEL_WINGS);
+  assert.equal(store.handleEquipWearable(acct, ITEM_IDS.STONETIP_PICKAXE).ok, true);
+  assert.equal(acct.equipped.hand, ITEM_IDS.STONETIP_PICKAXE);
+  // Equipping a different hand item replaces previous hand item
+  assert.equal(store.handleEquipWearable(acct, ITEM_IDS.FARMING_HOE).ok, true);
+  assert.equal(acct.equipped.hand, ITEM_IDS.FARMING_HOE);
+  // Calling handleEquipWearable again unequips it
+  assert.equal(store.handleEquipWearable(acct, ITEM_IDS.FARMING_HOE).ok, true);
+  assert.equal(acct.equipped.hand, undefined);
+
+  // Admin clear_inventory targets only the requested layer
+  acct.role = 'admin';
+  const clearBag = store.handleAdminAction(acct, null, {
+    action: 'clear_inventory',
+    inventoryLayer: 'backpack',
+  });
+  assert.equal(clearBag.ok, true);
+  assert.equal(countStandardBackpackSlots(acct.inventory), 0);
+  assert.equal(countWardrobeSlots(acct.inventory), 4);
+  assert.equal(acct.equipped.head, ITEM_IDS.WEAR_GOLD_CROWN);
+
+  const clearWardrobe = store.handleAdminAction(acct, null, {
+    action: 'clear_inventory',
+    inventoryLayer: 'wardrobe',
+  });
+  assert.equal(clearWardrobe.ok, true);
+  assert.equal(countWardrobeSlots(acct.inventory), 0);
+  assert.deepEqual(acct.equipped, {});
+  assert.ok(acct.inventory.some((s) => s.itemId === ITEM_IDS.FIST));
+  assert.ok(acct.inventory.some((s) => s.itemId === ITEM_IDS.WRENCH));
+});
+
 
 

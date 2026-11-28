@@ -13,10 +13,8 @@ import {
 } from '../src/game/catalog.ts';
 import { drawCatalogItem30 } from '../src/game/catalogArt30.ts';
 import {
-  drawFarmableBlockRaw48,
-  drawFarmableSeedRaw48,
-  drawFarmableTierFrame48,
-  FARMABLE_TIER_FRAME_COLORS,
+  drawFarmableBlock32,
+  drawFarmableBlock48,
 } from '../src/game/farmableArt.ts';
 import {
   computeModularPlayerRig,
@@ -105,73 +103,46 @@ function makeTrackedCanvas(w = 48, h = 105, onFill?: (color: string) => void): T
   return canvas;
 }
 
-test('Farmablocks T1-T8 have distinct visible tier outline frames, exact self-drop rates, preserved XP/Gems, and removed Misc replicas 950..989', () => {
-  const expectedTierDrops: Record<number, { blockBack: number; itsDrop: number }> = {
-    1: { blockBack: 0.085, itsDrop: 0.0305 },
-    2: { blockBack: 0.06825, itsDrop: 0.02825 },
-    3: { blockBack: 0.05375, itsDrop: 0.02205 },
-    4: { blockBack: 0.04015, itsDrop: 0.01745 },
-    5: { blockBack: 0.02915, itsDrop: 0.01105 },
-    6: { blockBack: 0.01785, itsDrop: 0.00505 },
-    7: { blockBack: 0.01155, itsDrop: 0.00225 },
-    8: { blockBack: 0.00575, itsDrop: 0.00075 },
-  };
+test('Fuel Cell Farmablocks T1-T5 (1200..1224) render cleanly, scale hardness/gems across tiers, and retire legacy 900..989 IDs', () => {
+  assert.equal(FARMABLE_SPECS.length, 25, 'Must have exactly 25 Fuel Cell Farmablocks (5 tiers x 5 volumes)');
 
-  // Verify 8 distinct tier border colors exist for T1..T8
-  const borderColors = new Set<string>();
-  for (let t = 1; t <= 8; t++) {
-    const palette = FARMABLE_TIER_FRAME_COLORS[t];
-    assert.ok(palette, `Tier ${t} frame palette missing`);
-    borderColors.add(palette.border);
-  }
-  assert.equal(borderColors.size, 8, 'All 8 Farmablock tiers must have distinct tier frame colors');
-
-  const frameRectColors = new Set<string>();
+  const renderedColors = new Set<string>();
   const mockCtx = createMockCanvas2D();
   (mockCtx as unknown as { fillRect: (...args: number[]) => void }).fillRect = () => {
-    frameRectColors.add(String(mockCtx.fillStyle));
+    renderedColors.add(String(mockCtx.fillStyle));
   };
 
   for (const spec of FARMABLE_SPECS) {
-    const rates = expectedTierDrops[spec.tier];
-    assert.equal(spec.blockDropRate, rates.blockBack, `T${spec.tier} blockDropRate mismatch`);
-    assert.equal(spec.seedDropRate, rates.itsDrop, `T${spec.tier} itsDrop mismatch`);
+    assert.ok(spec.id >= 1200 && spec.id <= 1224, `Unexpected Fuel Cell ID ${spec.id}`);
+    assert.ok(spec.tier >= 1 && spec.tier <= 5, `Unexpected Fuel Cell tier ${spec.tier}`);
 
     const blockDef = CATALOG[spec.id];
-    assert.ok(blockDef, `Block #${spec.id} must exist`);
-    assert.equal(CATALOG[spec.seedId], undefined, `Removed Misc replica #${spec.seedId} must not exist in CATALOG`);
+    assert.ok(blockDef, `Fuel Cell #${spec.id} must exist in CATALOG`);
     assert.equal(blockDef.xpValue, spec.xpValue, `Block #${spec.id} must retain its XP value`);
     assert.equal(blockDef.gemValue, spec.gemValue, `Block #${spec.id} must retain its Gem value`);
-    assert.deepEqual(blockDef.drops, [
-      { itemId: spec.id, chance: rates.blockBack, minQty: 1, maxQty: 1 },
-    ]);
-
-    assert.equal(isFarmableSeed(spec.seedId), false);
-    assert.equal(isCropSeed(spec.seedId), false);
-    assert.equal(isFarmableMiscItem(spec.seedId), true);
-
-    assert.equal(drawFarmableBlockRaw48(mockCtx, spec.id, blockDef), true);
-    drawFarmableTierFrame48(mockCtx, spec.id, blockDef);
+    assert.equal(blockDef.farmableTier, spec.tier);
+    assert.equal(drawFarmableBlock32(mockCtx, spec.id, blockDef), true);
+    assert.equal(drawFarmableBlock48(mockCtx, spec.id, blockDef), true);
   }
+  assert.ok(renderedColors.size >= 10, 'Fuel Cell renderers must paint multi-tier color palettes');
 
-  for (let t = 1; t <= 8; t++) {
-    assert.ok(
-      frameRectColors.has(FARMABLE_TIER_FRAME_COLORS[t].border),
-      `Tier ${t} frame border color must be rendered`
-    );
-  }
+  // Verify legacy 900..939 & 950..989 IDs are retired from CATALOG and rejected by world rules/store
+  assert.equal(CATALOG[900], undefined);
+  assert.equal(CATALOG[950], undefined);
+  assert.equal(isFarmableSeed(950), false);
+  assert.equal(isCropSeed(950), false);
+  assert.equal(isFarmableMiscItem(950), false);
 
-  // Verify world rules & store reject placing or equipping removed 950..989 IDs
   const testWorld = generateWorld('TEST_MISC', false, { isPersonalWorld: true });
   const placeRes = canPlaceTile(
     testWorld,
     { id: 'u1', x: testWorld.spawnX * 48, y: testWorld.spawnY * 48, adminWorldEdit: true },
-    ITEM_IDS.SEED_FARM_SUGAR_CANE,
+    950,
     testWorld.spawnX + 1,
     testWorld.spawnY,
     8
   );
-  assert.equal(placeRes.ok, false, 'Removed Misc ID #950 must not be placeable even with adminEdit');
+  assert.equal(placeRes.ok, false, 'Retired legacy ID #950 must not be placeable even with adminEdit');
 
   const store = new AuthoritativeWorldStore();
   const suffix = Math.random().toString(36).slice(2, 8);
@@ -182,9 +153,9 @@ test('Farmablocks T1-T8 have distinct visible tier outline frames, exact self-dr
   });
   assert.equal(reg.ok, true);
   if (reg.ok) {
-    store.addInventory(reg.account, ITEM_IDS.SEED_FARM_SUGAR_CANE, 1);
-    const equipRes = store.handleEquipWearable(reg.account, ITEM_IDS.SEED_FARM_SUGAR_CANE);
-    assert.equal(equipRes.ok, false, 'Removed Misc ID #950 must not be equippable as a wearable');
+    store.addInventory(reg.account, 950, 1);
+    const equipRes = store.handleEquipWearable(reg.account, 950);
+    assert.equal(equipRes.ok, false, 'Retired legacy ID #950 must not be equippable as a wearable');
   }
 });
 
@@ -690,7 +661,7 @@ test('Angel Wings (411), Demonic Wings (412), and Legendary Stellar Wings (413) 
     {
       id: ITEM_IDS.WEAR_DEMONIC_WINGS,
       expectedId: 412,
-      name: 'Demonic Wings',
+      name: 'Devil Wings',
       storeId: 'store_demonic_wings',
       expectedColor: '#991b1b',
     },

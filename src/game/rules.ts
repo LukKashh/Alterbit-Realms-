@@ -8,7 +8,16 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from './constants.ts';
-import { getCropSpec, getFarmableSpec, getItemDef, isCropSeed, isFarmableSeed, ITEM_IDS, SPLICE_RECIPES } from './catalog.ts';
+import {
+  getCropSpec,
+  getFarmableSpec,
+  getItemDef,
+  isCropSeed,
+  isFarmableSeed,
+  ITEM_IDS,
+  SPLICE_RECIPES,
+  type WearableSlot,
+} from './catalog.ts';
 import type { AreaLockRecord, PlantedTree, WorldState, ShareLockRecord } from './worldGen.ts';
 import { getShareLockSpec, rectanglesOverlap, type ShareLockPermissionKey } from './shareLocks.ts';
 import { isSystemWorld } from './expansion.ts';
@@ -400,21 +409,9 @@ export function canBreakTile(
           return { ok: false, reason: 'Only the World Owner can open the Starter Supply Lootbox.' };
         }
       }
-      if (fgId === ITEM_IDS.WORLD_LOCK || fgId === ITEM_IDS.SMALL_LOCK) {
-        return { ok: false, reason: 'Legacy lock items have been retired.' };
-      }
       const def = getItemDef(fgId);
       if (!def || !def.breakable) {
         return { ok: false, reason: `${def?.name ?? 'Tile'} cannot be broken.` };
-      }
-      if (fgId === ITEM_IDS.WORLD_LOCK && world.worldLock && world.worldLock.ownerId !== player.id) {
-        return { ok: false, reason: 'Only the World Lock owner can remove this lock.' };
-      }
-      if (fgId === ITEM_IDS.SMALL_LOCK) {
-        const areaLock = world.areaLocks?.[key];
-        if (areaLock && areaLock.ownerId !== player.id) {
-          return { ok: false, reason: 'Only the Area Lock owner can remove this lock.' };
-        }
       }
       if (fgId === ITEM_IDS.VENDING_MACHINE) {
         const vm = world.vendingMachines?.[key];
@@ -423,15 +420,6 @@ export function canBreakTile(
         }
         if (vm && (vm.stockQty > 0 || vm.earningsQty > 0)) {
           return { ok: false, reason: 'Withdraw stock and earnings with Wrench before breaking.' };
-        }
-      }
-      if (fgId === ITEM_IDS.BFG_COLLECTOR) {
-        const bfg = world.bfgCollectors?.[key];
-        if (bfg && bfg.ownerId !== player.id && world.worldLock?.ownerId !== player.id) {
-          return { ok: false, reason: 'Only the BFG Collector owner can break it.' };
-        }
-        if (bfg && (bfg.storedGems > 0 || bfg.storedItems.length > 0)) {
-          return { ok: false, reason: 'Withdraw stored Gems & items with Wrench before breaking.' };
         }
       }
       if (fgId === ITEM_IDS.VAULTBOX) {
@@ -637,30 +625,6 @@ export function canPlaceTile(
     }
   }
 
-  if (itemId === ITEM_IDS.WORLD_LOCK || itemId === ITEM_IDS.SMALL_LOCK) {
-    return { ok: false, reason: 'Legacy locks have been retired. Use a Share Lock in a world you own.' };
-  }
-
-  const shareSpec = getShareLockSpec(itemId);
-  if (shareSpec && !adminEdit) {
-    if (world.worldLock?.ownerId !== player.id) {
-      return { ok: false, reason: 'Share Locks can only be placed in a world you own.' };
-    }
-    if (tx + shareSpec.width > worldWidth(world) || ty + shareSpec.height > worldHeight(world) - BEDROCK_ROWS) {
-      return { ok: false, reason: 'The Share Lock area must fit inside the buildable world.' };
-    }
-    if (hasShareLockConflict(world, tx, ty, shareSpec.width, shareSpec.height)) {
-      return { ok: false, reason: 'Share Lock areas cannot overlap.' };
-    }
-  }
-
-  if (itemId === ITEM_IDS.BFG_COLLECTOR && !adminEdit) {
-    const hasProtection = Boolean(world.worldLock && hasEditPermission(world, player.id, tx, ty, 'interact'));
-    if (!hasProtection) {
-      return { ok: false, reason: 'BFG Collector must be placed inside an owned realm or Share Lock.' };
-    }
-  }
-
   if (!adminEdit && !hasPlacementSupport(world, tx, ty)) {
     return { ok: false, reason: 'Needs adjacent block or wall support.' };
   }
@@ -829,13 +793,10 @@ export function getCropMasteryRequiredLevel(itemId: number): number {
 
 const FARMABLE_TIER_MASTERY_UNLOCKS: Record<number, number> = {
   1: 1,
-  2: 2,
-  3: 3,
-  4: 5,
-  5: 7,
-  6: 9,
-  7: 11,
-  8: 13,
+  2: 3,
+  3: 5,
+  4: 8,
+  5: 12,
 };
 
 export function getFarmableMasteryRequiredLevel(itemId: number): number {
@@ -870,7 +831,9 @@ export function getInventorySortRank(itemId: number): number {
   return 95;
 }
 
-export function sortInventorySlots<T extends { itemId: number; rodUpgradeLevel?: number }>(slots: T[]): T[] {
+export function sortInventorySlots<
+  T extends { itemId: number; rodUpgradeLevel?: number; fishWeightGrams?: number }
+>(slots: T[]): T[] {
   return [...slots].sort((a, b) => {
     const rankDiff = getInventorySortRank(a.itemId) - getInventorySortRank(b.itemId);
     if (rankDiff !== 0) return rankDiff;
@@ -879,8 +842,72 @@ export function sortInventorySlots<T extends { itemId: number; rodUpgradeLevel?:
     const tierDiff = (defA?.farmableTier ?? 0) - (defB?.farmableTier ?? 0);
     if (tierDiff !== 0) return tierDiff;
     if (a.itemId !== b.itemId) return a.itemId - b.itemId;
+    const weightDiff = (b.fishWeightGrams ?? 0) - (a.fishWeightGrams ?? 0);
+    if (weightDiff !== 0) return weightDiff;
     return (b.rodUpgradeLevel ?? 0) - (a.rodUpgradeLevel ?? 0);
   });
+}
+
+export type WardrobeCategoryKey = 'head' | 'face' | 'torso' | 'back' | 'hand' | 'legs' | 'feet';
+
+export const WARDROBE_EQUIP_CATEGORIES: ReadonlyArray<{
+  key: WardrobeCategoryKey;
+  label: string;
+}> = [
+  { key: 'head', label: 'Head' },
+  { key: 'face', label: 'Face' },
+  { key: 'torso', label: 'Torso' },
+  { key: 'back', label: 'Back' },
+  { key: 'hand', label: 'Hand' },
+  { key: 'legs', label: 'Legs' },
+  { key: 'feet', label: 'Feet' },
+];
+
+export function isWardrobeItem(itemId: number): boolean {
+  if (itemId === ITEM_IDS.AIR || itemId === ITEM_IDS.FIST || itemId === ITEM_IDS.WRENCH) {
+    return false;
+  }
+  const def = getItemDef(itemId);
+  if (!def) return false;
+  return def.category === 'wearable' || def.category === 'tool';
+}
+
+export function isStandardBackpackItem(itemId: number): boolean {
+  if (itemId === ITEM_IDS.AIR || itemId === ITEM_IDS.FIST || itemId === ITEM_IDS.WRENCH) {
+    return false;
+  }
+  const def = getItemDef(itemId);
+  if (!def) return false;
+  return !isWardrobeItem(itemId);
+}
+
+export function getWardrobeSlotForItem(itemId: number): WearableSlot | null {
+  if (!isWardrobeItem(itemId)) return null;
+  const def = getItemDef(itemId);
+  if (!def) return null;
+  if (def.wearableSlot) return def.wearableSlot;
+  if (def.category === 'tool') return 'hand';
+  return null;
+}
+
+export function countStandardBackpackSlots(
+  slots: ReadonlyArray<{ itemId: number; qty: number }>
+): number {
+  let count = 0;
+  for (const s of slots) {
+    if (s.qty > 0 && isStandardBackpackItem(s.itemId)) count += 1;
+  }
+  return count;
+}
+
+export function countWardrobeSlots(
+  slots: ReadonlyArray<{ itemId: number; qty: number }>
+): number {
+  let count = 0;
+  for (const s of slots) {
+    if (s.qty > 0 && isWardrobeItem(s.itemId)) count += 1;
+  }
+  return count;
 }
 
 

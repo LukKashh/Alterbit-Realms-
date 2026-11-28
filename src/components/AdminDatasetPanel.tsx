@@ -1052,17 +1052,17 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
         {activeCurve.id === 'farmablockMastery' && (
           <div className="bg-[#0e1c36]/92 border border-[#f5b942]/60 rounded-[8px] p-3 flex flex-col gap-2 shrink-0">
             <span className="text-xs font-bold uppercase tracking-wider text-[#fde68a]">
-              Farmablock Tier 1–8 Mastery Level Unlock Requirements
+              Fuel Cell Farmablock Tier 1–5 Mastery Level Unlock Requirements
             </span>
-            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-2">
-              {[1, 2, 3, 4, 5, 6, 7, 8].map((tier) => {
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              {[1, 2, 3, 4, 5].map((tier) => {
                 const reqLvl = activeCurve.unlockLevelOverrides?.[tier] ?? 1;
                 return (
                   <label
                     key={tier}
                     className="bg-[#3b2506]/70 border border-[#f5b942]/50 rounded-[6px] p-2 flex flex-col gap-1 text-[10px]"
                   >
-                    <span className="font-bold text-[#fef3c7]">Tier {tier} Blocks</span>
+                    <span className="font-bold text-[#fef3c7]">Tier {tier} Fuel Cells</span>
                     <div className="flex items-center gap-1">
                       <span className="text-[#fde68a] font-semibold">Lv.</span>
                       <input

@@ -43,7 +43,6 @@ export function encodeTilesRle(tiles: number[]): string {
 }
 
 const knownExistingDocs = new Set<string>();
-const knownWorldOwners = new Map<string, string | null>();
 
 let pendingUserSync: { profile: AuthUserProfile; currentWorld: string } | null = null;
 let userSyncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -186,72 +185,9 @@ export async function syncUserToFirestore(
   }
 }
 
-export async function syncWorldToFirestore(world: WorldState): Promise<void> {
-  const user = auth.currentUser;
-  if (!user || !user.emailVerified) return;
-
-  const worldId = world.name.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32);
-  if (!worldId) return;
-  const worldPath = `worlds/${worldId}`;
-
-  try {
-    const worldRef = doc(db, 'worlds', worldId);
-    let exists = knownExistingDocs.has(worldPath);
-    let ownerUid: string | null = knownWorldOwners.get(worldId) ?? null;
-    if (!exists) {
-      const existing = await getDoc(worldRef);
-      exists = existing.exists();
-      ownerUid = exists ? (existing.data()?.ownerUid ?? null) : null;
-      if (exists) {
-        knownExistingDocs.add(worldPath);
-        knownWorldOwners.set(worldId, ownerUid);
-      }
-    }
-    const baseData = {
-      worldId,
-      name: world.name.slice(0, 24),
-      ownerUid,
-      ownerName: world.worldLock?.ownerName ? world.worldLock.ownerName.slice(0, 32) : null,
-      revision: Math.max(0, Math.floor(world.revision || 0)),
-      spawnX: Math.max(0, Math.min(99, Math.floor(world.spawnX))),
-      spawnY: Math.max(0, Math.min(149, Math.floor(world.spawnY))),
-      fgRle: encodeTilesRle(world.fg),
-      bgRle: encodeTilesRle(world.bg),
-      fluidTypeRle: encodeTilesRle(world.fluidType ?? []),
-      fluidLevelRle: encodeTilesRle(world.fluidLevel ?? []),
-      publicAccess: world.worldLock ? Boolean(world.worldLock.publicAccess) : true,
-      updatedByUid: user.uid,
-      updatedAt: serverTimestamp(),
-    };
-
-    if (!exists) {
-      await setDoc(worldRef, {
-        ...baseData,
-        createdAt: serverTimestamp(),
-      });
-      knownExistingDocs.add(worldPath);
-      knownWorldOwners.set(worldId, ownerUid);
-    } else {
-      await updateDoc(worldRef, {
-        ownerUid: baseData.ownerUid,
-        ownerName: baseData.ownerName,
-        revision: baseData.revision,
-        spawnX: baseData.spawnX,
-        spawnY: baseData.spawnY,
-        fgRle: baseData.fgRle,
-        bgRle: baseData.bgRle,
-        fluidTypeRle: baseData.fluidTypeRle,
-        fluidLevelRle: baseData.fluidLevelRle,
-        publicAccess: baseData.publicAccess,
-        updatedByUid: user.uid,
-        updatedAt: serverTimestamp(),
-      });
-    }
-  } catch (error) {
-    knownExistingDocs.delete(worldPath);
-    knownWorldOwners.delete(worldId);
-    handleFirestoreError(error, OperationType.WRITE, worldPath);
-  }
+export async function syncWorldToFirestore(_world: WorldState): Promise<void> {
+  // Worlds are server-authoritative in Firestore (firestore.rules denies direct client writes).
+  return;
 }
 
 export async function publishWorldPresence(opts: {
@@ -297,6 +233,8 @@ export async function publishWorldPresence(opts: {
     knownExistingDocs.add(presencePath);
   } catch (error) {
     knownExistingDocs.delete(presencePath);
+    const code = (error as { code?: string })?.code;
+    if (code === 'permission-denied') return;
     handleFirestoreError(error, OperationType.WRITE, presencePath);
   }
 }
@@ -306,7 +244,7 @@ export function subscribeWorldPresence(
   onPresence: (players: LivePresenceEntry[]) => void
 ): Unsubscribe {
   const worldId = worldName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 24);
-  if (!auth.currentUser || !worldId) {
+  if (!auth.currentUser || !auth.currentUser.emailVerified || !worldId) {
     return () => {};
   }
   const path = `worlds/${worldId}/presence`;
@@ -333,7 +271,13 @@ export function subscribeWorldPresence(
       onPresence(entries);
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
+      const code = (error as { code?: string })?.code;
+      if (code === 'permission-denied' || code === 'unavailable') return;
+      try {
+        handleFirestoreError(error, OperationType.GET, path);
+      } catch {
+        // Avoid uncaught exception inside Firestore SDK snapshot listener
+      }
     }
   );
 }

@@ -170,11 +170,12 @@ async function startServer() {
     const token = extractBearerToken(req);
     const account = store.getAccountByToken(token);
     if (!account) {
-      res.status(401).json({ ok: false, message: 'Session expired or invalid.' });
+      res.status(200).json({ ok: false, authenticated: false, message: 'Session expired or invalid.' });
       return;
     }
     res.json({
       ok: true,
+      authenticated: true,
       user: store.toAuthUserProfile(account),
       gameConfig: store.getGameConfig(),
       announcements: store.getAnnouncements(),
@@ -949,11 +950,13 @@ async function startServer() {
         gems: msg.gems,
         slotIndex: msg.slotIndex,
         rodInstanceId: msg.rodInstanceId,
+        fishInstanceId: msg.fishInstanceId,
         tx: msg.tx,
         ty: msg.ty,
         tx2: msg.tx2,
         ty2: msg.ty2,
         layer: msg.layer,
+        inventoryLayer: msg.inventoryLayer,
       });
       if (!res.ok) {
         sendTo(ws, { type: 'world_error', message: res.message });
@@ -1012,11 +1015,37 @@ async function startServer() {
         itemId: msg.itemId,
         qty: msg.qty,
         rodInstanceId: msg.rodInstanceId,
+        fishInstanceId: msg.fishInstanceId,
       });
       if (!res.ok) {
         sendTo(ws, { type: 'world_error', message: res.message });
         return { ok: false, errorMessage: res.message };
       }
+      sendProfileUpdate(ws, account, res.notice);
+      return { ok: true };
+    }
+
+    if (msg.type === 'drop_inventory_item') {
+      if (!session.worldName) {
+        const message = 'Join a world to drop items.';
+        sendTo(ws, { type: 'world_error', message });
+        return { ok: false, errorMessage: message };
+      }
+      const liveForDrop = store.getOrCreateWorld(session.worldName);
+      const res = store.handleDropInventoryItem(liveForDrop, account, {
+        itemId: msg.itemId,
+        qty: msg.qty,
+        rodInstanceId: msg.rodInstanceId,
+        fishInstanceId: msg.fishInstanceId,
+      });
+      if (!res.ok) {
+        sendTo(ws, { type: 'world_error', message: res.message });
+        return { ok: false, errorMessage: res.message };
+      }
+      broadcastWorld(liveForDrop.state.name, {
+        type: 'drop_spawned',
+        drop: res.drop,
+      });
       sendProfileUpdate(ws, account, res.notice);
       return { ok: true };
     }
@@ -1481,6 +1510,8 @@ async function startServer() {
         qty: msg.qty,
         slotIndex: msg.slotIndex,
         invIndex: msg.invIndex,
+        rodInstanceId: msg.rodInstanceId,
+        fishInstanceId: msg.fishInstanceId,
       });
       if (!res.ok) {
         sendTo(ws, { type: 'world_error', message: res.message });
@@ -1492,7 +1523,7 @@ async function startServer() {
     }
 
     if (msg.type === 'cast_fishing') {
-      const res = store.handleCastFishing(live, account, msg.tx, msg.ty, msg.rodItemId);
+      const res = store.handleCastFishing(live, account, msg.tx, msg.ty, msg.rodItemId, msg.baitItemId);
       if (!res.ok) {
         sendTo(ws, { type: 'world_error', message: res.message });
         return { ok: false, errorMessage: res.message };
@@ -1506,10 +1537,61 @@ async function startServer() {
           bobberTy: res.cast.bobberTy,
           fluidType: res.cast.fluidType,
           depthTier: res.cast.depthTier,
+          depthLevel: res.cast.effectiveDepth,
+          waterColumnDepth: res.cast.waterColumnDepth,
+          rodItemId: res.cast.rodItemId,
+          baitItemId: res.cast.baitItemId,
           biting: false,
           startedAt: res.cast.startedAt,
         },
+        modifiers: res.cast.modifiers,
+        waitDurationSec: res.cast.waitDurationSec,
+        bitePayload: res.cast.bitePayload,
       });
+      sendProfileUpdate(ws, account);
+      return { ok: true };
+    }
+
+    if (msg.type === 'fishing_hook') {
+      const res = store.handleFishingHook(live, account);
+      if (!res.ok) {
+        sendTo(ws, { type: 'world_error', message: res.message });
+        return { ok: false, errorMessage: res.message };
+      }
+      if (res.instantCatch) {
+        broadcastWorld(live.state.name, {
+          type: 'fishing_ended',
+          playerId: account.id,
+          caughtItemId: res.caughtItemId,
+          caughtName: res.caughtName,
+          caughtDepth: res.depth,
+          gemValue: res.gemValue,
+          isInstantCatch: true,
+        });
+        sendProfileUpdate(ws, account, res.notice);
+      }
+      return { ok: true };
+    }
+
+    if (msg.type === 'fishing_complete') {
+      const res = store.handleFishingComplete(live, account, msg.outcome);
+      if (!res.ok) {
+        sendTo(ws, { type: 'world_error', message: res.message });
+        return { ok: false, errorMessage: res.message };
+      }
+      broadcastWorld(live.state.name, {
+        type: 'fishing_ended',
+        playerId: account.id,
+        caughtItemId: res.caughtItemId,
+        caughtName: res.caughtName,
+        weightGrams: res.weightGrams,
+        sizeTier: res.sizeTier,
+        caughtDepth: res.caughtDepth,
+        gemValue: res.gemValue,
+        depthTier: res.depthTier,
+        reason: msg.outcome,
+      });
+      sendProfileUpdate(ws, account, res.notice || undefined);
       return { ok: true };
     }
 
@@ -1520,15 +1602,6 @@ async function startServer() {
         return { ok: false, errorMessage: res.message };
       }
       if (!res.finished) {
-        const activeCast = live.activeCasts.get(account.id);
-        broadcastWorld(live.state.name, {
-          type: 'fishing_progress',
-          playerId: account.id,
-          progress: res.progress,
-          lineTension: activeCast?.lineTension ?? 0.5,
-          bobberOffset: activeCast?.bobberOffset ?? 0,
-          fightPattern: activeCast?.fightPattern ?? 'darting',
-        });
         return { ok: true };
       }
       broadcastWorld(live.state.name, {
@@ -1542,9 +1615,23 @@ async function startServer() {
       return { ok: true };
     }
 
+    if (msg.type === 'chat_typing') {
+      broadcastWorld(live.state.name, {
+        type: 'player_typing',
+        playerId: account.id,
+        isTyping: Boolean(msg.isTyping),
+      });
+      return { ok: true };
+    }
+
     if (msg.type === 'chat') {
       const chatMsg = store.handleChat(live, account, msg.text);
       if (chatMsg) {
+        broadcastWorld(live.state.name, {
+          type: 'player_typing',
+          playerId: account.id,
+          isTyping: false,
+        });
         broadcastWorld(live.state.name, { type: 'chat_message', message: chatMsg });
         return { ok: true };
       }
@@ -1779,6 +1866,9 @@ async function startServer() {
         bobberTx: fb.cast.bobberTx,
         bobberTy: fb.cast.bobberTy,
         depthTier: fb.cast.depthTier,
+        effectiveDepth: fb.cast.effectiveDepth,
+        bitePayload: fb.cast.bitePayload,
+        modifiers: fb.cast.modifiers,
       };
       broadcastWorld(fb.worldName, message);
     }

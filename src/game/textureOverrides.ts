@@ -19,12 +19,18 @@ const INTERACTIVE_BACKGROUND_IDS = new Set<number>([
  * rather than merging their outer borders with neighbors.
  */
 const NON_JOINING_SOLID_IDS = new Set<number>([
-  ITEM_IDS.GP_GLASS_PANE,      // 506
-  ITEM_IDS.GP_WINDOW,          // 525
-  ITEM_IDS.GP_GLASS_BLOCK,     // 527
-  1104,                        // Starship Viewglass
-  ITEM_IDS.SCIFI_REACTOR_CUBE, // 1119 (Single-chunk standalone block)
-  ITEM_IDS.SCIFI_SUPPLY_CRATE, // 1120 (Single-chunk standalone block)
+  ITEM_IDS.GP_GLASS_PANE,       // 506
+  ITEM_IDS.GP_WINDOW,           // 525
+  ITEM_IDS.GP_GLASS_BLOCK,      // 527
+  1104,                         // Starship Viewglass
+  ITEM_IDS.SCIFI_REACTOR_CUBE,  // 1119 (Single-chunk standalone block)
+  ITEM_IDS.SCIFI_SUPPLY_CRATE,  // 1120 (Single-chunk standalone block)
+  ITEM_IDS.MATTERAGEN_BOTANICAL,   // 551
+  ITEM_IDS.MATTERAGEN_GEOMINERAL,  // 552
+  ITEM_IDS.MATTERAGEN_LUMINESCENT, // 553
+  ITEM_IDS.MATTERAGEN_ARCANE,      // 554
+  ITEM_IDS.MATTERAGEN_COSMIC,      // 555
+  ITEM_IDS.ATM_MACHINE,            // 556
   ITEM_IDS.ENTRANCE_PORTAL,
 ]);
 

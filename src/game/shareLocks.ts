@@ -15,11 +15,7 @@ export interface ShareLockSpec {
   gemPrice: number;
 }
 
-export const SHARE_LOCK_SPECS: readonly ShareLockSpec[] = [
-  { itemId: 150, key: 'micro', name: 'Micro-Share Lock', width: 3, height: 2, gemPrice: 500 },
-  { itemId: 151, key: 'small', name: 'Small-Share Lock', width: 5, height: 5, gemPrice: 1500 },
-  { itemId: 152, key: 'cover', name: 'Cover-Share Lock', width: 7, height: 10, gemPrice: 3500 },
-] as const;
+export const SHARE_LOCK_SPECS: readonly ShareLockSpec[] = [] as const;
 
 export const DEFAULT_SHARE_LOCK_PERMISSIONS: ShareLockPermissions = {
   build: true,

@@ -14,9 +14,11 @@ import {
   GEM_STORE_LISTINGS,
   rollStoreRandomPool,
   getItemDef,
+  getFarmableSpec,
   getFarmablesByBranch,
   isFarmableSeed,
   getMatteragenBranch,
+  getMatteragenTier,
   getEffectiveMatteragenIntervalMs,
   rollMatteragenYield,
   MATTERAGEN_UPGRADE_COSTS,
@@ -29,6 +31,7 @@ import {
   isCropItem,
   isCropSeed,
   ITEM_IDS,
+  RETIRED_ITEM_IDS,
   ATM_MIN_INTERVAL_MS,
   rollAtmIntervalMs,
   rollAtmGems,
@@ -41,6 +44,7 @@ import {
   DEFAULT_VIEW_SCALE,
   MAX_INVENTORY_SLOTS,
   MAX_INVENTORY_STACK,
+  MAX_WARDROBE_SLOTS,
   MAX_WORLD_PLAYERS,
   PLANT_DEFAULT_GROWTH_MS,
   PLAYER_HEIGHT,
@@ -70,12 +74,16 @@ import {
   canPlaceTile,
   canPlaceWorldCoreVaultbox,
   canPlowTile,
+  countStandardBackpackSlots,
+  countWardrobeSlots,
   getCropMasteryRequiredLevel,
   getFarmableMasteryRequiredLevel,
   getPlantGrowthState,
+  getWardrobeSlotForItem,
   hasEditPermission,
   inBoundsWorld,
   isDoorBlock,
+  isWardrobeItem,
   isWithinReach,
   resolveSplice,
   sortInventorySlots,
@@ -129,9 +137,29 @@ import {
 import type { EquippedWearables } from '../src/game/pixelArt.ts';
 import { DEFAULT_SHARE_LOCK_PERMISSIONS, getShareLockSpec } from '../src/game/shareLocks.ts';
 import type { ShareLockPermissions } from '../src/game/shareLocks.ts';
-import { canRodFishAtDepth, getFishingDepthLevel, getFishDepthWeight, getRodUpgradeGemCost, getFishingPullStrength, getFishPullResistance, isSystemWorld } from '../src/game/expansion.ts';
+import { getRodUpgradeGemCost, getFishingPullStrength, isSystemWorld } from '../src/game/expansion.ts';
 import { decomposeGemValue, rollGemDropPositionInTile } from '../src/game/gems.ts';
 import { getPixostaticMarketSnapshot } from '../src/game/pixobyteMarket.ts';
+import {
+  appraiseFishGemValue,
+  buildFishingModifiers,
+  computeAutoFloaterDepth,
+  computeBaitDepthFalloff,
+  formatFishWeight,
+  getBaitProfile,
+  getDepthConfig,
+  getIndividualFishGemValue,
+  getRodProfile,
+  isBaitItem,
+  isFishItem,
+  measureWaterColumnDepth,
+  rollBiteWaitSeconds,
+  rollFishWeightAndTier,
+  rollSpeciesForDepth,
+  type FishSizeTier,
+  type FishingBitePayload,
+  type FishingModifiers,
+} from '../src/game/fishing.ts';
 import {
   canManageAnnouncements,
   DEFAULT_ANNOUNCEMENTS,
@@ -222,6 +250,13 @@ export interface ServerFishingCast extends FishingCastState {
   rodItemId: number;
   rodInstanceId: string;
   rodUpgradeLevel: 1 | 2 | 3;
+  baitItemId: number;
+  waterColumnDepth: number;
+  effectiveDepth: 1 | 2 | 3 | 4 | 5 | 6;
+  modifiers: FishingModifiers;
+  waitDurationSec: number;
+  bitePayload: FishingBitePayload;
+  hooked: boolean;
   pullingStrength: number;
   fishItemId?: number;
   fishResistance?: number;
@@ -840,22 +875,51 @@ export class AuthoritativeWorldStore {
       }
       return true;
     });
+    const normalizedInventory: InventorySlot[] = [];
     for (const slot of acc.inventory) {
       const def = getItemDef(slot.itemId);
+      if (isFishItem(slot.itemId)) {
+        const count = Math.max(1, Math.min(MAX_INVENTORY_SLOTS, Math.floor(slot.qty || 1)));
+        const speciesDef = this.gameConfig.fishing.system.depths
+          .flatMap((d) => d.species)
+          .find((s) => s.itemId === slot.itemId);
+        const defaultWeight = speciesDef
+          ? Math.round((speciesDef.minWeightGrams + speciesDef.maxWeightGrams) / 2)
+          : 500;
+        for (let i = 0; i < count; i++) {
+          const wt = Math.max(1, Math.round(slot.fishWeightGrams ?? defaultWeight));
+          normalizedInventory.push({
+            itemId: slot.itemId,
+            qty: 1,
+            fishInstanceId: i === 0 && slot.fishInstanceId ? slot.fishInstanceId : crypto.randomUUID(),
+            fishWeightGrams: wt,
+            fishSizeTier: slot.fishSizeTier ?? 'medium',
+            caughtDepth: slot.caughtDepth ?? speciesDef?.depth ?? def?.fishDepth ?? 1,
+            fishGemValue: getIndividualFishGemValue(
+              slot.itemId,
+              wt,
+              slot.fishGemValue,
+              this.gameConfig.fishing.system
+            ),
+          });
+        }
+        continue;
+      }
       if (def?.toolKind === 'rod') {
         slot.rodInstanceId = slot.rodInstanceId || crypto.randomUUID();
         const level = Number(slot.rodUpgradeLevel ?? 1);
         slot.rodUpgradeLevel = (Number.isInteger(level) && level >= 1 && level <= 3 ? level : 1) as 1 | 2 | 3;
       }
-      if (def?.maxDurability && slot.maxDurability === undefined) {
+      if (def?.maxDurability && (slot.maxDurability === undefined || slot.maxDurability !== def.maxDurability)) {
         slot.maxDurability = def.maxDurability;
-        slot.durability = def.maxDurability;
+        slot.durability = Math.min(slot.durability ?? def.maxDurability, def.maxDurability);
       }
       if (!def?.maxDurability && def?.toolKind !== 'rod' && slot.itemId !== ITEM_IDS.FIST && slot.itemId !== ITEM_IDS.WRENCH) {
         slot.qty = Math.min(MAX_INVENTORY_STACK, Math.max(1, slot.qty));
       }
+      normalizedInventory.push(slot);
     }
-    acc.inventory = sortInventorySlots(acc.inventory);
+    acc.inventory = sortInventorySlots(normalizedInventory);
     return acc;
   }
 
@@ -1376,11 +1440,13 @@ export class AuthoritativeWorldStore {
       gems?: number;
       slotIndex?: number;
       rodInstanceId?: string;
+      fishInstanceId?: string;
       tx?: number;
       ty?: number;
       tx2?: number;
       ty2?: number;
       layer?: 'fg' | 'bg' | 'both';
+      inventoryLayer?: 'backpack' | 'wardrobe' | 'all';
     }
   ):
     | {
@@ -1407,6 +1473,34 @@ export class AuthoritativeWorldStore {
       return { ok: true, notice: `Granted +${amt} Gems.` };
     }
     if (opts.action === 'clear_inventory') {
+      const targetLayer = opts.inventoryLayer ?? 'all';
+      if (targetLayer === 'backpack') {
+        const removedCount = account.inventory.filter(
+          (s) => s.itemId !== ITEM_IDS.FIST && s.itemId !== ITEM_IDS.WRENCH && !isWardrobeItem(s.itemId)
+        ).length;
+        account.inventory = sortInventorySlots(
+          account.inventory.filter(
+            (s) => s.itemId === ITEM_IDS.FIST || s.itemId === ITEM_IDS.WRENCH || isWardrobeItem(s.itemId)
+          )
+        );
+        this.savePlayer(account);
+        return {
+          ok: true,
+          notice: `Cleared ${removedCount} Backpack slot${removedCount === 1 ? '' : 's'} (Wardrobe & core tools preserved).`,
+        };
+      }
+      if (targetLayer === 'wardrobe') {
+        const removedCount = account.inventory.filter((s) => isWardrobeItem(s.itemId)).length;
+        account.inventory = sortInventorySlots(
+          account.inventory.filter((s) => !isWardrobeItem(s.itemId))
+        );
+        account.equipped = {};
+        this.savePlayer(account);
+        return {
+          ok: true,
+          notice: `Cleared ${removedCount} Wardrobe slot${removedCount === 1 ? '' : 's'} (Backpack & core tools preserved).`,
+        };
+      }
       const removedCount = account.inventory.filter(
         (s) => s.itemId !== ITEM_IDS.FIST && s.itemId !== ITEM_IDS.WRENCH
       ).length;
@@ -1430,6 +1524,8 @@ export class AuthoritativeWorldStore {
         opts.slotIndex < account.inventory.length
       ) {
         targetIdx = opts.slotIndex;
+      } else if (opts.fishInstanceId) {
+        targetIdx = account.inventory.findIndex((s) => s.fishInstanceId === opts.fishInstanceId);
       } else if (opts.rodInstanceId) {
         targetIdx = account.inventory.findIndex((s) => s.rodInstanceId === opts.rodInstanceId);
       } else if (typeof opts.itemId === 'number') {
@@ -1444,14 +1540,18 @@ export class AuthoritativeWorldStore {
       }
       const [removed] = account.inventory.splice(targetIdx, 1);
       const removedDef = getItemDef(removed.itemId);
-      if (removedDef?.wearableSlot && account.equipped[removedDef.wearableSlot] === removed.itemId) {
+      if (
+        removedDef?.wearableSlot &&
+        account.equipped[removedDef.wearableSlot] === removed.itemId &&
+        !account.inventory.some((s) => s.itemId === removed.itemId && s.qty > 0)
+      ) {
         delete account.equipped[removedDef.wearableSlot];
       }
       account.inventory = sortInventorySlots(account.inventory);
       this.savePlayer(account);
       return {
         ok: true,
-        notice: `Deleted ${removed.qty}× ${removedDef?.name ?? `#${removed.itemId}`} from Backpack.`,
+        notice: `Deleted ${removed.qty}× ${removedDef?.name ?? `#${removed.itemId}`} slot.`,
       };
     }
     if (opts.action === 'grant_item') {
@@ -1753,21 +1853,25 @@ export class AuthoritativeWorldStore {
     }
     ensureFluidArrays(state);
 
-    // Retire old physical lock blocks and convert existing ownership anchors to WorldCore.
-    for (const oldLock of Object.values(state.areaLocks)) {
-      const oldIndex = tileIndexIn(state, oldLock.x, oldLock.y);
-      if (state.fg[oldIndex] === ITEM_IDS.SMALL_LOCK) state.fg[oldIndex] = ITEM_IDS.AIR;
+    // Retire legacy lock blocks, Share Locks, BFG Auto-Collector, and Exchange Terminal tiles
+    for (let i = 0; i < state.fg.length; i++) {
+      const fgId = state.fg[i];
+      if (fgId !== ITEM_IDS.AIR && (RETIRED_ITEM_IDS.has(fgId) || !getItemDef(fgId))) {
+        state.fg[i] = ITEM_IDS.AIR;
+      }
     }
     state.areaLocks = {};
+    state.shareLocks = {};
+    state.bfgCollectors = {};
     for (const machine of Object.values(state.vendingMachines)) {
-      if (machine.priceItemId === ITEM_IDS.WORLD_LOCK || machine.priceItemId === ITEM_IDS.SMALL_LOCK) {
+      if (RETIRED_ITEM_IDS.has(machine.priceItemId) || !getItemDef(machine.priceItemId)) {
         machine.priceItemId = ITEM_IDS.GP_RED_BRICKS;
       }
     }
 
     if (state.worldLock) {
       const oldIndex = tileIndexIn(state, state.worldLock.x, state.worldLock.y);
-      if (state.fg[oldIndex] === ITEM_IDS.WORLD_LOCK) state.fg[oldIndex] = ITEM_IDS.AIR;
+      if (state.fg[oldIndex] !== ITEM_IDS.WORLD_CORE) state.fg[oldIndex] = ITEM_IDS.AIR;
       const coreX = state.spawnX;
       const coreY = state.isPersonalRealm
         ? Math.max(1, state.spawnY - 3)
@@ -2336,16 +2440,19 @@ export class AuthoritativeWorldStore {
   }
 
   getBackpackSlotCount(account: PlayerAccount): number {
-    return account.inventory.filter(
-      (s) => s.itemId !== ITEM_IDS.FIST && s.itemId !== ITEM_IDS.WRENCH
-    ).length;
+    return countStandardBackpackSlots(account.inventory);
+  }
+
+  getWardrobeSlotCount(account: PlayerAccount): number {
+    return countWardrobeSlots(account.inventory);
   }
 
   canFitInventory(
     account: PlayerAccount,
     items: Array<{ itemId: number; qty: number }>
   ): { ok: true } | { ok: false; reason: string } {
-    let usedSlots = this.getBackpackSlotCount(account);
+    let usedBackpackSlots = this.getBackpackSlotCount(account);
+    let usedWardrobeSlots = this.getWardrobeSlotCount(account);
     const virtualQtys = new Map<number, number>();
     for (const s of account.inventory) {
       if (s.itemId === ITEM_IDS.FIST || s.itemId === ITEM_IDS.WRENCH) continue;
@@ -2355,22 +2462,29 @@ export class AuthoritativeWorldStore {
       if (it.qty <= 0) continue;
       const def = getItemDef(it.itemId);
       if (!def) return { ok: false, reason: 'Invalid item.' };
-      if (def.maxDurability || def.toolKind === 'rod') {
-        if (usedSlots + it.qty > MAX_INVENTORY_SLOTS) {
-          return { ok: false, reason: `Backpack full (${MAX_INVENTORY_SLOTS}/${MAX_INVENTORY_SLOTS} slots).` };
+      const inWardrobe = isWardrobeItem(it.itemId);
+      const maxSlotsForLayer = inWardrobe ? MAX_WARDROBE_SLOTS : MAX_INVENTORY_SLOTS;
+      const layerLabel = inWardrobe ? 'Wardrobe' : 'Backpack';
+      if (def.maxDurability || def.toolKind === 'rod' || isFishItem(it.itemId)) {
+        const curUsed = inWardrobe ? usedWardrobeSlots : usedBackpackSlots;
+        if (curUsed + it.qty > maxSlotsForLayer) {
+          return { ok: false, reason: `${layerLabel} full (${maxSlotsForLayer}/${maxSlotsForLayer} slots).` };
         }
-        usedSlots += it.qty;
+        if (inWardrobe) usedWardrobeSlots += it.qty;
+        else usedBackpackSlots += it.qty;
       } else {
         const maxStack = Math.min(MAX_INVENTORY_STACK, Math.max(1, def.stackLimit ?? MAX_INVENTORY_STACK));
         const curQty = virtualQtys.get(it.itemId);
         if (curQty === undefined) {
-          if (usedSlots >= MAX_INVENTORY_SLOTS) {
-            return { ok: false, reason: `Backpack full (${MAX_INVENTORY_SLOTS}/${MAX_INVENTORY_SLOTS} slots).` };
+          const curUsed = inWardrobe ? usedWardrobeSlots : usedBackpackSlots;
+          if (curUsed >= maxSlotsForLayer) {
+            return { ok: false, reason: `${layerLabel} full (${maxSlotsForLayer}/${maxSlotsForLayer} slots).` };
           }
           if (it.qty > maxStack) {
             return { ok: false, reason: `${def.name} cannot exceed ${maxStack} units in a single slot.` };
           }
-          usedSlots += 1;
+          if (inWardrobe) usedWardrobeSlots += 1;
+          else usedBackpackSlots += 1;
           virtualQtys.set(it.itemId, it.qty);
         } else {
           if (curQty + it.qty > maxStack) {
@@ -2396,17 +2510,46 @@ export class AuthoritativeWorldStore {
     const def = getItemDef(itemId);
     if (!def) return { added: 0, remaining: cleanQty };
 
-    if (def.maxDurability || def.toolKind === 'rod') {
-      const avail = Math.max(0, MAX_INVENTORY_SLOTS - this.getBackpackSlotCount(account));
+    const inWardrobe = isWardrobeItem(itemId);
+    const layerLimit = inWardrobe ? MAX_WARDROBE_SLOTS : MAX_INVENTORY_SLOTS;
+    const usedSlots = inWardrobe ? this.getWardrobeSlotCount(account) : this.getBackpackSlotCount(account);
+
+    if (def.maxDurability || def.toolKind === 'rod' || isFishItem(itemId)) {
+      const avail = Math.max(0, layerLimit - usedSlots);
       const added = Math.min(cleanQty, avail);
+      const speciesDef = isFishItem(itemId)
+        ? this.gameConfig.fishing.system.depths
+            .flatMap((d) => d.species)
+            .find((s) => s.itemId === itemId)
+        : undefined;
       for (let i = 0; i < added; i++) {
-        account.inventory.push({
-          itemId,
-          qty: 1,
-          durability: def.maxDurability,
-          maxDurability: def.maxDurability,
-          ...(def.toolKind === 'rod' ? { rodInstanceId: crypto.randomUUID(), rodUpgradeLevel: 1 as const } : {}),
-        });
+        if (isFishItem(itemId)) {
+          const medianGrams = speciesDef
+            ? Math.round((speciesDef.minWeightGrams + speciesDef.maxWeightGrams) / 2)
+            : 500;
+          account.inventory.push({
+            itemId,
+            qty: 1,
+            fishInstanceId: crypto.randomUUID(),
+            fishWeightGrams: medianGrams,
+            fishSizeTier: 'medium',
+            caughtDepth: speciesDef?.depth ?? def.fishDepth ?? 1,
+            fishGemValue: getIndividualFishGemValue(
+              itemId,
+              medianGrams,
+              undefined,
+              this.gameConfig.fishing.system
+            ),
+          });
+        } else {
+          account.inventory.push({
+            itemId,
+            qty: 1,
+            durability: def.maxDurability,
+            maxDurability: def.maxDurability,
+            ...(def.toolKind === 'rod' ? { rodInstanceId: crypto.randomUUID(), rodUpgradeLevel: 1 as const } : {}),
+          });
+        }
       }
       if (added > 0) account.inventory = sortInventorySlots(account.inventory);
       return { added, remaining: cleanQty - added };
@@ -2421,7 +2564,7 @@ export class AuthoritativeWorldStore {
       return { added, remaining: cleanQty - added };
     }
 
-    if (this.getBackpackSlotCount(account) >= MAX_INVENTORY_SLOTS) {
+    if (usedSlots >= layerLimit) {
       return { added: 0, remaining: cleanQty };
     }
     const added = Math.min(maxStack, cleanQty);
@@ -2430,13 +2573,53 @@ export class AuthoritativeWorldStore {
     return { added, remaining: cleanQty - added };
   }
 
+  /**
+   * Mints a unique unstackable fish entry occupying 1 Backpack slot with its rolled
+   * individual weight in grams, size tier, and capture depth.
+   */
+  addFishInventorySlot(
+    account: PlayerAccount,
+    fishItemId: number,
+    weightGrams: number,
+    sizeTier: FishSizeTier,
+    caughtDepth: number,
+    explicitGemValue?: number,
+    existingInstanceId?: string
+  ): { ok: true; slot: InventorySlot } | { ok: false; message: string } {
+    const usedSlots = this.getBackpackSlotCount(account);
+    if (usedSlots >= MAX_INVENTORY_SLOTS) {
+      return {
+        ok: false,
+        message: 'Backpack is full (20/20 slots)! Free a slot to store newly caught fish.',
+      };
+    }
+    const cleanWeight = Math.max(1, Math.round(weightGrams));
+    const slot: InventorySlot = {
+      itemId: fishItemId,
+      qty: 1,
+      fishInstanceId: existingInstanceId || crypto.randomUUID(),
+      fishWeightGrams: cleanWeight,
+      fishSizeTier: sizeTier,
+      caughtDepth: Math.max(1, Math.min(6, Math.round(caughtDepth))),
+      fishGemValue: getIndividualFishGemValue(
+        fishItemId,
+        cleanWeight,
+        explicitGemValue,
+        this.gameConfig.fishing.system
+      ),
+    };
+    account.inventory.push(slot);
+    account.inventory = sortInventorySlots(account.inventory);
+    return { ok: true, slot };
+  }
+
   addInventory(account: PlayerAccount, itemId: number, qty: number): boolean {
     return this.addInventoryPartial(account, itemId, qty).added > 0;
   }
 
   trashInventoryItem(
     account: PlayerAccount,
-    opts: { itemId: number; qty?: number; rodInstanceId?: string }
+    opts: { itemId: number; qty?: number; rodInstanceId?: string; fishInstanceId?: string }
   ): { ok: true; notice: string } | { ok: false; message: string } {
     if (
       opts.itemId === ITEM_IDS.FIST ||
@@ -2447,10 +2630,27 @@ export class AuthoritativeWorldStore {
     }
     const def = getItemDef(opts.itemId);
     if (!def) return { ok: false, message: 'Unknown item.' };
+    if (opts.fishInstanceId) {
+      const idx = account.inventory.findIndex((s) => s.fishInstanceId === opts.fishInstanceId);
+      if (idx < 0) return { ok: false, message: 'Fish not found in Backpack.' };
+      const removed = account.inventory[idx];
+      account.inventory.splice(idx, 1);
+      account.inventory = sortInventorySlots(account.inventory);
+      this.savePlayer(account);
+      const wtLabel = removed.fishWeightGrams ? ` (${formatFishWeight(removed.fishWeightGrams)})` : '';
+      return { ok: true, notice: `Released ${def.name}${wtLabel} from Backpack.` };
+    }
     if (opts.rodInstanceId) {
       const idx = account.inventory.findIndex((s) => s.rodInstanceId === opts.rodInstanceId);
       if (idx < 0) return { ok: false, message: 'Item not found in Backpack.' };
       account.inventory.splice(idx, 1);
+      if (
+        def.wearableSlot &&
+        account.equipped[def.wearableSlot] === opts.itemId &&
+        !account.inventory.some((s) => s.itemId === opts.itemId && s.qty > 0)
+      ) {
+        delete account.equipped[def.wearableSlot];
+      }
       account.inventory = sortInventorySlots(account.inventory);
       this.savePlayer(account);
       return { ok: true, notice: `Discarded ${def.name}.` };
@@ -2471,9 +2671,117 @@ export class AuthoritativeWorldStore {
     return { ok: true, notice: `Cleared ${dropQty}× ${def.name} from Backpack.` };
   }
 
+  handleDropInventoryItem(
+    live: LiveWorld,
+    account: PlayerAccount,
+    opts: { itemId: number; qty?: number; rodInstanceId?: string; fishInstanceId?: string }
+  ): { ok: true; drop: WorldDrop; notice: string } | { ok: false; message: string } {
+    const playerState = live.players.get(account.id);
+    if (!playerState) {
+      return { ok: false, message: 'Join a world to drop items.' };
+    }
+    if (opts.itemId === ITEM_IDS.FIST || opts.itemId === ITEM_IDS.WRENCH) {
+      return { ok: false, message: 'Core Fist and Tinker Wrench tools cannot be dropped.' };
+    }
+    const def = getItemDef(opts.itemId);
+    if (!def || opts.itemId === ITEM_IDS.AIR) {
+      return { ok: false, message: 'Cannot drop that item.' };
+    }
+
+    let slotIdx = -1;
+    if (opts.fishInstanceId) {
+      slotIdx = account.inventory.findIndex((s) => s.fishInstanceId === opts.fishInstanceId);
+    } else if (opts.rodInstanceId) {
+      slotIdx = account.inventory.findIndex((s) => s.rodInstanceId === opts.rodInstanceId);
+    } else {
+      slotIdx = account.inventory.findIndex((s) => s.itemId === opts.itemId && s.qty > 0);
+    }
+    if (slotIdx < 0) {
+      return { ok: false, message: 'Selected item not found in inventory.' };
+    }
+
+    const slot = account.inventory[slotIdx];
+    const dropQty =
+      opts.qty !== undefined
+        ? Math.min(slot.qty, Math.max(1, Math.floor(opts.qty)))
+        : slot.qty;
+    if (dropQty <= 0) {
+      return { ok: false, message: 'Nothing to drop.' };
+    }
+
+    const removedCopy: InventorySlot = { ...slot, qty: dropQty };
+    slot.qty -= dropQty;
+    if (slot.qty <= 0) {
+      account.inventory.splice(slotIdx, 1);
+      if (
+        def.wearableSlot &&
+        account.equipped[def.wearableSlot] === opts.itemId &&
+        !account.inventory.some((s) => s.itemId === opts.itemId && s.qty > 0)
+      ) {
+        delete account.equipped[def.wearableSlot];
+        playerState.equipped = account.equipped;
+      }
+    }
+    account.inventory = sortInventorySlots(account.inventory);
+
+    // Spawn floating WorldDrop in front of the player (1 tile ahead if non-solid, otherwise at player center)
+    const centerTx = Math.floor((playerState.x + PLAYER_WIDTH * 0.5) / TILE_SIZE);
+    const centerTy = Math.floor((playerState.y + PLAYER_HEIGHT * 0.5) / TILE_SIZE);
+    const facingDir = playerState.facing === -1 ? -1 : 1;
+    const candidateTx = centerTx + facingDir;
+    let dropX = playerState.x + PLAYER_WIDTH * 0.5 + facingDir * 28;
+    const dropY = playerState.y + PLAYER_HEIGHT * 0.5 - 4;
+
+    if (inBoundsWorld(live.state, candidateTx, centerTy)) {
+      const fgAtCandidate = live.state.fg[tileIndexIn(live.state, candidateTx, centerTy)];
+      const fgDef = getItemDef(fgAtCandidate);
+      if (fgDef?.collision !== 'solid') {
+        dropX = (candidateTx + 0.5) * TILE_SIZE;
+      } else {
+        dropX = (centerTx + 0.5) * TILE_SIZE;
+      }
+    } else {
+      dropX = (centerTx + 0.5) * TILE_SIZE;
+    }
+
+    const now = Date.now();
+    const drop: WorldDrop = {
+      id: `drop_${now}_${Math.random().toString(36).slice(2, 8)}`,
+      itemId: removedCopy.itemId,
+      qty: dropQty,
+      x: dropX,
+      y: dropY,
+      droppedByPlayerId: account.id,
+      pickupUnlockAt: now + 3000,
+      ...(removedCopy.durability !== undefined ? { durability: removedCopy.durability } : {}),
+      ...(removedCopy.maxDurability !== undefined ? { maxDurability: removedCopy.maxDurability } : {}),
+      ...(removedCopy.rodInstanceId ? { rodInstanceId: removedCopy.rodInstanceId } : {}),
+      ...(removedCopy.rodUpgradeLevel ? { rodUpgradeLevel: removedCopy.rodUpgradeLevel } : {}),
+      ...(removedCopy.fishInstanceId ? { fishInstanceId: removedCopy.fishInstanceId } : {}),
+      ...(removedCopy.fishWeightGrams !== undefined ? { fishWeightGrams: removedCopy.fishWeightGrams } : {}),
+      ...(removedCopy.fishSizeTier ? { fishSizeTier: removedCopy.fishSizeTier } : {}),
+      ...(removedCopy.caughtDepth !== undefined ? { caughtDepth: removedCopy.caughtDepth } : {}),
+      ...(removedCopy.fishGemValue !== undefined ? { fishGemValue: removedCopy.fishGemValue } : {}),
+    };
+
+    live.drops.set(drop.id, drop);
+    live.dirty = true;
+    this.scheduleWorldSave(live);
+    this.savePlayer(account);
+
+    const wtSuffix = removedCopy.fishWeightGrams
+      ? ` (${formatFishWeight(removedCopy.fishWeightGrams)})`
+      : '';
+    return {
+      ok: true,
+      drop,
+      notice: `Dropped ${dropQty}× ${def.name}${wtSuffix} into the world.`,
+    };
+  }
+
   consumeInventory(account: PlayerAccount, itemId: number, qty: number): boolean {
     const def = getItemDef(itemId);
-    if ((def?.maxDurability || def?.toolKind === 'rod') && qty >= 1) {
+    if ((def?.maxDurability || def?.toolKind === 'rod' || isFishItem(itemId)) && qty >= 1) {
       let removed = 0;
       const kept: InventorySlot[] = [];
       for (const s of account.inventory) {
@@ -2491,7 +2799,7 @@ export class AuthoritativeWorldStore {
     if (!slot || slot.qty < qty) return false;
     slot.qty -= qty;
     if (slot.qty <= 0 && itemId !== ITEM_IDS.FIST && itemId !== ITEM_IDS.WRENCH) {
-      account.inventory = sortInventorySlots(account.inventory.filter((s) => s.itemId !== itemId));
+      account.inventory = sortInventorySlots(account.inventory.filter((s) => s !== slot));
     }
     return true;
   }
@@ -2616,8 +2924,11 @@ export class AuthoritativeWorldStore {
       if (candidate && tDef?.toolKind === 'pickaxe') {
         usedPickaxeSlot = candidate;
         toolPower = tDef.toolPower ?? 2;
+        if (tDef.id === ITEM_IDS.COOPER_PICKAXE) pickaxeBonusChance = 0.08;
         if (tDef.id === ITEM_IDS.IRON_PICKAXE) pickaxeBonusChance = 0.15;
-        if (tDef.id === ITEM_IDS.CRYSTAL_PICKAXE) pickaxeBonusChance = 0.30;
+        if (tDef.id === ITEM_IDS.TITANIUM_PICKAXE) pickaxeBonusChance = 0.22;
+        if (tDef.id === ITEM_IDS.CRSTALIC_PICKAXE) pickaxeBonusChance = 0.30;
+        if (tDef.id === ITEM_IDS.UNIVERSIUM_PICKAXE) pickaxeBonusChance = 0.45;
       }
     }
     const luckPct = this.getBuffBonusPct(account, 'luck');
@@ -2633,9 +2944,74 @@ export class AuthoritativeWorldStore {
     } else if (check.layer === 'fg') {
       const engine = live.state.matteragenEngines?.[key];
       if (engine && engine.isReady && !effectiveAdminEdit) {
+        const storedDrops = Array.isArray(engine.storedDrops) ? engine.storedDrops : [];
+        const spawnedEngineDrops: WorldDrop[] = [];
+        let totalBlocksDropped = 0;
+        for (let i = 0; i < storedDrops.length; i++) {
+          const drop = storedDrops[i];
+          if (drop && drop.itemId > 0 && drop.count > 0) {
+            totalBlocksDropped += drop.count;
+            spawnedEngineDrops.push(this.createDrop(live, drop.itemId, drop.count, tx, ty, i));
+          }
+        }
+        const engLevel = Math.max(1, engine.level || 1);
+        const branchTier: 1 | 2 | 3 | 4 | 5 =
+          engine.typeId === ITEM_IDS.MATTERAGEN_COSMIC
+            ? 5
+            : engine.typeId === ITEM_IDS.MATTERAGEN_ARCANE
+              ? 4
+              : engine.typeId === ITEM_IDS.MATTERAGEN_LUMINESCENT
+                ? 3
+                : engine.typeId === ITEM_IDS.MATTERAGEN_GEOMINERAL
+                  ? 2
+                  : 1;
+        const xpGain = 15 * engLevel;
+        const gemBonus = 10 * engLevel;
+        const gemDrops = this.spawnSortedGemDrops(live, gemBonus, tx, ty, 'gen');
+        spawnedEngineDrops.push(...gemDrops);
+
+        const leveled = addXp(account.level, account.xp, xpGain);
+        account.level = leveled.level;
+        account.xp = leveled.xp;
+        playerState.level = account.level;
+
+        const farmMasteryGain = Math.max(6, branchTier * 8);
+        const mRes = addMasteryXp(
+          account.farmablockMasteryLevel,
+          account.farmablockMasteryXp,
+          farmMasteryGain,
+          'farmablock'
+        );
+        account.farmablockMasteryLevel = mRes.level;
+        account.farmablockMasteryXp = mRes.xp;
+
+        const tokenEarned = this.tryAwardCoreToken(live, account, {
+          kind: 'matteragen_harvest',
+          branchTier,
+          level: engLevel,
+        });
+        const worldXpUpdate = this.awardWorldXp(live, account, 10 * engLevel);
+
+        engine.isReady = false;
+        engine.storedDrops = [];
+        engine.lastHarvestMs = now;
+        live.damage.delete(key);
+        live.state.revision += 1;
+        live.dirty = true;
+        this.saveWorld(live);
+        this.savePlayer(account);
+        const eDef = getItemDef(engine.typeId);
         return {
-          ok: false,
-          reason: 'Interact with this Matteragen Engine to Claim its ready yield!',
+          ok: true,
+          broken: false,
+          layer: 'fg',
+          hits: 0,
+          maxHits: 1,
+          drops: spawnedEngineDrops,
+          xpGained: xpGain,
+          gemsGained: gemBonus,
+          worldXpUpdate,
+          notice: `Harvested ${totalBlocksDropped} blocks & +${gemBonus} Gems from ${eDef?.name ?? 'Generator'}${tokenEarned ? ' (+1 Core Token!)' : ''}! Next synthesis cycle started.`,
         };
       }
       const atm = live.state.atmMachines?.[key];
@@ -2784,17 +3160,11 @@ export class AuthoritativeWorldStore {
       if (getShareLockSpec(prevFg) && live.state.shareLocks) {
         delete live.state.shareLocks[key];
       }
-      if (prevFg === ITEM_IDS.SMALL_LOCK && live.state.areaLocks) {
-        delete live.state.areaLocks[key];
-      }
       if (prevFg === ITEM_IDS.VENDING_MACHINE && live.state.vendingMachines) {
         delete live.state.vendingMachines[key];
       }
       if (prevFg === ITEM_IDS.STONE_FURNACE && live.state.furnaces) {
         delete live.state.furnaces[key];
-      }
-      if (prevFg === ITEM_IDS.BFG_COLLECTOR && live.state.bfgCollectors) {
-        delete live.state.bfgCollectors[key];
       }
       if (getItemDef(prevFg)?.key.includes('sign') && live.state.signs) {
         delete live.state.signs[key];
@@ -2844,11 +3214,16 @@ export class AuthoritativeWorldStore {
         }
       }
       const isFarmableBlock = targetDef?.category === 'farmable' || Boolean(targetDef?.farmableTier);
+      const farmSpec = getFarmableSpec(prevFg);
       const effectiveGemChance = isFarmableBlock
-        ? Math.max(0.88, this.gameConfig.mechanics.globalGemDropChance)
+        ? Math.max(0.92, this.gameConfig.mechanics.globalGemDropChance)
         : this.gameConfig.mechanics.globalGemDropChance;
       if (!suppressDrops && !isMineShaft && targetDef && targetDef.gemValue > 0 && Math.random() <= effectiveGemChance) {
-        if (isFarmableBlock) {
+        if (farmSpec) {
+          const minGems = Math.max(1, farmSpec.minGemDrop);
+          const maxGems = Math.max(minGems, farmSpec.maxGemDrop);
+          gemsGained = minGems + Math.floor(Math.random() * (maxGems - minGems + 1));
+        } else if (isFarmableBlock) {
           const minGems = Math.max(2, Math.ceil(targetDef.gemValue * 0.45));
           const span = Math.max(1, targetDef.gemValue - minGems + 1);
           gemsGained = minGems + Math.floor(Math.random() * span);
@@ -3021,9 +3396,40 @@ export class AuthoritativeWorldStore {
   }
 
   private compactVaultboxSlots(slots?: (VaultboxSlot | null)[]): (VaultboxSlot | null)[] {
-    const compacted: (VaultboxSlot | null)[] = (slots ?? [])
-      .filter((s): s is VaultboxSlot => Boolean(s && s.qty > 0))
-      .slice(0, VAULTBOX_SLOT_COUNT);
+    const expanded: VaultboxSlot[] = [];
+    for (const s of slots ?? []) {
+      if (!s || s.qty <= 0) continue;
+      if (isFishItem(s.itemId) || s.fishInstanceId) {
+        const count = Math.max(1, Math.min(VAULTBOX_SLOT_COUNT, Math.floor(s.qty || 1)));
+        const speciesDef = this.gameConfig.fishing.system.depths
+          .flatMap((d) => d.species)
+          .find((sp) => sp.itemId === s.itemId);
+        const defaultWeight = speciesDef
+          ? Math.round((speciesDef.minWeightGrams + speciesDef.maxWeightGrams) / 2)
+          : 500;
+        const wt = Math.max(1, Math.round(s.fishWeightGrams ?? defaultWeight));
+        for (let i = 0; i < count; i++) {
+          if (expanded.length >= VAULTBOX_SLOT_COUNT) break;
+          expanded.push({
+            itemId: s.itemId,
+            qty: 1,
+            fishInstanceId: i === 0 && s.fishInstanceId ? s.fishInstanceId : crypto.randomUUID(),
+            fishWeightGrams: wt,
+            fishSizeTier: s.fishSizeTier ?? 'medium',
+            caughtDepth: s.caughtDepth ?? speciesDef?.depth ?? 1,
+            fishGemValue: getIndividualFishGemValue(
+              s.itemId,
+              wt,
+              s.fishGemValue,
+              this.gameConfig.fishing.system
+            ),
+          });
+        }
+      } else {
+        expanded.push(s);
+      }
+    }
+    const compacted: (VaultboxSlot | null)[] = expanded.slice(0, VAULTBOX_SLOT_COUNT);
     while (compacted.length < VAULTBOX_SLOT_COUNT) {
       compacted.push(null);
     }
@@ -3459,8 +3865,6 @@ export class AuthoritativeWorldStore {
         };
         account.stats.locksPlaced = (account.stats.locksPlaced ?? 0) + 1;
         notice = `${shareSpec.name} placed · ${shareSpec.width}×${shareSpec.height} area claimed.`;
-      } else if (itemId === ITEM_IDS.WORLD_LOCK || itemId === ITEM_IDS.SMALL_LOCK) {
-        return { ok: false, reason: 'Legacy locks are retired. Use a Share Lock instead.' };
       } else if (itemId === ITEM_IDS.VENDING_MACHINE) {
         live.state.vendingMachines = live.state.vendingMachines ?? {};
         live.state.vendingMachines[key] = {
@@ -3470,7 +3874,7 @@ export class AuthoritativeWorldStore {
           ownerName: account.name,
           stockItemId: 0,
           stockQty: 0,
-          priceItemId: ITEM_IDS.SMALL_LOCK,
+          priceItemId: ITEM_IDS.GP_RED_BRICKS,
           priceQty: 1,
           earningsQty: 0,
         };
@@ -3488,19 +3892,6 @@ export class AuthoritativeWorldStore {
           readyOutputQty: 0,
         };
         notice = 'Stone Furnace placed! Wrench it to smelt ores, craft gear, or repair tools.';
-      } else if (itemId === ITEM_IDS.BFG_COLLECTOR) {
-        live.state.bfgCollectors = live.state.bfgCollectors ?? {};
-        live.state.bfgCollectors[key] = {
-          x: tx,
-          y: ty,
-          ownerId: account.id,
-          active: true,
-          storedGems: 0,
-          storedItems: [],
-        };
-        notice = 'BFG Auto-Collector online! Wrench it to collect harvested drops & Gems.';
-      } else if (itemId === ITEM_IDS.EXCHANGE_TERMINAL) {
-        notice = 'Exchange Terminal placed! Wrench it to open the World-Lock Global Exchange.';
       } else if (itemId === ITEM_IDS.SEED_POT) {
         live.state.seedPots = live.state.seedPots ?? {};
         live.state.seedPots[key] = { x: tx, y: ty, hasPlant: false, placedAt: now };
@@ -3556,6 +3947,14 @@ export class AuthoritativeWorldStore {
     const playerState = live.players.get(account.id);
     if (!drop || !playerState) return { ok: false };
 
+    if (
+      drop.droppedByPlayerId === account.id &&
+      drop.pickupUnlockAt &&
+      Date.now() < drop.pickupUnlockAt
+    ) {
+      return { ok: false };
+    }
+
     const dist = Math.hypot(
       drop.x - (playerState.x + PLAYER_WIDTH * 0.5),
       drop.y - (playerState.y + PLAYER_HEIGHT * 0.5)
@@ -3571,12 +3970,45 @@ export class AuthoritativeWorldStore {
       return { ok: true, drop };
     }
 
+    if (drop.fishInstanceId || isFishItem(drop.itemId)) {
+      const fishRes = this.addFishInventorySlot(
+        account,
+        drop.itemId,
+        drop.fishWeightGrams ?? 500,
+        drop.fishSizeTier ?? 'medium',
+        drop.caughtDepth ?? 1,
+        drop.fishGemValue,
+        drop.fishInstanceId
+      );
+      if (!fishRes.ok) {
+        return { ok: false, reason: fishRes.message };
+      }
+      live.drops.delete(dropId);
+      this.savePlayer(account);
+      return { ok: true, drop };
+    }
+
     const res = this.addInventoryPartial(account, drop.itemId, drop.qty);
     if (res.added <= 0) {
+      const inWardrobe = isWardrobeItem(drop.itemId);
+      const curCount = inWardrobe ? this.getWardrobeSlotCount(account) : this.getBackpackSlotCount(account);
+      const maxSlots = inWardrobe ? MAX_WARDROBE_SLOTS : MAX_INVENTORY_SLOTS;
       return {
         ok: false,
-        reason: `Backpack full (${this.getBackpackSlotCount(account)}/${MAX_INVENTORY_SLOTS}) or stack maxed at ${MAX_INVENTORY_STACK}/500.`,
+        reason: `${inWardrobe ? 'Wardrobe' : 'Backpack'} full (${curCount}/${maxSlots}) or stack maxed at ${MAX_INVENTORY_STACK}/500.`,
       };
+    }
+
+    if (drop.rodInstanceId || drop.durability !== undefined) {
+      const targetSlot = account.inventory.find(
+        (s) => s.itemId === drop.itemId && (!s.rodInstanceId || s.rodInstanceId === drop.rodInstanceId)
+      );
+      if (targetSlot) {
+        if (drop.rodInstanceId) targetSlot.rodInstanceId = drop.rodInstanceId;
+        if (drop.rodUpgradeLevel) targetSlot.rodUpgradeLevel = drop.rodUpgradeLevel;
+        if (drop.durability !== undefined) targetSlot.durability = drop.durability;
+        if (drop.maxDurability !== undefined) targetSlot.maxDurability = drop.maxDurability;
+      }
     }
 
     if (res.remaining > 0) {
@@ -3756,11 +4188,18 @@ export class AuthoritativeWorldStore {
     if (!priceDef || !priceDef.tradeable) {
       return { ok: false, message: 'Invalid payment item.' };
     }
-    if (priceItemId === ITEM_IDS.WORLD_LOCK || priceItemId === ITEM_IDS.SMALL_LOCK) {
-      return { ok: false, message: 'Legacy lock items can no longer be used as vending prices.' };
+    if (RETIRED_ITEM_IDS.has(priceItemId)) {
+      return { ok: false, message: 'Retired items cannot be used as vending prices.' };
     }
     if (vm.stockQty > 0 && (vm.stockItemId !== itemId || vm.priceItemId !== priceItemId)) {
       return { ok: false, message: 'Withdraw existing listing before changing item type.' };
+    }
+
+    if (isFishItem(itemId) || isFishItem(priceItemId)) {
+      return {
+        ok: false,
+        message: 'Caught fish have unique individual weights and catch values and cannot be stacked in Vending Machines.',
+      };
     }
 
     if (!this.consumeInventory(account, itemId, qty)) {
@@ -4069,6 +4508,8 @@ export class AuthoritativeWorldStore {
       qty?: number;
       slotIndex?: number;
       invIndex?: number;
+      rodInstanceId?: string;
+      fishInstanceId?: string;
     }
   ): { ok: true; vaultbox: VaultboxRecord; notice: string } | { ok: false; message: string } {
     const key = `${tx},${ty}`;
@@ -4097,26 +4538,67 @@ export class AuthoritativeWorldStore {
         return { ok: false, message: 'Selected storage tile is already empty.' };
       }
       const def = getItemDef(stored.itemId);
-      const isUniqueGear = Boolean(def?.maxDurability || def?.toolKind === 'rod');
+      const isFish = Boolean(isFishItem(stored.itemId) || stored.fishInstanceId);
+      const isUniqueGear = Boolean(def?.maxDurability || def?.toolKind === 'rod' || isFish);
       if (isUniqueGear) {
-        account.inventory.push({ ...stored, qty: 1 });
-        vault.slots[slotIdx] = null;
+        const inWardrobe = isWardrobeItem(stored.itemId);
+        const curUsed = inWardrobe ? this.getWardrobeSlotCount(account) : this.getBackpackSlotCount(account);
+        const maxSlots = inWardrobe ? MAX_WARDROBE_SLOTS : MAX_INVENTORY_SLOTS;
+        if (curUsed >= maxSlots) {
+          return {
+            ok: false,
+            message: `${inWardrobe ? 'Wardrobe' : 'Backpack'} is full (${maxSlots}/${maxSlots} slots)! Free a slot first.`,
+          };
+        }
+
+        if (isFish) {
+          const wt = Math.max(1, Math.round(stored.fishWeightGrams ?? 500));
+          const gemVal = getIndividualFishGemValue(
+            stored.itemId,
+            wt,
+            stored.fishGemValue,
+            this.gameConfig.fishing.system
+          );
+          account.inventory.push({
+            itemId: stored.itemId,
+            qty: 1,
+            fishInstanceId: stored.fishInstanceId || crypto.randomUUID(),
+            fishWeightGrams: wt,
+            fishSizeTier: stored.fishSizeTier ?? 'medium',
+            caughtDepth: stored.caughtDepth ?? def?.fishDepth ?? 1,
+            fishGemValue: gemVal,
+          });
+        } else {
+          account.inventory.push({ ...stored, qty: 1 });
+        }
+        account.inventory = sortInventorySlots(account.inventory);
+
+        if (stored.qty > 1) {
+          stored.qty -= 1;
+          if (isFish) stored.fishInstanceId = crypto.randomUUID();
+        } else {
+          vault.slots[slotIdx] = null;
+        }
         vault.slots = this.compactVaultboxSlots(vault.slots);
         live.state.revision += 1;
         live.dirty = true;
         this.saveWorld(live);
         this.savePlayer(account);
+        const wtSuffix = isFish && stored.fishWeightGrams ? ` (${formatFishWeight(stored.fishWeightGrams)})` : '';
         return {
           ok: true,
           vaultbox: vault,
-          notice: `Withdrew ${def?.name ?? 'Item'} from Vaultbox.`,
+          notice: `Withdrew ${def?.name ?? 'Item'}${wtSuffix} from Vaultbox.`,
         };
       }
 
       const requested = opts.qty !== undefined ? Math.max(1, Math.floor(opts.qty)) : stored.qty;
       const takeQty = Math.min(stored.qty, requested);
-      this.addInventory(account, stored.itemId, takeQty);
-      stored.qty -= takeQty;
+      const addedRes = this.addInventoryPartial(account, stored.itemId, takeQty);
+      if (addedRes.added <= 0) {
+        return { ok: false, message: 'Backpack is full or stack limit reached.' };
+      }
+      stored.qty -= addedRes.added;
       if (stored.qty <= 0) {
         vault.slots[slotIdx] = null;
         vault.slots = this.compactVaultboxSlots(vault.slots);
@@ -4128,7 +4610,7 @@ export class AuthoritativeWorldStore {
       return {
         ok: true,
         vaultbox: vault,
-        notice: `Withdrew ${takeQty}× ${def?.name ?? 'Item'} from Vaultbox.`,
+        notice: `Withdrew ${addedRes.added}× ${def?.name ?? 'Item'} from Vaultbox.`,
       };
     }
 
@@ -4140,15 +4622,24 @@ export class AuthoritativeWorldStore {
     const def = getItemDef(itemId);
     if (!def) return { ok: false, message: 'Unknown item.' };
 
-    const isUniqueGear = Boolean(def.maxDurability || def.toolKind === 'rod');
+    const isFish = isFishItem(itemId);
+    const isUniqueGear = Boolean(def.maxDurability || def.toolKind === 'rod' || isFish);
     if (isUniqueGear) {
-      const invIdx =
+      let invIdx = -1;
+      if (opts.fishInstanceId) {
+        invIdx = account.inventory.findIndex((s) => s.fishInstanceId === opts.fishInstanceId);
+      } else if (opts.rodInstanceId) {
+        invIdx = account.inventory.findIndex((s) => s.rodInstanceId === opts.rodInstanceId);
+      } else if (
         typeof opts.invIndex === 'number' &&
         opts.invIndex >= 0 &&
         opts.invIndex < account.inventory.length &&
         account.inventory[opts.invIndex]?.itemId === itemId
-          ? opts.invIndex
-          : account.inventory.findIndex((s) => s.itemId === itemId);
+      ) {
+        invIdx = opts.invIndex;
+      } else {
+        invIdx = account.inventory.findIndex((s) => s.itemId === itemId);
+      }
       if (invIdx < 0) {
         return { ok: false, message: `You do not have ${def.name} in your Backpack.` };
       }
@@ -4158,16 +4649,44 @@ export class AuthoritativeWorldStore {
         return { ok: false, message: `No empty Vaultbox tile available (${VAULTBOX_SLOT_COUNT} slots max).` };
       }
       const [moved] = account.inventory.splice(invIdx, 1);
-      vault.slots[targetSlotIdx] = { ...moved, qty: 1 };
+      if (
+        def.wearableSlot &&
+        account.equipped[def.wearableSlot] === itemId &&
+        !account.inventory.some((s) => s.itemId === itemId && s.qty > 0)
+      ) {
+        delete account.equipped[def.wearableSlot];
+        const p = live.players.get(account.id);
+        if (p) p.equipped = account.equipped;
+      }
+      if (isFish) {
+        const wt = Math.max(1, Math.round(moved.fishWeightGrams ?? 500));
+        vault.slots[targetSlotIdx] = {
+          itemId: moved.itemId,
+          qty: 1,
+          fishInstanceId: moved.fishInstanceId || crypto.randomUUID(),
+          fishWeightGrams: wt,
+          fishSizeTier: moved.fishSizeTier ?? 'medium',
+          caughtDepth: moved.caughtDepth ?? def.fishDepth ?? 1,
+          fishGemValue: getIndividualFishGemValue(
+            moved.itemId,
+            wt,
+            moved.fishGemValue,
+            this.gameConfig.fishing.system
+          ),
+        };
+      } else {
+        vault.slots[targetSlotIdx] = { ...moved, qty: 1 };
+      }
       vault.slots = this.compactVaultboxSlots(vault.slots);
       live.state.revision += 1;
       live.dirty = true;
       this.saveWorld(live);
       this.savePlayer(account);
+      const wtSuffix = isFish && moved.fishWeightGrams ? ` (${formatFishWeight(moved.fishWeightGrams)})` : '';
       return {
         ok: true,
         vaultbox: vault,
-        notice: `Stored ${def.name} in Vaultbox.`,
+        notice: `Stored ${def.name}${wtSuffix} in Vaultbox.`,
       };
     }
 
@@ -4252,40 +4771,6 @@ export class AuthoritativeWorldStore {
       return { ok: false, message: `You do not have any ${def.name}.` };
     }
 
-    if (itemId === ITEM_IDS.MINING_SCROLL) {
-      this.consumeInventory(account, itemId, 1);
-      const randTag = Math.random().toString(36).slice(2, 6).toUpperCase();
-      const shaftName = `MINE_${randTag}`;
-      const state = generateMineShaft(shaftName, account.name, 10 * 60_000);
-      const live: LiveWorld = {
-        state,
-        players: new Map(),
-        drops: new Map(),
-        damage: new Map(),
-        fluidFrontier: this.seedInitialFluidFrontier(state),
-        activeCasts: new Map(),
-        chatHistory: [
-          {
-            id: `sys_${Date.now()}`,
-            senderId: 'system',
-            senderName: 'Expedition',
-            text: `Private Mining Shaft ${shaftName} opened (10:00 timer). Mine Coal, Copper, Iron, Crystal & Obsidian veins!`,
-            timestamp: Date.now(),
-            system: true,
-          },
-        ],
-        dirty: false,
-      };
-      this.worlds.set(shaftName, live);
-      this.savePlayer(account);
-      return {
-        ok: true,
-        kind: 'mine_scroll',
-        mineWorldName: shaftName,
-        notice: `Opened Mining Shaft ${shaftName}!`,
-      };
-    }
-
     if (def.buffEffect) {
       this.consumeInventory(account, itemId, 1);
       const now = Date.now();
@@ -4315,21 +4800,40 @@ export class AuthoritativeWorldStore {
     account: PlayerAccount,
     tx: number,
     ty: number,
-    rodItemId: number
+    rodItemId: number,
+    baitItemId?: number
   ): { ok: true; cast: ServerFishingCast } | { ok: false; message: string } {
     const playerState = live.players.get(account.id);
     if (!playerState) return { ok: false, message: 'Not in world.' };
 
+    const effectiveRodId =
+      rodItemId && getItemDef(rodItemId)?.toolKind === 'rod'
+        ? rodItemId
+        : account.equipped.hand && getItemDef(account.equipped.hand)?.toolKind === 'rod'
+          ? account.equipped.hand
+          : 0;
+
     const rodSlot = account.inventory
-      .filter((s) => s.itemId === rodItemId && s.qty >= 1 && (s.durability ?? 1) > 0)
+      .filter((s) => s.itemId === effectiveRodId && s.qty >= 1 && (s.durability ?? 1) > 0)
       .sort((a, b) => (b.rodUpgradeLevel ?? 1) - (a.rodUpgradeLevel ?? 1))[0];
     const rodDef = rodSlot ? getItemDef(rodSlot.itemId) : undefined;
     if (!rodSlot || rodDef?.toolKind !== 'rod') {
-      return { ok: false, message: 'Select a valid fishing rod before casting.' };
+      return { ok: false, message: 'Equip a fishing rod in your Hand slot before casting.' };
     }
     if ((rodSlot.durability ?? 1) <= 0) {
       return { ok: false, message: `${rodDef.name} is at 0 durability! Repair it at a Stone Furnace.` };
     }
+
+    // Mandatory Bait / Lure validation (cannot begin fishing without having Bait or Lure)
+    const cleanBaitId = typeof baitItemId === 'number' ? baitItemId : 0;
+    if (!isBaitItem(cleanBaitId)) {
+      return { ok: false, message: 'Select a Bait or Lure before casting! Purchase bait in the Gem Store.' };
+    }
+    const baitSlot = account.inventory.find((s) => s.itemId === cleanBaitId && s.qty >= 1);
+    if (!baitSlot) {
+      return { ok: false, message: 'You are out of the selected Bait/Lure! Equip another bait to fish.' };
+    }
+
     if (!inBoundsWorld(live.state, tx, ty)) {
       return { ok: false, message: 'Target out of bounds.' };
     }
@@ -4340,7 +4844,7 @@ export class AuthoritativeWorldStore {
     let pool: LiquidPoolInfo = floodFillLiquidDepth(live.state, tx, ty);
     let bobberTx = tx;
     let bobberTy = ty;
-    if (pool.fluidType === 0 && ty + 1 < (live.state.height || 60)) {
+    if (pool.fluidType === 0 && ty + 1 < worldHeight(live.state)) {
       const belowPool = floodFillLiquidDepth(live.state, tx, ty + 1);
       if (belowPool.fluidType !== 0) {
         pool = belowPool;
@@ -4348,20 +4852,102 @@ export class AuthoritativeWorldStore {
       }
     }
     if (pool.fluidType === 0 || pool.depthTier === 'none') {
-      return { ok: false, message: 'Cast your line into a Water or Acid pool!' };
+      return { ok: false, message: 'Cast your line into a Water tile!' };
     }
 
-    const depthLevel = getFishingDepthLevel(pool.depth);
-    const rodType = rodDef.rodType ?? 1;
-    if (!canRodFishAtDepth(rodType, depthLevel)) {
-      return { ok: false, message: `${rodDef.name} supports depth level ${rodType}, but this pool is depth level ${depthLevel}. Use a higher-type rod.` };
+    // Measure exact vertical water column depth (1 water block in height = Depth 1, etc.)
+    const waterScan = measureWaterColumnDepth(live.state, bobberTx, bobberTy);
+    const waterColumnDepth = Math.max(1, waterScan.waterColumnTiles);
+
+    const fishingSys = this.gameConfig.fishing.system;
+    const rodCfg = getRodProfile(effectiveRodId, fishingSys);
+    const baitCfg = getBaitProfile(cleanBaitId, fishingSys);
+    if (!rodCfg || !baitCfg) {
+      return { ok: false, message: 'Invalid fishing rod or bait configuration.' };
     }
+
+    // Auto-calculated floater depth = min(waterColumnDepth, rod.maxDepth)
+    // Any rod can fish in deeper pools, simply capped at its own rod depth limitation!
+    const effectiveDepth = computeAutoFloaterDepth(waterColumnDepth, rodCfg.maxDepth);
+    const depthCfg = getDepthConfig(effectiveDepth, fishingSys);
+
+    // Consume 1 Bait/Lure on fishing action start (per spec)
+    if (fishingSys.minigame.consume_lure_on_cast_start) {
+      if (!this.consumeInventory(account, cleanBaitId, 1)) {
+        return { ok: false, message: 'You need at least 1 Bait or Lure to start fishing.' };
+      }
+      this.savePlayer(account);
+    }
+
+    const upgradeLevel = (rodSlot.rodUpgradeLevel ?? 1) as 1 | 2 | 3;
+    const falloff = computeBaitDepthFalloff(
+      effectiveDepth,
+      baitCfg.intendedDepth,
+      baitCfg.depthFalloffFactor
+    );
+    const effectiveExoticFilter = baitCfg.exoticFilter * falloff;
+    const effectiveBigFishMagnet = baitCfg.bigFishMagnet * falloff;
+
+    // Pre-roll authoritative bite outcome:
+    // instant_catch_chance (default 8%) non-fish instant catch bypassing reeling,
+    // remaining live depth-matched real-world fish with bait falloff + Exotic Filter + Big Fish Magnet.
+    let bitePayload: FishingBitePayload;
+    let rolledSpecies: ReturnType<typeof rollSpeciesForDepth> | null = null;
+    let rolledSizeTier: FishSizeTier | undefined;
+
+    if (Math.random() < (fishingSys.minigame.instant_catch_chance ?? 0.08)) {
+      const instantPool = [
+        { itemId: ITEM_IDS.GP_WOOD_BLOCK, name: 'Sunken Timber Block', gemBonus: 8 + effectiveDepth * 5 },
+        { itemId: ITEM_IDS.CRYSTAL_FRAGMENT, name: 'Driftwood Crystal Fragment', gemBonus: 6 + effectiveDepth * 4 },
+      ];
+      const pick = instantPool[Math.floor(Math.random() * instantPool.length)];
+      bitePayload = {
+        kind: 'instant_item',
+        itemId: pick.itemId,
+        name: pick.name,
+        depth: effectiveDepth,
+        qty: 1,
+        gemValue: pick.gemBonus,
+      };
+    } else {
+      const species = rollSpeciesForDepth(depthCfg, effectiveExoticFilter);
+      const { weightGrams, sizeTier } = rollFishWeightAndTier(
+        species,
+        depthCfg.sizeChances,
+        effectiveBigFishMagnet
+      );
+      const gemValue = appraiseFishGemValue(species, weightGrams);
+      rolledSpecies = species;
+      rolledSizeTier = sizeTier;
+      bitePayload = {
+        kind: 'fish',
+        itemId: species.itemId,
+        name: species.name,
+        depth: effectiveDepth,
+        weightGrams,
+        sizeTier,
+        difficulty: species.difficulty,
+        fishRunBias: species.fishRunBias,
+        gemValue,
+      };
+    }
+
+    const modifiers = buildFishingModifiers({
+      rod: rodCfg,
+      rodUpgradeLevel: upgradeLevel,
+      bait: baitCfg,
+      effectiveDepth,
+      connectedArea: waterScan.connectedArea,
+      species: rolledSpecies,
+      sizeTier: rolledSizeTier,
+      config: fishingSys.minigame,
+      pullingMultiplierByUpgrade: this.gameConfig.fishing.pullingMultiplierByUpgrade,
+    });
+    const waitDurationSec = rollBiteWaitSeconds(fishingSys.minigame, modifiers);
+    const delayMs = Math.round(waitDurationSec * 1000);
 
     const now = Date.now();
-    const isAdvancedRod = rodType >= 2;
-    const delayMs = isAdvancedRod
-      ? 1800 + Math.floor(Math.random() * 1400)
-      : 2600 + Math.floor(Math.random() * 1900);
+    const strikeWindowMs = Math.round(modifiers.strike_window_duration * 1000);
 
     const cast: ServerFishingCast = {
       playerId: account.id,
@@ -4371,20 +4957,28 @@ export class AuthoritativeWorldStore {
       bobberTy,
       fluidType: pool.fluidType,
       depthTier: pool.depthTier,
-      depthLevel,
-      rodItemId,
+      depthLevel: effectiveDepth,
+      waterColumnDepth,
+      effectiveDepth: effectiveDepth as 1 | 2 | 3 | 4 | 5 | 6,
+      rodItemId: effectiveRodId,
       rodInstanceId: rodSlot.rodInstanceId ?? (rodSlot.rodInstanceId = crypto.randomUUID()),
-      rodUpgradeLevel: rodSlot.rodUpgradeLevel ?? 1,
-      pullingStrength: getFishingPullStrength(rodType, rodSlot.rodUpgradeLevel ?? 1, this.gameConfig.fishing),
+      rodUpgradeLevel: upgradeLevel,
+      baitItemId: cleanBaitId,
+      modifiers,
+      waitDurationSec,
+      bitePayload,
+      hooked: false,
+      pullingStrength: getFishingPullStrength(rodDef.rodType ?? 1, upgradeLevel, this.gameConfig.fishing),
+      fishItemId: bitePayload.itemId,
       pullProgress: 0,
-      lineTension: 0.15,
+      lineTension: 0,
       bobberOffset: 0,
       fightStartedAt: now,
       lastFightUpdateAt: now,
       biting: false,
       startedAt: now,
       biteAt: now + delayMs,
-      expiresAt: now + delayMs + 15000,
+      expiresAt: now + delayMs + strikeWindowMs + 4000,
     };
     live.activeCasts.set(account.id, cast);
     return { ok: true, cast };
@@ -4411,98 +5005,189 @@ export class AuthoritativeWorldStore {
     return { ok: true, notice: `${def.name} upgraded to Level ${targetLevel} for ${cost} Gems!` };
   }
 
+  handleFishingHook(
+    live: LiveWorld,
+    account: PlayerAccount
+  ):
+    | {
+        ok: true;
+        instantCatch: boolean;
+        caughtItemId?: number;
+        caughtName?: string;
+        gemValue?: number;
+        depth?: number;
+        notice?: string;
+      }
+    | { ok: false; message: string } {
+    const cast = live.activeCasts.get(account.id);
+    if (!cast) return { ok: false, message: 'No active fishing cast.' };
+    if (!cast.biting && Date.now() >= cast.biteAt - 450) {
+      cast.biting = true;
+    }
+    if (!cast.biting) {
+      live.activeCasts.delete(account.id);
+      return { ok: false, message: 'Hooked too early — wait for the STRIKE alert.' };
+    }
+
+    // Non-fish instant catch bypasses reeling completely!
+    if (cast.bitePayload.kind === 'instant_item') {
+      live.activeCasts.delete(account.id);
+      const itemId = cast.bitePayload.itemId;
+      const itemName = cast.bitePayload.name;
+      const bonusGems = Math.max(0, cast.bitePayload.gemValue ?? 0);
+      this.addInventoryPartial(account, itemId, 1);
+      if (bonusGems > 0) account.gems += bonusGems;
+      const leveled = addXp(account.level, account.xp, 6 + cast.effectiveDepth * 3);
+      account.level = leveled.level;
+      account.xp = leveled.xp;
+      const p = live.players.get(account.id);
+      if (p) p.level = account.level;
+      this.savePlayer(account);
+      return {
+        ok: true,
+        instantCatch: true,
+        caughtItemId: itemId,
+        caughtName: itemName,
+        gemValue: bonusGems,
+        depth: cast.effectiveDepth,
+        notice: `Instant Catch! Pulled up ${itemName}${bonusGems > 0 ? ` (+${bonusGems} Gems)` : ''}.`,
+      };
+    }
+
+    // Live fish hooked: extend cast timeout generously for active horizontal reeling
+    cast.hooked = true;
+    cast.fightStartedAt = Date.now();
+    cast.expiresAt = Date.now() + 65_000;
+    return { ok: true, instantCatch: false };
+  }
+
+  handleFishingComplete(
+    live: LiveWorld,
+    account: PlayerAccount,
+    outcome: 'landed' | 'escaped' | 'line_snap' | 'lure_stolen' | 'missed_strike' | 'cancelled'
+  ):
+    | {
+        ok: true;
+        landed: boolean;
+        caughtItemId?: number;
+        caughtName?: string;
+        weightGrams?: number;
+        sizeTier?: FishSizeTier;
+        caughtDepth?: number;
+        gemValue?: number;
+        depthTier?: LiquidPoolInfo['depthTier'];
+        notice: string;
+      }
+    | { ok: false; message: string } {
+    const cast = live.activeCasts.get(account.id);
+    if (!cast) {
+      return { ok: true, landed: false, notice: '' };
+    }
+    live.activeCasts.delete(account.id);
+
+    if (outcome !== 'landed') {
+      const reasonCopy: Record<typeof outcome, string> = {
+        escaped: 'The fish broke free and escaped!',
+        line_snap: 'Your fishing line snapped!',
+        lure_stolen: 'A sneaky fish stole your bait!',
+        missed_strike: 'Missed the strike window — the fish swam away.',
+        cancelled: 'Reeled line back in.',
+      };
+      return {
+        ok: true,
+        landed: false,
+        depthTier: cast.depthTier,
+        notice: reasonCopy[outcome],
+      };
+    }
+
+    if (!cast.biting && Date.now() >= cast.biteAt - 450) {
+      cast.biting = true;
+    }
+    if (!cast.biting) {
+      return { ok: false, message: 'Cannot land a fish before a strike occurs.' };
+    }
+
+    const payload = cast.bitePayload;
+    const weightGrams = payload.weightGrams ?? 500;
+    const sizeTier: FishSizeTier = payload.sizeTier ?? 'medium';
+    const gemValue = payload.gemValue ?? 10;
+
+    // Mint unique unstackable fish entry in Backpack (1 slot per fish) with its exact catch gemValue
+    const addRes = this.addFishInventorySlot(
+      account,
+      payload.itemId,
+      weightGrams,
+      sizeTier,
+      cast.effectiveDepth,
+      gemValue
+    );
+    if (!addRes.ok) {
+      return { ok: false, message: addRes.message };
+    }
+
+    // Consume 1 rod durability on successful catch
+    const rodSlot = account.inventory.find(
+      (s) => s.rodInstanceId === cast.rodInstanceId && s.itemId === cast.rodItemId
+    );
+    if (rodSlot && typeof rodSlot.durability === 'number') {
+      rodSlot.durability = Math.max(0, rodSlot.durability - 1);
+    }
+
+    account.stats.fishCaught = (account.stats.fishCaught ?? 0) + 1;
+    const xpGain = 10 + cast.effectiveDepth * 8 + (sizeTier === 'huge' ? 18 : sizeTier === 'large' ? 8 : 0);
+    const leveled = addXp(account.level, account.xp, xpGain);
+    account.level = leveled.level;
+    account.xp = leveled.xp;
+    const p = live.players.get(account.id);
+    if (p) p.level = account.level;
+    this.awardWorldXp(live, account, 4 + cast.effectiveDepth * 2);
+    this.savePlayer(account);
+
+    const wtStr = formatFishWeight(weightGrams);
+    const tierLabel = sizeTier.charAt(0).toUpperCase() + sizeTier.slice(1);
+    return {
+      ok: true,
+      landed: true,
+      caughtItemId: payload.itemId,
+      caughtName: payload.name,
+      weightGrams,
+      sizeTier,
+      caughtDepth: cast.effectiveDepth,
+      gemValue,
+      depthTier: cast.depthTier,
+      notice: `Landed ${tierLabel} ${payload.name} (${wtStr}) at Depth ${cast.effectiveDepth}!`,
+    };
+  }
+
   handleReelFishing(
     live: LiveWorld,
     account: PlayerAccount
   ):
     | { ok: true; caught: boolean; finished: boolean; progress: number; caughtItemId?: number; caughtName?: string; depthTier?: LiquidPoolInfo['depthTier']; notice: string }
     | { ok: false; message: string } {
+    // Legacy compatibility shim: delegate to hook/cancel cleanly
     const cast = live.activeCasts.get(account.id);
     if (!cast) return { ok: false, message: 'No active fishing cast.' };
-    const now = Date.now();
-    if (cast.lastReelAt && now - cast.lastReelAt < 120) {
-      return {
-        ok: true,
-        caught: false,
-        finished: false,
-        progress: Math.round(cast.pullProgress),
-        notice: 'Reeling in...',
-      };
-    }
-    cast.lastReelAt = now;
     if (!cast.biting) {
       live.activeCasts.delete(account.id);
-      return { ok: true, caught: false, finished: true, progress: 0, notice: 'Reeled in too early — wait for the ! bite alert.' };
+      return { ok: true, caught: false, finished: true, progress: 0, notice: 'Reeled line back in.' };
     }
-
-    const rodSlot = account.inventory.find(
-      (s) => s.rodInstanceId === cast.rodInstanceId && s.itemId === cast.rodItemId && (s.durability ?? 1) > 0
-    );
-    if (!rodSlot) {
-      live.activeCasts.delete(account.id);
-      return { ok: false, message: 'The fishing rod used for this cast is no longer available or has no durability.' };
-    }
-
-    if (cast.fishItemId === undefined) {
-      if (cast.fluidType === 2 || cast.depthTier === 'acid') {
-        cast.fishItemId = ITEM_IDS.FISH_SLIMEFIN;
-      } else {
-        const depthLevel = cast.depthLevel ?? 1;
-        const candidates = [ITEM_IDS.FISH_MINNOW, ITEM_IDS.FISH_CARP, ITEM_IDS.FISH_GLACIER_TROUT]
-          .map((itemId) => {
-            const fish = getItemDef(itemId);
-            return { itemId, weight: fish?.fishDepthProfile ? getFishDepthWeight(fish.fishDepthProfile, depthLevel) : 0 };
-          })
-          .filter((candidate) => candidate.weight > 0);
-        const totalWeight = candidates.reduce((sum, candidate) => sum + candidate.weight, 0);
-        if (totalWeight > 0) {
-          let roll = Math.random() * totalWeight;
-          const selected = candidates.find((candidate) => (roll -= candidate.weight) < 0);
-          cast.fishItemId = selected?.itemId ?? candidates[candidates.length - 1].itemId;
-        } else {
-          cast.fishItemId = ITEM_IDS.FISH_MINNOW;
-        }
-      }
-      cast.fishResistance = getFishPullResistance(cast.fishItemId ?? ITEM_IDS.FISH_MINNOW, this.gameConfig.fishing);
-    }
-
-    const fishItemId = cast.fishItemId ?? ITEM_IDS.FISH_MINNOW;
-    const resistance = cast.fishResistance ?? getFishPullResistance(fishItemId, this.gameConfig.fishing);
-    const timingMultiplier = cast.lineTension > 0.82 ? 0.55 : cast.lineTension < 0.38 ? 1.3 : 0.95;
-    cast.pullProgress = Math.min(100, cast.pullProgress + 22 * timingMultiplier * cast.pullingStrength / resistance);
-    if (cast.pullProgress < 100) {
+    const hookRes = this.handleFishingHook(live, account);
+    if (!hookRes.ok) return hookRes;
+    if (hookRes.instantCatch) {
       return {
         ok: true,
-        caught: false,
-        finished: false,
-        progress: Math.round(cast.pullProgress),
-        notice: `The ${getItemDef(fishItemId)?.name ?? 'fish'} is fighting back! Keep reeling.`,
+        caught: true,
+        finished: true,
+        progress: 100,
+        caughtItemId: hookRes.caughtItemId,
+        caughtName: hookRes.caughtName,
+        depthTier: cast.depthTier,
+        notice: hookRes.notice ?? 'Instant catch!',
       };
     }
-
-    live.activeCasts.delete(account.id);
-    if (typeof rodSlot.durability === 'number') {
-      rodSlot.durability = Math.max(0, rodSlot.durability - 1);
-    }
-    const caughtItemId = fishItemId;
-    this.addInventory(account, caughtItemId, 1);
-    account.stats.fishCaught = (account.stats.fishCaught ?? 0) + 1;
-    const def = getItemDef(caughtItemId);
-    const leveled = addXp(account.level, account.xp, def?.xpValue ?? 4);
-    account.level = leveled.level;
-    account.xp = leveled.xp;
-    this.savePlayer(account);
-
-    return {
-      ok: true,
-      caught: true,
-      finished: true,
-      progress: 100,
-      caughtItemId,
-      caughtName: def?.name ?? 'Fish',
-      depthTier: cast.depthTier,
-      notice: `Caught ${def?.name ?? 'a fish'} from ${cast.depthTier} water!`,
-    };
+    return { ok: true, caught: false, finished: false, progress: 0, notice: 'Fish hooked!' };
   }
 
   handleExchangeAction(
@@ -4521,150 +5206,6 @@ export class AuthoritativeWorldStore {
       return { ok: true };
     }
 
-    if (opts.action === 'claim_wl') {
-      const claim = Math.max(0, Math.floor(account.unclaimedWl ?? 0));
-      if (claim <= 0) {
-        return { ok: false, message: 'No World Locks waiting in your Exchange Vault.' };
-      }
-      this.addInventory(account, ITEM_IDS.WORLD_LOCK, claim);
-      account.unclaimedWl = 0;
-      this.savePlayer(account);
-      return { ok: true, notice: `Claimed ${claim}× World Lock from Global Exchange Vault!` };
-    }
-
-    if (opts.action === 'post') {
-      const itemId = Number(opts.itemId ?? 0);
-      const bundleSize = Math.max(1, Math.min(200, Math.floor(Number(opts.bundleSize ?? 1))));
-      const bundles = Math.max(1, Math.min(25, Math.floor(Number(opts.bundles ?? 1))));
-      const priceWl = Math.max(1, Math.min(999, Math.floor(Number(opts.priceWl ?? 1))));
-
-      const def = getItemDef(itemId);
-      if (!def || !def.tradeable || itemId === ITEM_IDS.WORLD_LOCK) {
-        return { ok: false, message: 'This item cannot be listed for World Locks.' };
-      }
-      if (def.maxDurability) {
-        return { ok: false, message: 'Durable tools cannot be stacked on Global Exchange.' };
-      }
-
-      const totalQty = bundleSize * bundles;
-      const slot = account.inventory.find((s) => s.itemId === itemId);
-      if (!slot || slot.qty < totalQty) {
-        return { ok: false, message: `Need ${totalQty}× ${def.name} in your Backpack.` };
-      }
-
-      const clearingFeeGems = priceWl === 1 ? 10 * bundles : 0;
-      if (clearingFeeGems > 0 && account.gems < clearingFeeGems) {
-        return {
-          ok: false,
-          message: `1-WL listings require a ${clearingFeeGems} Gem anti-spam clearing fee.`,
-        };
-      }
-
-      if (!this.consumeInventory(account, itemId, totalQty)) {
-        return { ok: false, message: 'Failed to escrow items.' };
-      }
-      if (clearingFeeGems > 0) {
-        account.gems -= clearingFeeGems;
-        this.exchangeState.totalGemsCleared += clearingFeeGems;
-      }
-
-      const listing: ExchangeListing = {
-        id: `ex_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        sellerId: account.id,
-        sellerName: account.name,
-        itemId,
-        bundleSize,
-        bundlesAvailable: bundles,
-        priceWl,
-        createdAt: Date.now(),
-      };
-      this.exchangeState.listings.unshift(listing);
-      this.saveExchange();
-      this.savePlayer(account);
-      return {
-        ok: true,
-        notice: `Listed ${bundles}× bundle (${bundleSize} ${def.name}) for ${priceWl} WL each.`,
-      };
-    }
-
-    if (opts.action === 'buy') {
-      const txId = opts.txId ?? '';
-      if (!txId || account.processedTxIds.includes(txId)) {
-        return { ok: false, message: 'Duplicate trade ignored.' };
-      }
-      const idx = this.exchangeState.listings.findIndex((l) => l.id === opts.listingId);
-      if (idx === -1) {
-        return { ok: false, message: 'Listing no longer available.' };
-      }
-      const listing = this.exchangeState.listings[idx];
-      if (listing.sellerId === account.id) {
-        return { ok: false, message: 'Cannot buy your own listing (use Cancel instead).' };
-      }
-      if (listing.bundlesAvailable < 1) {
-        return { ok: false, message: 'Listing is sold out.' };
-      }
-
-      const wlSlot = account.inventory.find((s) => s.itemId === ITEM_IDS.WORLD_LOCK);
-      if (!wlSlot || wlSlot.qty < listing.priceWl) {
-        return {
-          ok: false,
-          message: `Need ${listing.priceWl}× World Lock to buy this bundle.`,
-        };
-      }
-
-      if (!this.consumeInventory(account, ITEM_IDS.WORLD_LOCK, listing.priceWl)) {
-        return { ok: false, message: 'World Lock payment failed.' };
-      }
-
-      // 5% WL sink on >= 2 WL trades (1-WL trades already paid 10 Gems clearing fee)
-      const taxWl = listing.priceWl >= 2 ? Math.max(1, Math.floor(listing.priceWl * 0.05)) : 0;
-      const payoutWl = listing.priceWl - taxWl;
-      this.exchangeState.totalWlBurned += taxWl;
-
-      account.processedTxIds.push(txId);
-      this.addInventory(account, listing.itemId, listing.bundleSize);
-      account.stats.exchangeTrades = (account.stats.exchangeTrades ?? 0) + 1;
-      const leveled = addXp(account.level, account.xp, 10);
-      account.level = leveled.level;
-      account.xp = leveled.xp;
-
-      const seller = this.findPlayerByNameOrId(listing.sellerId);
-      if (seller) {
-        seller.unclaimedWl = (seller.unclaimedWl ?? 0) + payoutWl;
-        seller.stats.exchangeTrades = (seller.stats.exchangeTrades ?? 0) + 1;
-        this.savePlayer(seller);
-      }
-
-      // Update rolling average price stat
-      const unitWl = listing.priceWl / listing.bundleSize;
-      const prevStat = this.exchangeState.priceStats[listing.itemId];
-      const nextVol = (prevStat?.volumeSold ?? 0) + listing.bundleSize;
-      const avgUnitWl = prevStat
-        ? (prevStat.avgUnitWl * prevStat.volumeSold + listing.priceWl) / nextVol
-        : unitWl;
-      this.exchangeState.priceStats[listing.itemId] = {
-        itemId: listing.itemId,
-        avgUnitWl: Math.round(avgUnitWl * 1000) / 1000,
-        lastTradeWl: Math.round(unitWl * 1000) / 1000,
-        volumeSold: nextVol,
-        updatedAt: Date.now(),
-      };
-
-      listing.bundlesAvailable -= 1;
-      if (listing.bundlesAvailable <= 0) {
-        this.exchangeState.listings.splice(idx, 1);
-      }
-
-      this.saveExchange();
-      this.savePlayer(account);
-      const itemName = getItemDef(listing.itemId)?.name ?? 'Item';
-      return {
-        ok: true,
-        sellerIdToNotify: listing.sellerId,
-        notice: `Bought ${listing.bundleSize}× ${itemName} for ${listing.priceWl} WL (${taxWl} WL tax burned).`,
-      };
-    }
-
     if (opts.action === 'cancel') {
       const idx = this.exchangeState.listings.findIndex((l) => l.id === opts.listingId);
       if (idx === -1) return { ok: false, message: 'Listing not found.' };
@@ -4680,7 +5221,7 @@ export class AuthoritativeWorldStore {
       return { ok: true, notice: `Cancelled listing and returned ${refundQty}× items.` };
     }
 
-    return { ok: false, message: 'Unknown exchange action.' };
+    return { ok: false, message: 'The Exchange Terminal and World Lock trading are retired.' };
   }
 
   /** Periodic 250ms tick helpers called by server.ts */
@@ -4725,26 +5266,6 @@ export class AuthoritativeWorldStore {
         } else if (cast.biting && now >= cast.expiresAt) {
           live.activeCasts.delete(pid);
           fishingTimeouts.push({ worldName: wName, playerId: pid });
-        } else if (cast.biting) {
-          if (cast.pullProgress > 0) cast.pullProgress = Math.max(0, cast.pullProgress - 0.75);
-          const fishId = cast.fishItemId;
-          if (fishId !== undefined && !cast.fightPattern) {
-            cast.fightPattern = fishId === ITEM_IDS.FISH_MINNOW ? 'darting'
-              : fishId === ITEM_IDS.FISH_CARP ? 'surging'
-              : fishId === ITEM_IDS.FISH_GLACIER_TROUT ? 'deep_run' : 'erratic';
-          }
-          const pattern = cast.fightPattern ?? 'darting';
-          const elapsed = now - cast.fightStartedAt;
-          const period = pattern === 'darting' ? 900 : pattern === 'surging' ? 1900 : pattern === 'deep_run' ? 2600 : 1250;
-          const wave = Math.sin((elapsed / period) * Math.PI * 2);
-          const secondary = Math.sin((elapsed / (period * 0.47)) * Math.PI * 2);
-          const amplitude = pattern === 'deep_run' ? 9 : pattern === 'surging' ? 7 : pattern === 'erratic' ? 11 : 5;
-          cast.lineTension = Math.max(0.08, Math.min(1, 0.52 + wave * 0.32 + (pattern === 'erratic' ? secondary * 0.16 : 0)));
-          cast.bobberOffset = Math.round(wave * amplitude + (pattern === 'erratic' ? secondary * 3 : 0));
-          if (now - cast.lastFightUpdateAt >= 500) {
-            cast.lastFightUpdateAt = now;
-            fishingStates.push({ worldName: wName, cast });
-          }
         }
       }
 
@@ -4772,7 +5293,9 @@ export class AuthoritativeWorldStore {
           const interval = getEffectiveMatteragenIntervalMs(engine.typeId, engine.level || 1);
           if (now - (engine.lastHarvestMs || engine.placedAtMs || now) >= interval) {
             engine.isReady = true;
-            engine.storedDrops = rollMatteragenYield(engine.typeId, engine.level || 1);
+            const engineTier = getMatteragenTier(engine.typeId);
+            const filterOverride = this.gameConfig.matteragenFilters?.[engineTier];
+            engine.storedDrops = rollMatteragenYield(engine.typeId, engine.level || 1, filterOverride);
             live.dirty = true;
             enginesChanged = true;
             completedEngines.push({ worldName: wName, tx: engine.x, ty: engine.y });
@@ -5500,8 +6023,9 @@ export class AuthoritativeWorldStore {
           touched = true;
         }
 
-        // 2. Magnet nearby drops within 5 tiles into buffer
+        // 2. Magnet nearby drops within 5 tiles into buffer (skip unstackable fish drops so they retain unique weight/value)
         for (const [dropId, drop] of live.drops.entries()) {
+          if (drop.fishInstanceId || isFishItem(drop.itemId)) continue;
           const dTiles = Math.hypot(
             drop.x / TILE_SIZE - (bfg.x + 0.5),
             drop.y / TILE_SIZE - (bfg.y + 0.5)
@@ -5534,14 +6058,14 @@ export class AuthoritativeWorldStore {
     itemId: number
   ): { ok: true; notice: string } | { ok: false; message: string } {
     const def = getItemDef(itemId);
-    if (!def || def.category !== 'wearable' || !def.wearableSlot) {
-      return { ok: false, message: 'Item is not a wearable cosmetic.' };
+    const slot = getWardrobeSlotForItem(itemId);
+    if (!def || !slot) {
+      return { ok: false, message: 'Item is not a wearable cosmetic or handheld tool.' };
     }
     const owned = account.inventory.find((s) => s.itemId === itemId);
     if (!owned || owned.qty < 1) {
-      return { ok: false, message: 'You do not own that wearable.' };
+      return { ok: false, message: 'You do not own that item.' };
     }
-    const slot = def.wearableSlot;
     if (account.equipped[slot] === itemId) {
       delete account.equipped[slot];
       this.savePlayer(account);

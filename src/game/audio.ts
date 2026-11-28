@@ -120,11 +120,34 @@ class SoundEngine {
   private brownNoiseBuf: AudioBuffer | null = null;
 
   private _muted = false;
+  private userUnlocked = false;
+  private unlockListenersBound = false;
   private themeTimer: number | null = null;
   private themeStep = 0;
   private currentTheme: ThemeMode = 'none';
   private stepFootIndex = 0;
   private lastStepAt = 0;
+
+  constructor() {
+    this.bindUserGestureUnlock();
+  }
+
+  private bindUserGestureUnlock() {
+    if (this.unlockListenersBound || typeof window === 'undefined') return;
+    this.unlockListenersBound = true;
+    const onGesture = () => {
+      this.userUnlocked = true;
+      if (this.ctx && this.ctx.state === 'suspended' && !this._muted) {
+        this.ctx.resume().catch(() => {});
+      }
+      window.removeEventListener('pointerdown', onGesture, true);
+      window.removeEventListener('keydown', onGesture, true);
+      window.removeEventListener('touchstart', onGesture, true);
+    };
+    window.addEventListener('pointerdown', onGesture, { capture: true, passive: true });
+    window.addEventListener('keydown', onGesture, { capture: true, passive: true });
+    window.addEventListener('touchstart', onGesture, { capture: true, passive: true });
+  }
 
   public get muted(): boolean {
     return this._muted;
@@ -141,8 +164,19 @@ class SoundEngine {
     }
   }
 
-  private ensureContext(): AudioContext | null {
+  private ensureContext(fromUserGesture = false): AudioContext | null {
     if (this._muted || typeof window === 'undefined') return null;
+    if (fromUserGesture) {
+      this.userUnlocked = true;
+    } else if (!this.userUnlocked) {
+      const ua = (navigator as unknown as { userActivation?: { hasBeenActive?: boolean } })
+        .userActivation;
+      if (ua?.hasBeenActive) {
+        this.userUnlocked = true;
+      } else {
+        return null;
+      }
+    }
     if (!this.ctx) {
       const AC =
         window.AudioContext ||
@@ -160,6 +194,9 @@ class SoundEngine {
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
+      if (!fromUserGesture && !this.userUnlocked) {
+        return null;
+      }
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
@@ -1279,6 +1316,212 @@ class SoundEngine {
     });
   }
 
+  private fishingWaitTimer: number | null = null;
+  private lastReelRattleAt = 0;
+
+  public startFishingWaitLoop() {
+    this.stopFishingWaitLoop();
+    if (typeof window === 'undefined') return;
+    this.fishingWaitTimer = window.setInterval(() => {
+      if (this._muted) return;
+      // Subtle ambient water lap while waiting for a bite
+      this.playNoiseGrain({
+        noiseType: 'pink',
+        filterType: 'bandpass',
+        freq: 520 + Math.random() * 180,
+        endFreq: 760,
+        q: 2.4,
+        attack: 0.04,
+        duration: 0.16,
+        volume: 0.014,
+      });
+    }, 1650);
+  }
+
+  public stopFishingWaitLoop() {
+    if (this.fishingWaitTimer !== null) {
+      clearInterval(this.fishingWaitTimer);
+      this.fishingWaitTimer = null;
+    }
+  }
+
+  public fishingStrikeAlert() {
+    // Crisp high-visibility STRIKE chime + energetic bobber splash
+    this.fishingBite();
+    this.playResonantVoice({
+      type: 'triangle',
+      freq: 880,
+      endFreq: 1320,
+      attack: 0.004,
+      duration: 0.14,
+      volume: 0.075,
+      cutoff: 3200,
+    });
+    this.playResonantVoice({
+      type: 'sine',
+      freq: 1320,
+      endFreq: 1760,
+      attack: 0.004,
+      duration: 0.15,
+      volume: 0.055,
+      delay: 0.055,
+    });
+  }
+
+  public fishingHookSet() {
+    // Tactile rod set snap + water tug
+    this.playNoiseGrain({
+      noiseType: 'white',
+      filterType: 'bandpass',
+      freq: 1750,
+      endFreq: 950,
+      q: 2.0,
+      duration: 0.09,
+      volume: 0.07,
+    });
+    this.playResonantVoice({
+      type: 'triangle',
+      freq: 420,
+      endFreq: 690,
+      duration: 0.11,
+      volume: 0.07,
+      cutoff: 2100,
+    });
+  }
+
+  public fishingLureStolen() {
+    // Quick descending thief-nibble pluck
+    this.playResonantVoice({
+      type: 'sawtooth',
+      freq: 460,
+      endFreq: 190,
+      duration: 0.16,
+      volume: 0.06,
+      cutoff: 1200,
+    });
+    this.playResonantVoice({
+      type: 'triangle',
+      freq: 260,
+      endFreq: 110,
+      duration: 0.18,
+      volume: 0.055,
+      cutoff: 800,
+      delay: 0.09,
+    });
+  }
+
+  public fishingReelRattle(overlapping: boolean, stress: number, fishRunActive: boolean) {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const minInterval = fishRunActive ? 110 : overlapping ? 155 : 220;
+    if (now - this.lastReelRattleAt < minInterval) return;
+    this.lastReelRattleAt = now;
+
+    if (overlapping) {
+      // Smooth mechanical reel click
+      this.playResonantVoice({
+        type: 'triangle',
+        freq: 760 + stress * 180,
+        endFreq: 920 + stress * 200,
+        duration: 0.028,
+        volume: 0.032,
+        cutoff: 2400,
+      });
+    } else {
+      // Strained line whine during off-target / Fish Run
+      this.playResonantVoice({
+        type: 'sawtooth',
+        freq: fishRunActive ? 540 + stress * 320 : 380 + stress * 200,
+        endFreq: fishRunActive ? 420 : 320,
+        duration: 0.055,
+        volume: fishRunActive ? 0.042 : 0.025,
+        cutoff: 1400,
+      });
+    }
+  }
+
+  public fishingFishRunStart() {
+    // Urgent splashing surge + warning pulse
+    this.playNoiseGrain({
+      noiseType: 'pink',
+      filterType: 'bandpass',
+      freq: 1100,
+      endFreq: 2400,
+      q: 1.6,
+      duration: 0.22,
+      volume: 0.07,
+    });
+    this.playResonantVoice({
+      type: 'sawtooth',
+      freq: 310,
+      endFreq: 620,
+      duration: 0.14,
+      volume: 0.05,
+      cutoff: 1600,
+    });
+  }
+
+  public fishingLineSnap() {
+    // Crisp monofilament snap + low splash
+    this.playNoiseGrain({
+      noiseType: 'white',
+      filterType: 'highpass',
+      freq: 2800,
+      q: 1.5,
+      duration: 0.07,
+      volume: 0.085,
+    });
+    this.playResonantVoice({
+      type: 'sawtooth',
+      freq: 620,
+      endFreq: 130,
+      duration: 0.22,
+      volume: 0.065,
+      cutoff: 1200,
+    });
+  }
+
+  public fishingLandReady() {
+    // Bright positive 2-note chime signaling 100% LAND READY
+    this.playResonantVoice({
+      type: 'sine',
+      freq: 783.99, // G5
+      duration: 0.14,
+      volume: 0.065,
+    });
+    this.playResonantVoice({
+      type: 'sine',
+      freq: 1174.66, // D6
+      duration: 0.2,
+      volume: 0.07,
+      delay: 0.07,
+    });
+  }
+
+  public fishingCatchFanfare() {
+    // Celebratory 4-note catch fanfare + splash
+    this.playNoiseGrain({
+      noiseType: 'pink',
+      filterType: 'bandpass',
+      freq: 900,
+      endFreq: 1900,
+      q: 1.8,
+      duration: 0.16,
+      volume: 0.055,
+    });
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((f, idx) => {
+      this.playResonantVoice({
+        type: 'triangle',
+        freq: f,
+        endFreq: f * 1.01,
+        duration: 0.2,
+        volume: 0.065 - idx * 0.005,
+        cutoff: 2800,
+        delay: idx * 0.065,
+      });
+    });
+  }
+
   public reelTick(tension = 0.3) {
     const pitch = 780 + Math.min(1, Math.max(0, tension)) * 640;
     this.playResonantVoice({
@@ -1333,6 +1576,7 @@ class SoundEngine {
   }
 
   public unlock() {
+    this.ensureContext(true);
     const chord = [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6
     chord.forEach((f, idx) => {
       this.playResonantVoice({
@@ -1378,6 +1622,7 @@ class SoundEngine {
   }
 
   public uiClick() {
+    this.ensureContext(true);
     // Subtle wooden/tactile UI tap (warm, non-piercing)
     this.playResonantVoice({
       type: 'sine',
@@ -1643,3 +1888,47 @@ class SoundEngine {
 }
 
 export const soundEngine = new SoundEngine();
+
+export function createFishingAudioHooks() {
+  return {
+    onCastStart: () => {
+      soundEngine.castRod();
+    },
+    onWaitLoopStart: () => {
+      soundEngine.startFishingWaitLoop();
+    },
+    onWaitLoopStop: () => {
+      soundEngine.stopFishingWaitLoop();
+    },
+    onStrikeAppear: () => {
+      soundEngine.fishingStrikeAlert();
+    },
+    onHookSuccess: () => {
+      soundEngine.fishingHookSet();
+    },
+    onLureStolen: () => {
+      soundEngine.fishingLureStolen();
+    },
+    onReelStateChange: (info: {
+      overlapping: boolean;
+      stress: number;
+      fishRunActive: boolean;
+      catchProgress: number;
+    }) => {
+      soundEngine.fishingReelRattle(info.overlapping, info.stress, info.fishRunActive);
+    },
+    onFishRunStart: () => {
+      soundEngine.fishingFishRunStart();
+    },
+    onLineSnapOrEscape: () => {
+      soundEngine.fishingLineSnap();
+    },
+    onLandReady: () => {
+      soundEngine.fishingLandReady();
+    },
+    onCatchLanded: () => {
+      soundEngine.fishingCatchFanfare();
+    },
+  };
+}
+

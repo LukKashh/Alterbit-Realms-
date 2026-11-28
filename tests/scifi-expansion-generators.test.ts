@@ -307,15 +307,17 @@ test('Enhanced Matteragen Generator PNG textures map cleanly to Tiers I-V and fi
     assert.equal(isEnhancedGeneratorItem(id), true);
     assert.equal(MATTERAGEN_SPRITE_ASSETS[id], assetPath);
     assert.equal(CATALOG[id].transparent, true, `Generator ${id} should be transparent for clean silhouette`);
+    assert.equal(getTileJoinGroup(id, 'fg'), null, `Generator ${id} must never seam-blend with adjacent blocks`);
     const diskPath = path.join(process.cwd(), 'public', assetPath.replace(/^\/+/, ''));
     assert.equal(fs.existsSync(diskPath), true, `Asset file must exist at ${diskPath}`);
   }
 
-  const fitSquare = computeTileFitRect(960, 1020, 60);
-  assert.equal(fitSquare.dh, 60);
-  assert.equal(fitSquare.dy, 0);
-  assert.ok(fitSquare.dw >= 56 && fitSquare.dw <= 60);
-  assert.ok(fitSquare.dx >= 0 && fitSquare.dx + fitSquare.dw <= 60);
+  // Uniform 1:1 aspect ratio preservation (never stretches non-uniformly)
+  const fitNearSquare = computeTileFitRect(960, 1020, 240);
+  assert.equal(fitNearSquare.dh, 240);
+  assert.equal(fitNearSquare.dy, 0);
+  assert.equal(fitNearSquare.dw, Math.round((960 * 240) / 1020));
+  assert.equal(fitNearSquare.dx, Math.floor((240 - fitNearSquare.dw) / 2));
 
   const fitTall = computeTileFitRect(500, 1000, 60);
   assert.equal(fitTall.dh, 60);
@@ -323,3 +325,52 @@ test('Enhanced Matteragen Generator PNG textures map cleanly to Tiers I-V and fi
   assert.equal(fitTall.dx, 15);
   assert.equal(fitTall.dy, 0);
 });
+
+test('7 new Pickaxes, 6 new Fishing Rods, and retired items comply with Catalogue & Admin only rules', () => {
+  const pickaxes = [
+    [ITEM_IDS.WOODEN_BRANCHAXE, 'Wooden Branchaxe'],
+    [ITEM_IDS.STONETIP_PICKAXE, 'Stonetip Pickaxe'],
+    [ITEM_IDS.COOPER_PICKAXE, 'Cooper Pickaxe'],
+    [ITEM_IDS.IRON_PICKAXE, 'Iron Pickaxe'],
+    [ITEM_IDS.TITANIUM_PICKAXE, 'Titanium Pickaxe'],
+    [ITEM_IDS.CRSTALIC_PICKAXE, 'Crstalic Pickaxe'],
+    [ITEM_IDS.UNIVERSIUM_PICKAXE, 'Universium Pickaxe'],
+  ] as const;
+
+  for (const [id, expectedName] of pickaxes) {
+    const def = CATALOG[id];
+    assert.ok(def, `Pickaxe ${id} (${expectedName}) must exist in CATALOG`);
+    assert.equal(def.name, expectedName);
+    assert.equal(def.category, 'tool');
+    assert.equal(def.toolKind, 'pickaxe');
+    assert.ok((def.maxDurability ?? 0) > 0);
+  }
+
+  const rods = [
+    [ITEM_IDS.TOY_OF_A_ROD, 'Toy of a Rod', 1],
+    [ITEM_IDS.RUSTY_DUSTY_ROD, 'Rusty&Dusty Rod', 2],
+    [ITEM_IDS.HOBBYIST_FISHING_ROD, 'Hobbyist Fishing Rod', 3],
+    [ITEM_IDS.COMPETITIVE_FISHING_ROD, 'Competitive Fishing Rod', 4],
+    [ITEM_IDS.REINFORCED_STRONGMAN_ROD, 'Reinforced Strongman Rod', 5],
+    [ITEM_IDS.UNIVERSAL_MASTER_ROD, 'Universal Master Rod', 6],
+  ] as const;
+
+  for (const [id, expectedName, expectedRodType] of rods) {
+    const def = CATALOG[id];
+    assert.ok(def, `Rod ${id} (${expectedName}) must exist in CATALOG`);
+    assert.equal(def.name, expectedName);
+    assert.equal(def.category, 'tool');
+    assert.equal(def.toolKind, 'rod');
+    assert.equal(def.rodType, expectedRodType);
+  }
+
+  // Retired items must be absent from CATALOG
+  const retiredIds = [101, 102, 121, 122, 123, 150, 151, 152, 220, 221, 222, 223, 224, 230, 231, 232];
+  for (const retiredId of retiredIds) {
+    assert.equal(CATALOG[retiredId], undefined, `Retired item ${retiredId} must be purged from CATALOG`);
+  }
+
+  const check = validateCatalogReferences();
+  assert.equal(check.valid, true, `Catalog validation failed: ${check.warnings.join('; ')}`);
+});
+

@@ -17,6 +17,11 @@ import type { EquippedWearables } from './pixelArt.ts';
 import type { BuffType, PlayerStatKey } from './catalog.ts';
 import type { GameConfig } from './config.ts';
 import type { FluidDelta, LiquidPoolInfo } from './fluids.ts';
+import type {
+  FishSizeTier,
+  FishingBitePayload,
+  FishingModifiers,
+} from './fishing.ts';
 
 export type UserRole = 'player' | 'admin';
 
@@ -29,6 +34,16 @@ export interface InventorySlot {
   rodInstanceId?: string;
   /** Persisted individual rod upgrade level (1–3). */
   rodUpgradeLevel?: 1 | 2 | 3;
+  /** Stable identity for an individual caught fish instance (always unstackable: qty = 1). */
+  fishInstanceId?: string;
+  /** Exact individual fish weight in grams (e.g. 420 -> "420 g", 14650 -> "14.65 kg"). */
+  fishWeightGrams?: number;
+  /** Rolled size tier for this specific fish catch. */
+  fishSizeTier?: FishSizeTier;
+  /** Effective fishing depth (1..6) where this fish was landed. */
+  caughtDepth?: number;
+  /** Individual appraised catch gem value for this specific fish weight & species. */
+  fishGemValue?: number;
 }
 
 export interface ActiveBuff {
@@ -49,14 +64,16 @@ export interface FishingCastState {
   bobberTy: number;
   fluidType: 1 | 2;
   depthTier: LiquidPoolInfo['depthTier'];
-  depthLevel?: number;
+  depthLevel: number;
+  waterColumnDepth: number;
+  rodItemId: number;
+  baitItemId: number;
   biting: boolean;
   startedAt: number;
   pullProgress?: number;
   lineTension?: number;
   bobberOffset?: number;
   fightPattern?: FishFightPattern;
-
   zoneId?: string;
 }
 
@@ -93,6 +110,17 @@ export interface WorldDrop {
   x: number;
   y: number;
   isGem?: boolean;
+  droppedByPlayerId?: string;
+  pickupUnlockAt?: number;
+  durability?: number;
+  maxDurability?: number;
+  rodInstanceId?: string;
+  rodUpgradeLevel?: 1 | 2 | 3;
+  fishInstanceId?: string;
+  fishWeightGrams?: number;
+  fishSizeTier?: FishSizeTier;
+  caughtDepth?: number;
+  fishGemValue?: number;
 }
 
 export interface RemotePlayerState {
@@ -308,6 +336,7 @@ export type ClientMessagePayload =
   | { type: 'claim_achievement'; achievementId: string }
   | { type: 'toggle_favorite_world'; worldName: string }
   | { type: 'chat'; text: string }
+  | { type: 'chat_typing'; isTyping: boolean }
   | { type: 'list_worlds' }
   | { type: 'update_game_config'; config: GameConfig }
   | {
@@ -330,11 +359,13 @@ export type ClientMessagePayload =
       gems?: number;
       slotIndex?: number;
       rodInstanceId?: string;
+      fishInstanceId?: string;
       tx?: number;
       ty?: number;
       tx2?: number;
       ty2?: number;
       layer?: 'fg' | 'bg' | 'both';
+      inventoryLayer?: 'backpack' | 'wardrobe' | 'all';
     }
   | { type: 'use_consumable'; itemId: number }
   | { type: 'exit_mine_shaft' }
@@ -352,15 +383,32 @@ export type ClientMessagePayload =
       ty: number;
       action: 'toggle' | 'withdraw';
     }
-  | { type: 'cast_fishing'; tx: number; ty: number; rodItemId: number }
-
+  | { type: 'cast_fishing'; tx: number; ty: number; rodItemId: number; baitItemId: number }
+  | { type: 'fishing_hook' }
+  | {
+      type: 'fishing_complete';
+      outcome: 'landed' | 'escaped' | 'line_snap' | 'lure_stolen' | 'missed_strike' | 'cancelled';
+    }
   | { type: 'upgrade_fishing_rod'; rodInstanceId: string }
   | { type: 'upgrade_matteragen'; tx: number; ty: number }
   | { type: 'claim_matteragen'; tx: number; ty: number }
   | { type: 'unlock_worldcore_furnace' }
   | { type: 'unlock_worldcore_vaultbox'; tx: number; ty: number }
   | { type: 'inspect_player'; targetPlayerId: string }
-  | { type: 'trash_inventory_item'; itemId: number; qty?: number; rodInstanceId?: string }
+  | {
+      type: 'trash_inventory_item';
+      itemId: number;
+      qty?: number;
+      rodInstanceId?: string;
+      fishInstanceId?: string;
+    }
+  | {
+      type: 'drop_inventory_item';
+      itemId: number;
+      qty?: number;
+      rodInstanceId?: string;
+      fishInstanceId?: string;
+    }
   | {
       type: 'configure_vaultbox';
       tx: number;
@@ -370,6 +418,8 @@ export type ClientMessagePayload =
       qty?: number;
       slotIndex?: number;
       invIndex?: number;
+      rodInstanceId?: string;
+      fishInstanceId?: string;
     }
   | { type: 'reel_fishing' }
   | {
@@ -568,11 +618,46 @@ export type ServerMessage =
   | { type: 'world_xp_updated'; worldName: string; worldXp: number; worldLevel: number; coreTokens?: number; hasFurnaceExpansion?: boolean; hasVaultboxExpansion?: boolean }
   | { type: 'player_teleported'; tx: number; ty: number; notice?: string }
   | { type: 'chat_message'; message: ChatMessage }
+  | { type: 'player_typing'; playerId: string; isTyping: boolean }
   | { type: 'worlds_list'; worlds: WorldSummary[] }
-  | { type: 'fishing_started'; cast: FishingCastState }
-  | { type: 'fishing_bite'; playerId: string; bobberTx: number; bobberTy: number; depthTier: LiquidPoolInfo['depthTier'] }
-  | { type: 'fishing_progress'; playerId: string; progress: number; lineTension: number; bobberOffset: number; fightPattern: FishFightPattern }
-  | { type: 'fishing_ended'; playerId: string; caughtItemId?: number; caughtName?: string; depthTier?: LiquidPoolInfo['depthTier'] }
+  | {
+      type: 'fishing_started';
+      cast: FishingCastState;
+      modifiers?: FishingModifiers;
+      waitDurationSec?: number;
+      bitePayload?: FishingBitePayload;
+    }
+  | {
+      type: 'fishing_bite';
+      playerId: string;
+      bobberTx: number;
+      bobberTy: number;
+      depthTier: LiquidPoolInfo['depthTier'];
+      effectiveDepth?: number;
+      bitePayload?: FishingBitePayload;
+      modifiers?: FishingModifiers;
+    }
+  | {
+      type: 'fishing_progress';
+      playerId: string;
+      progress: number;
+      lineTension: number;
+      bobberOffset: number;
+      fightPattern: FishFightPattern;
+    }
+  | {
+      type: 'fishing_ended';
+      playerId: string;
+      caughtItemId?: number;
+      caughtName?: string;
+      depthTier?: LiquidPoolInfo['depthTier'];
+      weightGrams?: number;
+      sizeTier?: FishSizeTier;
+      caughtDepth?: number;
+      gemValue?: number;
+      isInstantCatch?: boolean;
+      reason?: string;
+    }
   | { type: 'exchange_updated'; exchange: ExchangeSnapshot }
   | { type: 'mine_shaft_expired'; worldName: string; message: string }
   | {
@@ -1024,7 +1109,7 @@ export class GameSocketClient {
   }
 
   private trackPendingAck(msg: ClientMessage) {
-    if (!msg.ackId || msg.type === 'hello' || msg.type === 'ping') return;
+    if (!msg.ackId || msg.type === 'hello' || msg.type === 'ping' || msg.type === 'chat_typing') return;
     this.pendingAcks.set(msg.ackId, {
       type: msg.type,
       sentAt: Date.now(),
@@ -1241,7 +1326,8 @@ export class GameSocketClient {
       prepared.type !== 'ping' &&
       prepared.type !== 'hello' &&
       prepared.type !== 'join_world' &&
-      prepared.type !== 'presence_state'
+      prepared.type !== 'presence_state' &&
+      prepared.type !== 'chat_typing'
     ) {
       this.pendingQueue.push({ msg: prepared, queuedAt: Date.now() });
       if (this.pendingQueue.length > 32) {

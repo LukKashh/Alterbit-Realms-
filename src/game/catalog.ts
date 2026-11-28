@@ -16,7 +16,7 @@ export type CollisionType = 'none' | 'solid' | 'platform';
 
 export type ItemRarity = 'common' | 'uncommon' | 'rare' | 'epic';
 
-export type WearableSlot = 'head' | 'face' | 'back' | 'torso' | 'hair' | 'legs' | 'feet';
+export type WearableSlot = 'head' | 'face' | 'back' | 'torso' | 'hair' | 'hand' | 'legs' | 'feet';
 
 export type ToolKind = 'fist' | 'wrench' | 'pickaxe' | 'rod' | 'hoe';
 
@@ -88,7 +88,10 @@ export interface ItemDefinition {
   repairMaterialId?: number;
   repairQty?: number;
   buffEffect?: BuffEffect;
-  farmableTier?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+  farmableTier?: 1 | 2 | 3 | 4 | 5;
+  fuelCellVolume?: 1 | 2 | 3 | 4 | 5;
+  baitIntendedDepth?: 1 | 2 | 3 | 4 | 5 | 6;
+  fishDepth?: 1 | 2 | 3 | 4 | 5 | 6;
   seedMedium?: 'pot' | 'plowed_soil';
   worldXpValue?: number;
   cropSellAlterbits?: number;
@@ -104,14 +107,9 @@ export const ITEM_IDS = {
   WRENCH: 2,
   BG_SKY: 3,
 
-  // Abyssal Bedrock (10) & Entrance Portal (100) & Locks & Vending
+  // Abyssal Bedrock (10) & Entrance Portal (100) & World Core & Vending
   BEDROCK: 10,
   ENTRANCE_PORTAL: 100,
-  WORLD_LOCK: 101,
-  SMALL_LOCK: 102, // Legacy lock item retained for old saves only
-  MICRO_SHARE_LOCK: 150,
-  SMALL_SHARE_LOCK: 151,
-  COVER_SHARE_LOCK: 152,
   WORLD_CORE: 153,
   LANDLORD_NPC: 154,
   WORLD_BLAST: 155,
@@ -125,23 +123,24 @@ export const ITEM_IDS = {
   ACID_SOURCE: 111,
   BOUNCE_PAD: 112,
 
-  // Machines & Expeditions (120..129)
+  // Machines (120)
   STONE_FURNACE: 120,
-  BFG_COLLECTOR: 121,
-  EXCHANGE_TERMINAL: 122,
-  MINING_SCROLL: 123,
 
-  // Pickaxes, Hoe & Fishing Rods (130..140)
-  STONE_PICKAXE: 130,
-  IRON_PICKAXE: 131,
-  CRYSTAL_PICKAXE: 132,
+  // 7 Tiered Pickaxes, Farming Hoe & 6 Tiered Fishing Rods (130..143)
+  WOODEN_BRANCHAXE: 130,
+  STONETIP_PICKAXE: 131,
+  COOPER_PICKAXE: 132,
   FARMING_HOE: 133,
-  BAMBOO_ROD: 135,
-  ANGLER_ROD: 136,
-  FISHING_ROD_III: 137,
-  FISHING_ROD_IV: 138,
-  FISHING_ROD_V: 139,
-  FISHING_ROD_VI: 140,
+  IRON_PICKAXE: 134,
+  TOY_OF_A_ROD: 135,
+  RUSTY_DUSTY_ROD: 136,
+  HOBBYIST_FISHING_ROD: 137,
+  COMPETITIVE_FISHING_ROD: 138,
+  REINFORCED_STRONGMAN_ROD: 139,
+  UNIVERSAL_MASTER_ROD: 140,
+  TITANIUM_PICKAXE: 141,
+  CRSTALIC_PICKAXE: 142,
+  UNIVERSIUM_PICKAXE: 143,
 
   // Exclusive Mining Materials & Ingots (200..219)
   COAL_FUEL: 200,
@@ -154,15 +153,41 @@ export const ITEM_IDS = {
   CRYSTAL_INGOT: 212,
   OBSIDIAN_INGOT: 213,
 
-  // Fishing Catches & Culinary Buff Foods (220..239)
-  FISH_MINNOW: 220,
-  FISH_CARP: 221,
-  FISH_GLACIER_TROUT: 222,
-  FISH_SLIMEFIN: 223,
-  STARTER_BAIT: 224,
-  BUFF_GLACIER_FILLET: 230,
-  BUFF_MINER_CHOWDER: 231,
-  BUFF_LUCK_BROTH: 232,
+  // 12 Depth-Tiered Fishing Baits & Lures (240..251 — 2 per Depth D1..D6)
+  BAIT_D1_EARTHWORM: 240,
+  BAIT_D1_GOLDEN_CRICKET: 241,
+  BAIT_D2_MINNOW_JIG: 242,
+  BAIT_D2_SHIMMER_SPINNER: 243,
+  BAIT_D3_SAND_SHRIMP: 244,
+  BAIT_D3_EMERALD_SPOON: 245,
+  BAIT_D4_SQUID_STRIP: 246,
+  BAIT_D4_LUMINOUS_PLUG: 247,
+  BAIT_D5_LANTERN_GRUB: 248,
+  BAIT_D5_ABYSSAL_CRANK: 249,
+  BAIT_D6_VIPERFISH_CHUNK: 250,
+  BAIT_D6_CELESTIAL_LURE: 251,
+
+  // 20 Real-World Depth-Based Fish Species (260..279 — D1:3, D2:2, D3:2, D4:5, D5:4, D6:4)
+  FISH_BLUEGILL: 260,
+  FISH_YELLOW_PERCH: 261,
+  FISH_RAINBOW_TROUT: 262,
+  FISH_ATLANTIC_MACKEREL: 263,
+  FISH_RED_SNAPPER: 264,
+  FISH_MAHI_MAHI: 265,
+  FISH_YELLOWFIN_TUNA: 266,
+  FISH_ATLANTIC_COD: 267,
+  FISH_PACIFIC_HALIBUT: 268,
+  FISH_SWORDFISH: 269,
+  FISH_OPAH: 270,
+  FISH_GIANT_OARFISH: 271,
+  FISH_SABLEFISH: 272,
+  FISH_FANGTOOTH: 273,
+  FISH_BLACK_SWALLOWER: 274,
+  FISH_DEEP_SEA_ANGLERFISH: 275,
+  FISH_BLOBFISH: 276,
+  FISH_VAMPIRE_SQUID: 277,
+  FISH_FRILLED_SHARK: 278,
+  FISH_COELACANTH: 279,
 
   // Wearables & Cosmetics (401..413)
   WEAR_GOLD_CROWN: 401,
@@ -362,173 +387,32 @@ export const ITEM_IDS = {
   VAULTBOX: 557,
   PLOWED_DIRT_SOIL: 558,
 
-  // 40 Dedicated Progressive Construction & Luxury Building Blocks (900..939)
-  BLOCK_T1_CLAY_SOIL: 900,
-  BLOCK_T1_PACKED_EARTH: 901,
-  BLOCK_T1_NATURAL_LOG: 902,
-  BLOCK_T1_WOOD_PLANK: 903,
-  BLOCK_T1_REINFORCED_TIMBER: 904,
-  BLOCK_T2_QUARRY_STONE: 905,
-  BLOCK_T2_CHISELED_STONE: 906,
-  BLOCK_T2_FIRED_BRICK: 907,
-  BLOCK_T2_PATTERNED_BRICK: 908,
-  BLOCK_T2_STONE_PAVER: 909,
-  BLOCK_T3_SMOOTH_BASALT: 910,
-  BLOCK_T3_VEINED_GRANITE: 911,
-  BLOCK_T3_GLAZED_CERAMIC: 912,
-  BLOCK_T3_CERAMIC_MOSAIC: 913,
-  BLOCK_T3_POLISHED_TERRAZZO: 914,
-  BLOCK_T4_RAW_IRON: 915,
-  BLOCK_T4_RIVETED_IRON: 916,
-  BLOCK_T4_STAINLESS_STEEL: 917,
-  BLOCK_T4_FLUTED_BRASS: 918,
-  BLOCK_T4_ENGRAVED_BRONZE: 919,
-  BLOCK_T5_CLEAR_GLASS: 920,
-  BLOCK_T5_FROSTED_GLASS: 921,
-  BLOCK_T5_BEVELED_CRYSTAL: 922,
-  BLOCK_T5_STAINED_GLASS: 923,
-  BLOCK_T5_PRISMATIC_QUARTZ: 924,
-  BLOCK_T6_POLISHED_PINE: 925,
-  BLOCK_T6_STRIPED_TEAK: 926,
-  BLOCK_T6_RICH_MAHOGANY: 927,
-  BLOCK_T6_EBONY_TIMBER: 928,
-  BLOCK_T6_AMBER_WOOD: 929,
-  BLOCK_T7_CARRARA_MARBLE: 930,
-  BLOCK_T7_NERO_MARQUINA: 931,
-  BLOCK_T7_MALACHITE_SLAB: 932,
-  BLOCK_T7_LAPIS_LAZULI: 933,
-  BLOCK_T7_IMPERIAL_JADE: 934,
-  BLOCK_T8_14K_GOLD: 935,
-  BLOCK_T8_24K_GOLD: 936,
-  BLOCK_T8_PLATINUM_LATTICE: 937,
-  BLOCK_T8_DIAMOND_OBSIDIAN: 938,
-  BLOCK_T8_IMPERIAL_MONOLITH: 939,
-
-  // Legacy aliases
-  FARM_SUGAR_CANE: 900,
-  FARM_PEPPER_BUSH: 901,
-  FARM_BOUNTY_WHEAT: 902,
-  FARM_GLOW_SHROOM: 903,
-  FARM_BAMBOO_SHOOT: 904,
-  FARM_HONEY_COMB: 905,
-  FARM_PINBALL_BUMPER: 906,
-  FARM_VENUS_TRAP: 907,
-  FARM_BLACKROCK_GEM: 908,
-  FARM_GOLD_TREASURE: 909,
-  FARM_CHANDELIER: 910,
-  FARM_LASER_GRID: 911,
-  FARM_SORCERER_ORB: 912,
-  FARM_EMERALD_GEODE: 913,
-  FARM_SUNSTONE_PILLAR: 914,
-  FARM_FROST_LOTUS: 915,
-  FARM_STARLIGHT_PRISM: 916,
-  FARM_DRAGON_HOARD: 917,
-  FARM_AETHER_REACTOR: 918,
-  FARM_CELESTIAL_MONOLITH: 919,
-  FARM_CRYSTAL_BLOSSOM: 920,
-  FARM_MAGMA_ROSE: 921,
-  FARM_SHADOW_TENDRIL: 922,
-  FARM_PLASMA_ORCHID: 923,
-  FARM_PRISM_SHARD: 924,
-  FARM_THUNDER_CACTUS: 925,
-  FARM_VOID_LILY: 926,
-  FARM_HYPERION_BULB: 927,
-  FARM_SOLARIUM_BLOOM: 928,
-  FARM_CHRONO_FERN: 929,
-  FARM_NEBULA_SPORE: 930,
-  FARM_DARK_MATTER_CORE: 931,
-  FARM_PULSAR_BLOSSOM: 932,
-  FARM_SUPERNOVA_FRUIT: 933,
-  FARM_TITAN_THORN: 934,
-  FARM_QUANTUM_VINE: 935,
-  FARM_ASTRAL_CHRYSALIS: 936,
-  FARM_GENESIS_SEEDLING: 937,
-  FARM_INFINITY_LOTUS: 938,
-  FARM_OMEGA_MONOLITH: 939,
-
-  // Matching 40 Progressive Construction Seeds (950..989)
-  SEED_T1_CLAY_SOIL: 950,
-  SEED_T1_PACKED_EARTH: 951,
-  SEED_T1_NATURAL_LOG: 952,
-  SEED_T1_WOOD_PLANK: 953,
-  SEED_T1_REINFORCED_TIMBER: 954,
-  SEED_T2_QUARRY_STONE: 955,
-  SEED_T2_CHISELED_STONE: 956,
-  SEED_T2_FIRED_BRICK: 957,
-  SEED_T2_PATTERNED_BRICK: 958,
-  SEED_T2_STONE_PAVER: 959,
-  SEED_T3_SMOOTH_BASALT: 960,
-  SEED_T3_VEINED_GRANITE: 961,
-  SEED_T3_GLAZED_CERAMIC: 962,
-  SEED_T3_CERAMIC_MOSAIC: 963,
-  SEED_T3_POLISHED_TERRAZZO: 964,
-  SEED_T4_RAW_IRON: 965,
-  SEED_T4_RIVETED_IRON: 966,
-  SEED_T4_STAINLESS_STEEL: 967,
-  SEED_T4_FLUTED_BRASS: 968,
-  SEED_T4_ENGRAVED_BRONZE: 969,
-  SEED_T5_CLEAR_GLASS: 970,
-  SEED_T5_FROSTED_GLASS: 971,
-  SEED_T5_BEVELED_CRYSTAL: 972,
-  SEED_T5_STAINED_GLASS: 973,
-  SEED_T5_PRISMATIC_QUARTZ: 974,
-  SEED_T6_POLISHED_PINE: 975,
-  SEED_T6_STRIPED_TEAK: 976,
-  SEED_T6_RICH_MAHOGANY: 977,
-  SEED_T6_EBONY_TIMBER: 978,
-  SEED_T6_AMBER_WOOD: 979,
-  SEED_T7_CARRARA_MARBLE: 980,
-  SEED_T7_NERO_MARQUINA: 981,
-  SEED_T7_MALACHITE_SLAB: 982,
-  SEED_T7_LAPIS_LAZULI: 983,
-  SEED_T7_IMPERIAL_JADE: 984,
-  SEED_T8_14K_GOLD: 985,
-  SEED_T8_24K_GOLD: 986,
-  SEED_T8_PLATINUM_LATTICE: 987,
-  SEED_T8_DIAMOND_OBSIDIAN: 988,
-  SEED_T8_IMPERIAL_MONOLITH: 989,
-
-  // Legacy seed aliases
-  SEED_FARM_SUGAR_CANE: 950,
-  SEED_FARM_PEPPER_BUSH: 951,
-  SEED_FARM_BOUNTY_WHEAT: 952,
-  SEED_FARM_GLOW_SHROOM: 953,
-  SEED_FARM_BAMBOO_SHOOT: 954,
-  SEED_FARM_HONEY_COMB: 955,
-  SEED_FARM_PINBALL_BUMPER: 956,
-  SEED_FARM_VENUS_TRAP: 957,
-  SEED_FARM_BLACKROCK_GEM: 958,
-  SEED_FARM_GOLD_TREASURE: 959,
-  SEED_FARM_CHANDELIER: 960,
-  SEED_FARM_LASER_GRID: 961,
-  SEED_FARM_SORCERER_ORB: 962,
-  SEED_FARM_EMERALD_GEODE: 963,
-  SEED_FARM_SUNSTONE_PILLAR: 964,
-  SEED_FARM_FROST_LOTUS: 965,
-  SEED_FARM_STARLIGHT_PRISM: 966,
-  SEED_FARM_DRAGON_HOARD: 967,
-  SEED_FARM_AETHER_REACTOR: 968,
-  SEED_FARM_CELESTIAL_MONOLITH: 969,
-  SEED_FARM_CRYSTAL_BLOSSOM: 970,
-  SEED_FARM_MAGMA_ROSE: 971,
-  SEED_FARM_SHADOW_TENDRIL: 972,
-  SEED_FARM_PLASMA_ORCHID: 973,
-  SEED_FARM_PRISM_SHARD: 974,
-  SEED_FARM_THUNDER_CACTUS: 975,
-  SEED_FARM_VOID_LILY: 976,
-  SEED_FARM_HYPERION_BULB: 977,
-  SEED_FARM_SOLARIUM_BLOOM: 978,
-  SEED_FARM_CHRONO_FERN: 979,
-  SEED_FARM_NEBULA_SPORE: 980,
-  SEED_FARM_DARK_MATTER_CORE: 981,
-  SEED_FARM_PULSAR_BLOSSOM: 982,
-  SEED_FARM_SUPERNOVA_FRUIT: 983,
-  SEED_FARM_TITAN_THORN: 984,
-  SEED_FARM_QUANTUM_VINE: 985,
-  SEED_FARM_ASTRAL_CHRYSALIS: 986,
-  SEED_FARM_GENESIS_SEEDLING: 987,
-  SEED_FARM_INFINITY_LOTUS: 988,
-  SEED_FARM_OMEGA_MONOLITH: 989,
+  // 25 Generator-Themed Fuel Cell Farmablocks (1200..1224): 5 Matteragen Tiers × 5 Volume States
+  FUELCELL_T1_V1: 1200,
+  FUELCELL_T1_V2: 1201,
+  FUELCELL_T1_V3: 1202,
+  FUELCELL_T1_V4: 1203,
+  FUELCELL_T1_V5: 1204,
+  FUELCELL_T2_V1: 1205,
+  FUELCELL_T2_V2: 1206,
+  FUELCELL_T2_V3: 1207,
+  FUELCELL_T2_V4: 1208,
+  FUELCELL_T2_V5: 1209,
+  FUELCELL_T3_V1: 1210,
+  FUELCELL_T3_V2: 1211,
+  FUELCELL_T3_V3: 1212,
+  FUELCELL_T3_V4: 1213,
+  FUELCELL_T3_V5: 1214,
+  FUELCELL_T4_V1: 1215,
+  FUELCELL_T4_V2: 1216,
+  FUELCELL_T4_V3: 1217,
+  FUELCELL_T4_V4: 1218,
+  FUELCELL_T4_V5: 1219,
+  FUELCELL_T5_V1: 1220,
+  FUELCELL_T5_V2: 1221,
+  FUELCELL_T5_V3: 1222,
+  FUELCELL_T5_V4: 1223,
+  FUELCELL_T5_V5: 1224,
 
   // Fresh Greens Vendor Crop Seeds (1000..1005), Crop Blocks (1010..1015), and Harvested Crops (1020..1025)
   CROP_SEED_RADISH: 1000,
@@ -888,121 +772,135 @@ export const CATALOG: Record<number, ItemDefinition> = {
     drops: [],
     colorPrimary: '#727b88', colorSecondary: '#3b424d', colorAccent: '#ff963b',
   },
-  [ITEM_IDS.BFG_COLLECTOR]: {
-    id: ITEM_IDS.BFG_COLLECTOR, key: 'bfg_collector', name: 'BFG Auto-Collector',
-    description: 'Automated farm extractor for locked worlds. Harvests mature trees within 3 tiles and pulls nearby drops into storage.',
-    category: 'interactive', rarity: 'epic', stackLimit: 20,
-    collision: 'solid', breakable: true, hardness: 6,
-    placeable: true, tradeable: true, gemValue: 0, xpValue: 25,
-    drops: [{ itemId: ITEM_IDS.BFG_COLLECTOR, chance: 1, minQty: 1, maxQty: 1 }],
-    colorPrimary: '#4794d4', colorSecondary: '#1c3e61', colorAccent: '#78f5c8',
-  },
-  [ITEM_IDS.EXCHANGE_TERMINAL]: {
-    id: ITEM_IDS.EXCHANGE_TERMINAL, key: 'exchange_terminal', name: 'Exchange Terminal',
-    description: 'Place in any buildable world and wrench to open the Global World Lock Exchange.',
-    category: 'interactive', rarity: 'rare', stackLimit: 25,
-    collision: 'solid', breakable: true, hardness: 5,
-    placeable: true, tradeable: true, gemValue: 0, xpValue: 12,
-    drops: [{ itemId: ITEM_IDS.EXCHANGE_TERMINAL, chance: 1, minQty: 1, maxQty: 1 }],
-    colorPrimary: '#f2b738', colorSecondary: '#2d4b6e', colorAccent: '#8cf7ee',
-  },
-  [ITEM_IDS.MINING_SCROLL]: {
-    id: ITEM_IDS.MINING_SCROLL, key: 'mining_scroll', name: 'Mining Shaft Scroll',
-    description: 'Activate to open a private 50×150 Mining Shaft expedition rich in Coal, Copper, Iron, Crystal, and Obsidian veins.',
-    category: 'consumable', rarity: 'uncommon', stackLimit: 50,
+  [ITEM_IDS.WOODEN_BRANCHAXE]: {
+    id: ITEM_IDS.WOODEN_BRANCHAXE, key: 'wooden_branchaxe', name: 'Wooden Branchaxe',
+    description: 'Tier 1 improvised timber branchaxe bound with natural twine (1× Mining Power, 60 Durability).',
+    category: 'tool', rarity: 'common', stackLimit: 1,
     collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 0, xpValue: 5,
-    colorPrimary: '#e8d4a3', colorSecondary: '#8c663b', colorAccent: '#78e3ff',
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 2,
+    wearableSlot: 'hand', toolKind: 'pickaxe', toolPower: 1, maxDurability: 60,
+    repairMaterialId: ITEM_IDS.GP_WOOD_BLOCK, repairQty: 2,
+    colorPrimary: '#9c6b3b', colorSecondary: '#5c3c1e', colorAccent: '#cfa36e',
   },
-  [ITEM_IDS.STONE_PICKAXE]: {
-    id: ITEM_IDS.STONE_PICKAXE, key: 'stone_pickaxe', name: 'Stone Pickaxe',
-    description: '2× mining power against stone & ore veins (120 Durability). Repair at any Stone Furnace.',
+  [ITEM_IDS.STONETIP_PICKAXE]: {
+    id: ITEM_IDS.STONETIP_PICKAXE, key: 'stonetip_pickaxe', name: 'Stonetip Pickaxe',
+    description: 'Tier 2 chipped flint & quarry stone pickaxe lashed to an ash handle (2× Mining Power, 90 Durability).',
     category: 'tool', rarity: 'common', stackLimit: 1,
     collision: 'none', breakable: false, hardness: 0,
     placeable: false, tradeable: true, gemValue: 0, xpValue: 4,
-    toolKind: 'pickaxe', toolPower: 2, maxDurability: 120,
-    repairMaterialId: ITEM_IDS.GP_ROCK, repairQty: 4,
-    colorPrimary: '#9aa4b2', colorSecondary: '#6b4222', colorAccent: '#e2ebf5',
+    wearableSlot: 'hand', toolKind: 'pickaxe', toolPower: 2, maxDurability: 90,
+    repairMaterialId: ITEM_IDS.GP_ROCK, repairQty: 3,
+    colorPrimary: '#94a3b8', colorSecondary: '#6b4222', colorAccent: '#e2e8f0',
+  },
+  [ITEM_IDS.COOPER_PICKAXE]: {
+    id: ITEM_IDS.COOPER_PICKAXE, key: 'cooper_pickaxe', name: 'Cooper Pickaxe',
+    description: 'Tier 3 hammered burnished copper pickaxe with reinforced collar (3× Mining Power, 130 Durability).',
+    category: 'tool', rarity: 'uncommon', stackLimit: 1,
+    collision: 'none', breakable: false, hardness: 0,
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 6,
+    wearableSlot: 'hand', toolKind: 'pickaxe', toolPower: 3, maxDurability: 130,
+    repairMaterialId: ITEM_IDS.COPPER_INGOT, repairQty: 1,
+    colorPrimary: '#e07a3c', colorSecondary: '#7c3818', colorAccent: '#fdba74',
   },
   [ITEM_IDS.IRON_PICKAXE]: {
     id: ITEM_IDS.IRON_PICKAXE, key: 'iron_pickaxe', name: 'Iron Pickaxe',
-    description: '3× mining power and +15% ore fragment bonus (240 Durability). Repair with Iron Ingots.',
+    description: 'Tier 4 tempered forged-iron pickaxe with +15% ore fragment bonus (4× Mining Power, 180 Durability).',
     category: 'tool', rarity: 'uncommon', stackLimit: 1,
     collision: 'none', breakable: false, hardness: 0,
     placeable: false, tradeable: true, gemValue: 0, xpValue: 8,
-    toolKind: 'pickaxe', toolPower: 3, maxDurability: 240,
+    wearableSlot: 'hand', toolKind: 'pickaxe', toolPower: 4, maxDurability: 180,
     repairMaterialId: ITEM_IDS.IRON_INGOT, repairQty: 1,
-    colorPrimary: '#c9daeb', colorSecondary: '#6b4222', colorAccent: '#ffffff',
+    colorPrimary: '#cbd5e1', colorSecondary: '#475569', colorAccent: '#f8fafc',
   },
-  [ITEM_IDS.CRYSTAL_PICKAXE]: {
-    id: ITEM_IDS.CRYSTAL_PICKAXE, key: 'crystal_pickaxe', name: 'Crystal Pickaxe',
-    description: '4× mining power and +30% rare fragment bonus (420 Durability). Repair with Crystal Ingots.',
-    category: 'tool', rarity: 'epic', stackLimit: 1,
-    collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 0, xpValue: 16,
-    toolKind: 'pickaxe', toolPower: 4, maxDurability: 420,
-    repairMaterialId: ITEM_IDS.CRYSTAL_INGOT, repairQty: 1,
-    colorPrimary: '#9b78ff', colorSecondary: '#413270', colorAccent: '#e8d9ff',
-  },
-  [ITEM_IDS.BAMBOO_ROD]: {
-    id: ITEM_IDS.BAMBOO_ROD, key: 'bamboo_rod', name: 'Bamboo Fishing Rod',
-    description: 'Cast into Water or Acid pools to catch aquatic species scaled to liquid depth (80 Durability).',
-    category: 'tool', rarity: 'common', stackLimit: 1,
-    collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 0, xpValue: 4,
-    toolKind: 'rod', toolPower: 1, rodType: 1, rodUpgradeLevels: [1, 2, 3], maxDurability: 80,
-    repairMaterialId: ITEM_IDS.GP_WOOD_BLOCK, repairQty: 3,
-    colorPrimary: '#86bf52', colorSecondary: '#4f7a2d', colorAccent: '#e8f7b8',
-  },
-  [ITEM_IDS.ANGLER_ROD]: {
-    id: ITEM_IDS.ANGLER_ROD, key: 'angler_rod', name: 'Deep Angler Rod',
-    description: 'Faster bites and higher abyssal treasure chance when fishing deep reservoirs (180 Durability).',
-    category: 'tool', rarity: 'rare', stackLimit: 1,
-    collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 0, xpValue: 10,
-    toolKind: 'rod', toolPower: 2, rodType: 2, rodUpgradeLevels: [1, 2, 3], maxDurability: 180,
-    repairMaterialId: ITEM_IDS.IRON_INGOT, repairQty: 1,
-    colorPrimary: '#38a3d8', colorSecondary: '#1d4d6e', colorAccent: '#b8f5ff',
-  },
-  [ITEM_IDS.FISHING_ROD_III]: {
-    id: ITEM_IDS.FISHING_ROD_III, key: 'fishing_rod_iii', name: 'Fishing Rod III',
-    description: 'Type III fishing rod. Supports fishing depth levels 1–3 and has three upgrade levels.',
+  [ITEM_IDS.TITANIUM_PICKAXE]: {
+    id: ITEM_IDS.TITANIUM_PICKAXE, key: 'titanium_pickaxe', name: 'Titanium Pickaxe',
+    description: 'Tier 5 orbital aerospace titanium pickaxe with precision diamond-beveled tips (5× Mining Power, 240 Durability).',
     category: 'tool', rarity: 'rare', stackLimit: 1,
     collision: 'none', breakable: false, hardness: 0,
     placeable: false, tradeable: true, gemValue: 0, xpValue: 12,
-    toolKind: 'rod', toolPower: 3, rodType: 3, rodUpgradeLevels: [1, 2, 3], maxDurability: 240,
-    repairMaterialId: ITEM_IDS.CRYSTAL_INGOT, repairQty: 1,
-    colorPrimary: '#55b6a2', colorSecondary: '#205f58', colorAccent: '#c7fff0',
+    wearableSlot: 'hand', toolKind: 'pickaxe', toolPower: 5, maxDurability: 240,
+    repairMaterialId: ITEM_IDS.IRON_INGOT, repairQty: 2,
+    colorPrimary: '#7dd3fc', colorSecondary: '#334155', colorAccent: '#f0f9ff',
   },
-  [ITEM_IDS.FISHING_ROD_IV]: {
-    id: ITEM_IDS.FISHING_ROD_IV, key: 'fishing_rod_iv', name: 'Fishing Rod IV',
-    description: 'Type IV fishing rod. Supports fishing depth levels 1–4 and has three upgrade levels.',
-    category: 'tool', rarity: 'epic', stackLimit: 1,
-    collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 0, xpValue: 14,
-    toolKind: 'rod', toolPower: 4, rodType: 4, rodUpgradeLevels: [1, 2, 3], maxDurability: 320,
-    repairMaterialId: ITEM_IDS.CRYSTAL_INGOT, repairQty: 2,
-    colorPrimary: '#8a78d8', colorSecondary: '#40356f', colorAccent: '#e3dcff',
-  },
-  [ITEM_IDS.FISHING_ROD_V]: {
-    id: ITEM_IDS.FISHING_ROD_V, key: 'fishing_rod_v', name: 'Fishing Rod V',
-    description: 'Type V fishing rod. Supports fishing depth levels 1–5 and has three upgrade levels.',
+  [ITEM_IDS.CRSTALIC_PICKAXE]: {
+    id: ITEM_IDS.CRSTALIC_PICKAXE, key: 'crstalic_pickaxe', name: 'Crstalic Pickaxe',
+    description: 'Tier 6 resonant prism-crystal pickaxe pulsing with arcane lattice energy (6× Mining Power, 320 Durability).',
     category: 'tool', rarity: 'epic', stackLimit: 1,
     collision: 'none', breakable: false, hardness: 0,
     placeable: false, tradeable: true, gemValue: 0, xpValue: 16,
-    toolKind: 'rod', toolPower: 5, rodType: 5, rodUpgradeLevels: [1, 2, 3], maxDurability: 420,
-    repairMaterialId: ITEM_IDS.OBSIDIAN_INGOT, repairQty: 1,
-    colorPrimary: '#d28b45', colorSecondary: '#70451f', colorAccent: '#ffe1a6',
+    wearableSlot: 'hand', toolKind: 'pickaxe', toolPower: 6, maxDurability: 320,
+    repairMaterialId: ITEM_IDS.CRYSTAL_INGOT, repairQty: 1,
+    colorPrimary: '#c084fc', colorSecondary: '#4c1d95', colorAccent: '#38bdf8',
   },
-  [ITEM_IDS.FISHING_ROD_VI]: {
-    id: ITEM_IDS.FISHING_ROD_VI, key: 'fishing_rod_vi', name: 'Fishing Rod VI',
-    description: 'Type VI fishing rod. Supports fishing depth levels 1–6 and has three upgrade levels.',
+  [ITEM_IDS.UNIVERSIUM_PICKAXE]: {
+    id: ITEM_IDS.UNIVERSIUM_PICKAXE, key: 'universium_pickaxe', name: 'Universium Pickaxe',
+    description: 'Tier 7 cosmic singularity pickaxe forged from stellar gold and dark-matter alloy (8× Mining Power, 450 Durability).',
+    category: 'tool', rarity: 'epic', stackLimit: 1,
+    collision: 'none', breakable: false, hardness: 0,
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 24,
+    wearableSlot: 'hand', toolKind: 'pickaxe', toolPower: 8, maxDurability: 450,
+    repairMaterialId: ITEM_IDS.OBSIDIAN_INGOT, repairQty: 1,
+    colorPrimary: '#fbbf24', colorSecondary: '#581c87', colorAccent: '#fef08a',
+  },
+  [ITEM_IDS.TOY_OF_A_ROD]: {
+    id: ITEM_IDS.TOY_OF_A_ROD, key: 'toy_of_a_rod', name: 'Toy of a Rod',
+    description: 'Tier 1 playful plastic novelty rod with a clicky crank reel and bright bobber (80 Durability).',
+    category: 'tool', rarity: 'common', stackLimit: 1,
+    collision: 'none', breakable: false, hardness: 0,
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 3,
+    wearableSlot: 'hand', toolKind: 'rod', toolPower: 1, rodType: 1, rodUpgradeLevels: [1, 2, 3], maxDurability: 80,
+    repairMaterialId: ITEM_IDS.GP_WOOD_BLOCK, repairQty: 2,
+    colorPrimary: '#ef4444', colorSecondary: '#1d4ed8', colorAccent: '#fde047',
+  },
+  [ITEM_IDS.RUSTY_DUSTY_ROD]: {
+    id: ITEM_IDS.RUSTY_DUSTY_ROD, key: 'rusty_dusty_rod', name: 'Rusty&Dusty Rod',
+    description: 'Tier 2 weathered scrap-iron fishing rod salvaged from an old dock locker (140 Durability).',
+    category: 'tool', rarity: 'common', stackLimit: 1,
+    collision: 'none', breakable: false, hardness: 0,
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 6,
+    wearableSlot: 'hand', toolKind: 'rod', toolPower: 2, rodType: 2, rodUpgradeLevels: [1, 2, 3], maxDurability: 140,
+    repairMaterialId: ITEM_IDS.COPPER_INGOT, repairQty: 1,
+    colorPrimary: '#b45309', colorSecondary: '#57534e', colorAccent: '#d6d3d1',
+  },
+  [ITEM_IDS.HOBBYIST_FISHING_ROD]: {
+    id: ITEM_IDS.HOBBYIST_FISHING_ROD, key: 'hobbyist_fishing_rod', name: 'Hobbyist Fishing Rod',
+    description: 'Tier 3 balanced fiberglass rod with cork grip and smooth brass spinning reel (220 Durability).',
+    category: 'tool', rarity: 'uncommon', stackLimit: 1,
+    collision: 'none', breakable: false, hardness: 0,
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 10,
+    wearableSlot: 'hand', toolKind: 'rod', toolPower: 3, rodType: 3, rodUpgradeLevels: [1, 2, 3], maxDurability: 220,
+    repairMaterialId: ITEM_IDS.IRON_INGOT, repairQty: 1,
+    colorPrimary: '#10b981', colorSecondary: '#065f46', colorAccent: '#fcd34d',
+  },
+  [ITEM_IDS.COMPETITIVE_FISHING_ROD]: {
+    id: ITEM_IDS.COMPETITIVE_FISHING_ROD, key: 'competitive_fishing_rod', name: 'Competitive Fishing Rod',
+    description: 'Tier 4 tournament-grade carbon-weave rod with precision drag control (310 Durability).',
+    category: 'tool', rarity: 'rare', stackLimit: 1,
+    collision: 'none', breakable: false, hardness: 0,
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 14,
+    wearableSlot: 'hand', toolKind: 'rod', toolPower: 4, rodType: 4, rodUpgradeLevels: [1, 2, 3], maxDurability: 310,
+    repairMaterialId: ITEM_IDS.CRYSTAL_INGOT, repairQty: 1,
+    colorPrimary: '#38bdf8', colorSecondary: '#1e3a8a', colorAccent: '#f0f9ff',
+  },
+  [ITEM_IDS.REINFORCED_STRONGMAN_ROD]: {
+    id: ITEM_IDS.REINFORCED_STRONGMAN_ROD, key: 'reinforced_strongman_rod', name: 'Reinforced Strongman Rod',
+    description: 'Tier 5 heavy-duty titanium-braced deep-water winch rod built for massive pulls (420 Durability).',
     category: 'tool', rarity: 'epic', stackLimit: 1,
     collision: 'none', breakable: false, hardness: 0,
     placeable: false, tradeable: true, gemValue: 0, xpValue: 18,
-    toolKind: 'rod', toolPower: 6, rodType: 6, rodUpgradeLevels: [1, 2, 3], maxDurability: 540,
+    wearableSlot: 'hand', toolKind: 'rod', toolPower: 5, rodType: 5, rodUpgradeLevels: [1, 2, 3], maxDurability: 420,
+    repairMaterialId: ITEM_IDS.OBSIDIAN_INGOT, repairQty: 1,
+    colorPrimary: '#f59e0b', colorSecondary: '#334155', colorAccent: '#fef08a',
+  },
+  [ITEM_IDS.UNIVERSAL_MASTER_ROD]: {
+    id: ITEM_IDS.UNIVERSAL_MASTER_ROD, key: 'universal_master_rod', name: 'Universal Master Rod',
+    description: 'Tier 6 apex celestial angler rod spun with starlight filament and quantum reel bearings (560 Durability).',
+    category: 'tool', rarity: 'epic', stackLimit: 1,
+    collision: 'none', breakable: false, hardness: 0,
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 25,
+    wearableSlot: 'hand', toolKind: 'rod', toolPower: 6, rodType: 6, rodUpgradeLevels: [1, 2, 3], maxDurability: 560,
     repairMaterialId: ITEM_IDS.OBSIDIAN_INGOT, repairQty: 2,
-    colorPrimary: '#e6e8f2', colorSecondary: '#68738c', colorAccent: '#ffffff',
+    colorPrimary: '#e879f9', colorSecondary: '#311042', colorAccent: '#38bdf8',
   },
   [ITEM_IDS.COAL_FUEL]: {
     id: ITEM_IDS.COAL_FUEL, key: 'coal_fuel', name: 'Coal Fuel',
@@ -1076,76 +974,6 @@ export const CATALOG: Record<number, ItemDefinition> = {
     collision: 'none', breakable: false, hardness: 0,
     placeable: false, tradeable: true, gemValue: 0, xpValue: 16,
     colorPrimary: '#5f497a', colorSecondary: '#20182b', colorAccent: '#cfabff',
-  },
-  [ITEM_IDS.FISH_MINNOW]: {
-    id: ITEM_IDS.FISH_MINNOW, key: 'fish_minnow', name: 'Stream Minnow',
-    description: 'Quick silver fish caught in shallow water pools (Depth 1–3). Ingredient for Culinary buffs.',
-    category: 'material', rarity: 'common', stackLimit: 200,
-    collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 0, xpValue: 2,
-    fishDepthProfile: { minDepthLevel: 1, maxDepthLevel: 2, preferredDepthLevel: 1 },
-    colorPrimary: '#8cd4e8', colorSecondary: '#407f99', colorAccent: '#e8fbff',
-  },
-  [ITEM_IDS.FISH_CARP]: {
-    id: ITEM_IDS.FISH_CARP, key: 'fish_carp', name: 'Cavern Carp',
-    description: 'Sturdy golden carp hooked in mid-depth reservoirs (Depth 4–8).',
-    category: 'material', rarity: 'uncommon', stackLimit: 200,
-    collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 0, xpValue: 4,
-    fishDepthProfile: { minDepthLevel: 2, maxDepthLevel: 4, preferredDepthLevel: 3 },
-    colorPrimary: '#e39b49', colorSecondary: '#8c4e1c', colorAccent: '#ffe0a3',
-  },
-  [ITEM_IDS.FISH_GLACIER_TROUT]: {
-    id: ITEM_IDS.FISH_GLACIER_TROUT, key: 'fish_glacier_trout', name: 'Glacier Trout',
-    description: 'Prized deep-water trout caught in abyssal reservoirs (Depth 9+).',
-    category: 'material', rarity: 'rare', stackLimit: 200,
-    collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 0, xpValue: 7,
-    fishDepthProfile: { minDepthLevel: 5, maxDepthLevel: 6, preferredDepthLevel: 6 },
-    colorPrimary: '#4fc7e8', colorSecondary: '#1c638c', colorAccent: '#d9fbff',
-  },
-  [ITEM_IDS.FISH_SLIMEFIN]: {
-    id: ITEM_IDS.FISH_SLIMEFIN, key: 'fish_slimefin', name: 'Toxic Slimefin',
-    description: 'Bio-luminescent mutant fish reeled from Acid pools.',
-    category: 'material', rarity: 'rare', stackLimit: 200,
-    collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 0, xpValue: 8,
-    colorPrimary: '#7be849', colorSecondary: '#2d781c', colorAccent: '#e2ff99',
-  },
-  [ITEM_IDS.STARTER_BAIT]: {
-    id: ITEM_IDS.STARTER_BAIT, key: 'starter_bait', name: 'Starter Earthworm Bait',
-    description: 'Juicy wiggling earthworms dug up from damp island sands. Increases bite attraction in Fishcore.',
-    category: 'consumable', rarity: 'common', stackLimit: 200,
-    collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 1, xpValue: 1,
-    colorPrimary: '#c46a47', colorSecondary: '#783820', colorAccent: '#ffb394',
-  },
-  [ITEM_IDS.BUFF_GLACIER_FILLET]: {
-    id: ITEM_IDS.BUFF_GLACIER_FILLET, key: 'buff_glacier_fillet', name: 'Glacier Fillet',
-    description: 'Use to gain +25% Movement Speed for 5 minutes across all worlds and parkour courses.',
-    category: 'consumable', rarity: 'uncommon', stackLimit: 50,
-    collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 0, xpValue: 6,
-    buffEffect: { buffType: 'move_speed', label: '+25% Move Speed', bonusPct: 25, durationMs: 300_000 },
-    colorPrimary: '#8ce3ff', colorSecondary: '#2d78a6', colorAccent: '#ffffff',
-  },
-  [ITEM_IDS.BUFF_MINER_CHOWDER]: {
-    id: ITEM_IDS.BUFF_MINER_CHOWDER, key: 'buff_miner_chowder', name: "Miner's Chowder",
-    description: 'Use to gain +30% Break Speed for 5 minutes while farming or mining shafts.',
-    category: 'consumable', rarity: 'uncommon', stackLimit: 50,
-    collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 0, xpValue: 6,
-    buffEffect: { buffType: 'break_speed', label: '+30% Break Speed', bonusPct: 30, durationMs: 300_000 },
-    colorPrimary: '#f2c166', colorSecondary: '#8c5320', colorAccent: '#fff6cc',
-  },
-  [ITEM_IDS.BUFF_LUCK_BROTH]: {
-    id: ITEM_IDS.BUFF_LUCK_BROTH, key: 'buff_luck_broth', name: 'Abyssal Luck Broth',
-    description: 'Use to gain +15% Bonus Seed & Ore Fragment Luck for 8 minutes.',
-    category: 'consumable', rarity: 'rare', stackLimit: 50,
-    collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 0, xpValue: 10,
-    buffEffect: { buffType: 'luck', label: '+15% Drop Luck', bonusPct: 15, durationMs: 480_000 },
-    colorPrimary: '#89f263', colorSecondary: '#2c7524', colorAccent: '#e8ffb8',
   },
   [ITEM_IDS.COAL_VEIN]: {
     id: ITEM_IDS.COAL_VEIN, key: 'coal_vein', name: 'Coal Ore Vein',
@@ -1283,74 +1111,6 @@ export const CATALOG: Record<number, ItemDefinition> = {
     colorSecondary: '#665b4c',
     colorAccent: '#78e3ff',
   },
-  [ITEM_IDS.WORLD_LOCK]: {
-    id: ITEM_IDS.WORLD_LOCK,
-    key: 'world_lock',
-    name: 'World Lock',
-    description: 'Legacy item retained for old inventory records. World ownership is now assigned by the world system.',
-    category: 'lock',
-    rarity: 'epic',
-    stackLimit: 50,
-    collision: 'solid',
-    breakable: true,
-    hardness: 4,
-    placeable: false,
-    tradeable: true,
-    gemValue: 0,
-    xpValue: 20,
-    storePrice: 200,
-    lockRadius: 0,
-    drops: [{ itemId: ITEM_IDS.WORLD_LOCK, chance: 1, minQty: 1, maxQty: 1 }],
-    colorPrimary: '#f2b738',
-    colorSecondary: '#8f5f14',
-    colorAccent: '#fff0a8',
-  },
-  [ITEM_IDS.SMALL_LOCK]: {
-    id: ITEM_IDS.SMALL_LOCK,
-    key: 'small_lock',
-    name: 'Builder Area Lock',
-    description: 'Legacy item retained for old inventory records. Use Share Locks to grant area access.',
-    category: 'lock',
-    rarity: 'rare',
-    stackLimit: 100,
-    collision: 'solid',
-    breakable: true,
-    hardness: 4,
-    placeable: false,
-    tradeable: true,
-    gemValue: 0,
-    xpValue: 10,
-    storePrice: 50,
-    lockRadius: 3,
-    drops: [{ itemId: ITEM_IDS.SMALL_LOCK, chance: 1, minQty: 1, maxQty: 1 }],
-    colorPrimary: '#52b888',
-    colorSecondary: '#20593e',
-    colorAccent: '#b4f7d6',
-  },
-  [ITEM_IDS.MICRO_SHARE_LOCK]: {
-    id: ITEM_IDS.MICRO_SHARE_LOCK, key: 'micro_share_lock', name: 'Micro-Share Lock',
-    description: 'Claims a 3×2 area in a world you own and lets you grant selected players access.',
-    category: 'lock', rarity: 'uncommon', stackLimit: 50, collision: 'solid',
-    breakable: true, hardness: 4, placeable: true, tradeable: false,
-    gemValue: 0, xpValue: 10, storePrice: 500,
-    colorPrimary: '#48c6d5', colorSecondary: '#15556a', colorAccent: '#a8f7ff',
-  },
-  [ITEM_IDS.SMALL_SHARE_LOCK]: {
-    id: ITEM_IDS.SMALL_SHARE_LOCK, key: 'small_share_lock', name: 'Small-Share Lock',
-    description: 'Claims a 5×5 area in a world you own and lets you grant selected players access.',
-    category: 'lock', rarity: 'rare', stackLimit: 50, collision: 'solid',
-    breakable: true, hardness: 5, placeable: true, tradeable: false,
-    gemValue: 0, xpValue: 15, storePrice: 1500,
-    colorPrimary: '#57c887', colorSecondary: '#1c5d3e', colorAccent: '#b7ffd7',
-  },
-  [ITEM_IDS.COVER_SHARE_LOCK]: {
-    id: ITEM_IDS.COVER_SHARE_LOCK, key: 'cover_share_lock', name: 'Cover-Share Lock',
-    description: 'Claims a 7×10 area in a world you own and lets you grant selected players access.',
-    category: 'lock', rarity: 'epic', stackLimit: 25, collision: 'solid',
-    breakable: true, hardness: 6, placeable: true, tradeable: false,
-    gemValue: 0, xpValue: 20, storePrice: 3500,
-    colorPrimary: '#b68aff', colorSecondary: '#56347f', colorAccent: '#ead7ff',
-  },
   [ITEM_IDS.WORLD_CORE]: {
     id: ITEM_IDS.WORLD_CORE, key: 'world_core', name: 'WorldCore',
     description: 'The permanent ownership anchor of a private realm. Only its owner can open the Manager Panel.',
@@ -1394,7 +1154,7 @@ export const CATALOG: Record<number, ItemDefinition> = {
   [ITEM_IDS.FARMING_HOE]: {
     id: ITEM_IDS.FARMING_HOE, key: 'farming_hoe', name: 'Farming Hoe',
     description: 'Essential cultivation tool claimed from your Starter Supply Lootbox. Use on Dirt Soil to plow fertile furrows ready for sowing Crop Seeds.',
-    category: 'tool', toolKind: 'hoe', rarity: 'uncommon', stackLimit: 1, collision: 'none',
+    category: 'tool', wearableSlot: 'hand', toolKind: 'hoe', rarity: 'uncommon', stackLimit: 1, collision: 'none',
     breakable: false, hardness: 0, placeable: false, tradeable: false, undroppable: true,
     gemValue: 0, xpValue: 0,
     colorPrimary: '#94a3b8', colorSecondary: '#78350f', colorAccent: '#e2e8f0',
@@ -1663,8 +1423,8 @@ export const CATALOG: Record<number, ItemDefinition> = {
   [ITEM_IDS.WEAR_DEMONIC_WINGS]: {
     id: ITEM_IDS.WEAR_DEMONIC_WINGS,
     key: 'wear_demonic_wings',
-    name: 'Demonic Wings',
-    description: 'Abyssal archfiend wings with horned obsidian struts, crimson membrane bays, and magma veins.',
+    name: 'Devil Wings',
+    description: 'Abyssal devil wings with crimson membrane bays and dark demonic ridges that unfold across 5 wingspan stages.',
     category: 'wearable',
     rarity: 'epic',
     stackLimit: 5,
@@ -2926,54 +2686,54 @@ export const CATALOG: Record<number, ItemDefinition> = {
   },
   [ITEM_IDS.MATTERAGEN_BOTANICAL]: {
     id: ITEM_IDS.MATTERAGEN_BOTANICAL, key: 'matteragen_botanical', name: 'Botanical Matteragen Engine',
-    description: 'Tier 1 Organic Synthesizer. Automatically generates Botanical farmables every 10 minutes. Can be upgraded up to Level 5. Punch to collect yield.',
+    description: 'Tier 1 Organic Synthesizer. Automatically generates Botanical farmables every 10 minutes. Stand on it to view progress and punch when ready to drop yield.',
     category: 'interactive', rarity: 'rare', stackLimit: 20,
-    collision: 'solid', transparent: true, breakable: true, hardness: 6,
+    collision: 'none', transparent: true, breakable: true, hardness: 6,
     placeable: true, tradeable: true, gemValue: 250, xpValue: 15,
     drops: [{ itemId: ITEM_IDS.MATTERAGEN_BOTANICAL, chance: 1.0, minQty: 1, maxQty: 1 }],
     colorPrimary: '#15803d', colorSecondary: '#166534', colorAccent: '#4ade80',
   },
   [ITEM_IDS.MATTERAGEN_GEOMINERAL]: {
     id: ITEM_IDS.MATTERAGEN_GEOMINERAL, key: 'matteragen_geomineral', name: 'Geomineral Matteragen Engine',
-    description: 'Tier 2 Subterranean Synthesizer. Automatically generates Geomineral farmables every 30 minutes. Can be upgraded up to Level 5. Punch to collect yield.',
+    description: 'Tier 2 Subterranean Synthesizer. Automatically generates Geomineral farmables every 30 minutes. Stand on it to view progress and punch when ready to drop yield.',
     category: 'interactive', rarity: 'rare', stackLimit: 20,
-    collision: 'solid', transparent: true, breakable: true, hardness: 6,
+    collision: 'none', transparent: true, breakable: true, hardness: 6,
     placeable: true, tradeable: true, gemValue: 350, xpValue: 20,
     drops: [{ itemId: ITEM_IDS.MATTERAGEN_GEOMINERAL, chance: 1.0, minQty: 1, maxQty: 1 }],
     colorPrimary: '#b45309', colorSecondary: '#78350f', colorAccent: '#fde047',
   },
   [ITEM_IDS.MATTERAGEN_LUMINESCENT]: {
     id: ITEM_IDS.MATTERAGEN_LUMINESCENT, key: 'matteragen_luminescent', name: 'Luminescent Matteragen Engine',
-    description: 'Tier 3 Radiant Synthesizer. Automatically generates Luminescent farmables every 1 hour. Can be upgraded up to Level 5. Punch to collect yield.',
+    description: 'Tier 3 Radiant Synthesizer. Automatically generates Luminescent farmables every 1 hour. Stand on it to view progress and punch when ready to drop yield.',
     category: 'interactive', rarity: 'rare', stackLimit: 20,
-    collision: 'solid', transparent: true, breakable: true, hardness: 7,
+    collision: 'none', transparent: true, breakable: true, hardness: 7,
     placeable: true, tradeable: true, gemValue: 500, xpValue: 25,
     drops: [{ itemId: ITEM_IDS.MATTERAGEN_LUMINESCENT, chance: 1.0, minQty: 1, maxQty: 1 }],
     colorPrimary: '#0284c7', colorSecondary: '#0369a1', colorAccent: '#38bdf8',
   },
   [ITEM_IDS.MATTERAGEN_ARCANE]: {
     id: ITEM_IDS.MATTERAGEN_ARCANE, key: 'matteragen_arcane', name: 'Arcane Matteragen Engine',
-    description: 'Tier 4 Etheric Synthesizer. Automatically generates Arcane farmables every 2 hours. Can be upgraded up to Level 5. Punch to collect yield.',
+    description: 'Tier 4 Etheric Synthesizer. Automatically generates Arcane farmables every 2 hours. Stand on it to view progress and punch when ready to drop yield.',
     category: 'interactive', rarity: 'epic', stackLimit: 20,
-    collision: 'solid', transparent: true, breakable: true, hardness: 7,
+    collision: 'none', transparent: true, breakable: true, hardness: 7,
     placeable: true, tradeable: true, gemValue: 750, xpValue: 35,
     drops: [{ itemId: ITEM_IDS.MATTERAGEN_ARCANE, chance: 1.0, minQty: 1, maxQty: 1 }],
     colorPrimary: '#7e22ce', colorSecondary: '#581c87', colorAccent: '#d8b4fe',
   },
   [ITEM_IDS.MATTERAGEN_COSMIC]: {
     id: ITEM_IDS.MATTERAGEN_COSMIC, key: 'matteragen_cosmic', name: 'Cosmic Matteragen Engine',
-    description: 'Tier 5 Stellar Synthesizer. Automatically generates Apex Cosmic farmables every 5 hours. Can be upgraded up to Level 5. Punch to collect yield.',
+    description: 'Tier 5 Stellar Synthesizer. Automatically generates Apex Cosmic farmables every 5 hours. Stand on it to view progress and punch when ready to drop yield.',
     category: 'interactive', rarity: 'epic', stackLimit: 20,
-    collision: 'solid', transparent: true, breakable: true, hardness: 8,
+    collision: 'none', transparent: true, breakable: true, hardness: 8,
     placeable: true, tradeable: true, gemValue: 1200, xpValue: 50,
     drops: [{ itemId: ITEM_IDS.MATTERAGEN_COSMIC, chance: 1.0, minQty: 1, maxQty: 1 }],
     colorPrimary: '#f59e0b', colorSecondary: '#92400e', colorAccent: '#fde047',
   },
   [ITEM_IDS.ATM_MACHINE]: {
     id: ITEM_IDS.ATM_MACHINE, key: 'atm_machine', name: 'ATM Machine',
-    description: 'Automated Gem Synthesizer. Generates 5–125 Gems directly every 30m–1.5h. Punch when ready to collect Gems.',
+    description: 'Automated Gem Synthesizer. Generates 5–125 Gems directly every 30m–1.5h. Stand on it to view progress and punch when ready to collect Gems.',
     category: 'interactive', rarity: 'epic', stackLimit: 20,
-    collision: 'solid', breakable: true, hardness: 6,
+    collision: 'none', transparent: true, breakable: true, hardness: 6,
     placeable: true, tradeable: true, gemValue: 2000, xpValue: 35,
     storePrice: 10000,
     drops: [{ itemId: ITEM_IDS.ATM_MACHINE, chance: 1.0, minQty: 1, maxQty: 1 }],
@@ -2988,891 +2748,7 @@ export const CATALOG: Record<number, ItemDefinition> = {
     colorPrimary: '#64748b', colorSecondary: '#1e293b', colorAccent: '#fbbf24',
   },
 
-  // ============================================================================
-  // 40 DEDICATED CONSTRUCTION & LUXURY BUILDING BLOCKS (900..939) & SEEDS (950..989) — TIERS 1 TO 8
-  // ============================================================================
-  [ITEM_IDS.BLOCK_T1_CLAY_SOIL]: {
-    id: ITEM_IDS.BLOCK_T1_CLAY_SOIL, key: 'block_t1_clay_soil', name: 'Clay Soil',
-    description: 'Tier 1 Construction Block. Fine damp subterranean clay soil with smooth matt texture.',
-    category: 'farmable', farmableTier: 1, rarity: 'common', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 2,
-    placeable: true, tradeable: true, gemValue: 4, xpValue: 2,
-    seedId: ITEM_IDS.SEED_T1_CLAY_SOIL,
-    treeHarvestYield: { minBlocks: 2, maxBlocks: 4, seedChance: 0.25 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T1_CLAY_SOIL, chance: 0.68, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T1_CLAY_SOIL, chance: 0.34, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#9a6b4c', colorSecondary: '#69452d', colorAccent: '#c49673',
-  },
-  [ITEM_IDS.BLOCK_T1_PACKED_EARTH]: {
-    id: ITEM_IDS.BLOCK_T1_PACKED_EARTH, key: 'block_t1_packed_earth', name: 'Packed Earth',
-    description: 'Tier 1 Construction Block. Firmly tamped natural soil crust with fine earthen grain.',
-    category: 'farmable', farmableTier: 1, rarity: 'common', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 2,
-    placeable: true, tradeable: true, gemValue: 5, xpValue: 2,
-    seedId: ITEM_IDS.SEED_T1_PACKED_EARTH,
-    treeHarvestYield: { minBlocks: 2, maxBlocks: 4, seedChance: 0.25 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T1_PACKED_EARTH, chance: 0.68, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T1_PACKED_EARTH, chance: 0.34, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#8c6239', colorSecondary: '#593c20', colorAccent: '#b88656',
-  },
-  [ITEM_IDS.BLOCK_T1_NATURAL_LOG]: {
-    id: ITEM_IDS.BLOCK_T1_NATURAL_LOG, key: 'block_t1_natural_log', name: 'Natural Log',
-    description: 'Tier 1 Construction Block. Unprocessed timber log section with concentric growth rings.',
-    category: 'farmable', farmableTier: 1, rarity: 'common', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 3,
-    placeable: true, tradeable: true, gemValue: 5, xpValue: 2,
-    seedId: ITEM_IDS.SEED_T1_NATURAL_LOG,
-    treeHarvestYield: { minBlocks: 2, maxBlocks: 5, seedChance: 0.24 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T1_NATURAL_LOG, chance: 0.67, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T1_NATURAL_LOG, chance: 0.33, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#78532f', colorSecondary: '#45301a', colorAccent: '#a67c52',
-  },
-  [ITEM_IDS.BLOCK_T1_WOOD_PLANK]: {
-    id: ITEM_IDS.BLOCK_T1_WOOD_PLANK, key: 'block_t1_wood_plank', name: 'Wood Plank',
-    description: 'Tier 1 Construction Block. Sawn structural lumber plank with clean grain finish.',
-    category: 'farmable', farmableTier: 1, rarity: 'common', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 3,
-    placeable: true, tradeable: true, gemValue: 6, xpValue: 3,
-    seedId: ITEM_IDS.SEED_T1_WOOD_PLANK,
-    treeHarvestYield: { minBlocks: 2, maxBlocks: 4, seedChance: 0.25 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T1_WOOD_PLANK, chance: 0.68, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T1_WOOD_PLANK, chance: 0.34, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#a37243', colorSecondary: '#6b4929', colorAccent: '#cca174',
-  },
-  [ITEM_IDS.BLOCK_T1_REINFORCED_TIMBER]: {
-    id: ITEM_IDS.BLOCK_T1_REINFORCED_TIMBER, key: 'block_t1_reinforced_timber', name: 'Reinforced Timber',
-    description: 'Tier 1 Construction Block. Heavy timber frame bound with iron stud bracing.',
-    category: 'farmable', farmableTier: 1, rarity: 'common', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 3,
-    placeable: true, tradeable: true, gemValue: 8, xpValue: 3,
-    seedId: ITEM_IDS.SEED_T1_REINFORCED_TIMBER,
-    treeHarvestYield: { minBlocks: 2, maxBlocks: 5, seedChance: 0.26 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T1_REINFORCED_TIMBER, chance: 0.68, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T1_REINFORCED_TIMBER, chance: 0.34, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#8c6238', colorSecondary: '#473019', colorAccent: '#c49b6c',
-  },
-  [ITEM_IDS.BLOCK_T2_QUARRY_STONE]: {
-    id: ITEM_IDS.BLOCK_T2_QUARRY_STONE, key: 'block_t2_quarry_stone', name: 'Quarry Stone',
-    description: 'Tier 2 Construction Block. Rough-hewn quarried stone block with chiseled edges.',
-    category: 'farmable', farmableTier: 2, rarity: 'uncommon', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 4,
-    placeable: true, tradeable: true, gemValue: 9, xpValue: 4,
-    seedId: ITEM_IDS.SEED_T2_QUARRY_STONE,
-    treeHarvestYield: { minBlocks: 2, maxBlocks: 5, seedChance: 0.26 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T2_QUARRY_STONE, chance: 0.68, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T2_QUARRY_STONE, chance: 0.34, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#737b86', colorSecondary: '#454b55', colorAccent: '#aab3bf',
-  },
-  [ITEM_IDS.BLOCK_T2_CHISELED_STONE]: {
-    id: ITEM_IDS.BLOCK_T2_CHISELED_STONE, key: 'block_t2_chiseled_stone', name: 'Chiseled Stone',
-    description: 'Tier 2 Construction Block. Finely dressed ashlar stone masonry with neat bevel borders.',
-    category: 'farmable', farmableTier: 2, rarity: 'uncommon', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 4,
-    placeable: true, tradeable: true, gemValue: 10, xpValue: 4,
-    seedId: ITEM_IDS.SEED_T2_CHISELED_STONE,
-    treeHarvestYield: { minBlocks: 2, maxBlocks: 5, seedChance: 0.26 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T2_CHISELED_STONE, chance: 0.69, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T2_CHISELED_STONE, chance: 0.34, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#8c94a0', colorSecondary: '#545c68', colorAccent: '#c4ccd8',
-  },
-  [ITEM_IDS.BLOCK_T2_FIRED_BRICK]: {
-    id: ITEM_IDS.BLOCK_T2_FIRED_BRICK, key: 'block_t2_fired_brick', name: 'Fired Brick',
-    description: 'Tier 2 Construction Block. Traditional kiln-fired red clay brick with mortar joints.',
-    category: 'farmable', farmableTier: 2, rarity: 'uncommon', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 4,
-    placeable: true, tradeable: true, gemValue: 12, xpValue: 4,
-    seedId: ITEM_IDS.SEED_T2_FIRED_BRICK,
-    treeHarvestYield: { minBlocks: 2, maxBlocks: 5, seedChance: 0.26 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T2_FIRED_BRICK, chance: 0.68, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T2_FIRED_BRICK, chance: 0.34, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#b84a39', colorSecondary: '#782b1e', colorAccent: '#e07a68',
-  },
-  [ITEM_IDS.BLOCK_T2_PATTERNED_BRICK]: {
-    id: ITEM_IDS.BLOCK_T2_PATTERNED_BRICK, key: 'block_t2_patterned_brick', name: 'Patterned Brick',
-    description: 'Tier 2 Construction Block. Decorative geometric brickwork with enhanced relief texture.',
-    category: 'farmable', farmableTier: 2, rarity: 'rare', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 5,
-    placeable: true, tradeable: true, gemValue: 14, xpValue: 5,
-    seedId: ITEM_IDS.SEED_T2_PATTERNED_BRICK,
-    treeHarvestYield: { minBlocks: 2, maxBlocks: 5, seedChance: 0.27 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T2_PATTERNED_BRICK, chance: 0.69, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T2_PATTERNED_BRICK, chance: 0.35, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#c2593b', colorSecondary: '#7a321e', colorAccent: '#e68c73',
-  },
-  [ITEM_IDS.BLOCK_T2_STONE_PAVER]: {
-    id: ITEM_IDS.BLOCK_T2_STONE_PAVER, key: 'block_t2_stone_paver', name: 'Stone Paver',
-    description: 'Tier 2 Construction Block. Smooth cobblestone pavement slab polished flat by foot traffic.',
-    category: 'farmable', farmableTier: 2, rarity: 'rare', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 5,
-    placeable: true, tradeable: true, gemValue: 16, xpValue: 6,
-    seedId: ITEM_IDS.SEED_T2_STONE_PAVER,
-    treeHarvestYield: { minBlocks: 2, maxBlocks: 5, seedChance: 0.27 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T2_STONE_PAVER, chance: 0.69, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T2_STONE_PAVER, chance: 0.35, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#828c99', colorSecondary: '#4a525e', colorAccent: '#b0b8c4',
-  },
-  [ITEM_IDS.BLOCK_T3_SMOOTH_BASALT]: {
-    id: ITEM_IDS.BLOCK_T3_SMOOTH_BASALT, key: 'block_t3_smooth_basalt', name: 'Smooth Basalt',
-    description: 'Tier 3 Construction Block. Dense volcanic basalt slab polished to a fine matte finish.',
-    category: 'farmable', farmableTier: 3, rarity: 'rare', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 5,
-    placeable: true, tradeable: true, gemValue: 18, xpValue: 6,
-    seedId: ITEM_IDS.SEED_T3_SMOOTH_BASALT,
-    treeHarvestYield: { minBlocks: 2, maxBlocks: 5, seedChance: 0.27 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T3_SMOOTH_BASALT, chance: 0.69, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T3_SMOOTH_BASALT, chance: 0.35, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#3a3f4a', colorSecondary: '#1f232b', colorAccent: '#687182',
-  },
-  [ITEM_IDS.BLOCK_T3_VEINED_GRANITE]: {
-    id: ITEM_IDS.BLOCK_T3_VEINED_GRANITE, key: 'block_t3_veined_granite', name: 'Veined Granite',
-    description: 'Tier 3 Construction Block. Speckled igneous granite interlaced with mineral feldspar veins.',
-    category: 'farmable', farmableTier: 3, rarity: 'rare', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 5,
-    placeable: true, tradeable: true, gemValue: 19, xpValue: 7,
-    seedId: ITEM_IDS.SEED_T3_VEINED_GRANITE,
-    treeHarvestYield: { minBlocks: 2, maxBlocks: 5, seedChance: 0.27 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T3_VEINED_GRANITE, chance: 0.69, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T3_VEINED_GRANITE, chance: 0.35, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#9c827c', colorSecondary: '#5c4a46', colorAccent: '#d4bc78',
-  },
-  [ITEM_IDS.BLOCK_T3_GLAZED_CERAMIC]: {
-    id: ITEM_IDS.BLOCK_T3_GLAZED_CERAMIC, key: 'block_t3_glazed_ceramic', name: 'Glazed Ceramic',
-    description: 'Tier 3 Construction Block. Glossy vitrified tile with smooth protective enamel sheen.',
-    category: 'farmable', farmableTier: 3, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 6,
-    placeable: true, tradeable: true, gemValue: 24, xpValue: 8,
-    seedId: ITEM_IDS.SEED_T3_GLAZED_CERAMIC,
-    treeHarvestYield: { minBlocks: 2, maxBlocks: 5, seedChance: 0.28 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T3_GLAZED_CERAMIC, chance: 0.70, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T3_GLAZED_CERAMIC, chance: 0.35, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#38bdf8', colorSecondary: '#0369a1', colorAccent: '#bae6fd',
-  },
-  [ITEM_IDS.BLOCK_T3_CERAMIC_MOSAIC]: {
-    id: ITEM_IDS.BLOCK_T3_CERAMIC_MOSAIC, key: 'block_t3_ceramic_mosaic', name: 'Ceramic Mosaic',
-    description: 'Tier 3 Construction Block. Intricate multi-tone ceramic tesserae tilework.',
-    category: 'farmable', farmableTier: 3, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 6,
-    placeable: true, tradeable: true, gemValue: 26, xpValue: 9,
-    seedId: ITEM_IDS.SEED_T3_CERAMIC_MOSAIC,
-    treeHarvestYield: { minBlocks: 2, maxBlocks: 5, seedChance: 0.28 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T3_CERAMIC_MOSAIC, chance: 0.70, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T3_CERAMIC_MOSAIC, chance: 0.35, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#0d9488', colorSecondary: '#115e59', colorAccent: '#5eead4',
-  },
-  [ITEM_IDS.BLOCK_T3_POLISHED_TERRAZZO]: {
-    id: ITEM_IDS.BLOCK_T3_POLISHED_TERRAZZO, key: 'block_t3_polished_terrazzo', name: 'Polished Terrazzo',
-    description: 'Tier 3 Construction Block. Composite flooring stone embedded with marble chip aggregates.',
-    category: 'farmable', farmableTier: 3, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 6,
-    placeable: true, tradeable: true, gemValue: 28, xpValue: 9,
-    seedId: ITEM_IDS.SEED_T3_POLISHED_TERRAZZO,
-    treeHarvestYield: { minBlocks: 2, maxBlocks: 5, seedChance: 0.28 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T3_POLISHED_TERRAZZO, chance: 0.70, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T3_POLISHED_TERRAZZO, chance: 0.35, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#a89f91', colorSecondary: '#6e665c', colorAccent: '#e3dccc',
-  },
-  [ITEM_IDS.BLOCK_T4_RAW_IRON]: {
-    id: ITEM_IDS.BLOCK_T4_RAW_IRON, key: 'block_t4_raw_iron', name: 'Raw Iron',
-    description: 'Tier 4 Construction Block. Heavy cast-iron industrial block with unpolished matte armor.',
-    category: 'farmable', farmableTier: 4, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 6,
-    placeable: true, tradeable: true, gemValue: 30, xpValue: 10,
-    seedId: ITEM_IDS.SEED_T4_RAW_IRON,
-    treeHarvestYield: { minBlocks: 2, maxBlocks: 5, seedChance: 0.28 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T4_RAW_IRON, chance: 0.70, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T4_RAW_IRON, chance: 0.35, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#64748b', colorSecondary: '#334155', colorAccent: '#94a3b8',
-  },
-  [ITEM_IDS.BLOCK_T4_RIVETED_IRON]: {
-    id: ITEM_IDS.BLOCK_T4_RIVETED_IRON, key: 'block_t4_riveted_iron', name: 'Riveted Iron',
-    description: 'Tier 4 Construction Block. Heavy boiler-plate iron reinforced with steel rivet heads.',
-    category: 'farmable', farmableTier: 4, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 7,
-    placeable: true, tradeable: true, gemValue: 36, xpValue: 12,
-    seedId: ITEM_IDS.SEED_T4_RIVETED_IRON,
-    treeHarvestYield: { minBlocks: 3, maxBlocks: 5, seedChance: 0.29 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T4_RIVETED_IRON, chance: 0.71, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T4_RIVETED_IRON, chance: 0.36, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#526070', colorSecondary: '#28323d', colorAccent: '#8292a3',
-  },
-  [ITEM_IDS.BLOCK_T4_STAINLESS_STEEL]: {
-    id: ITEM_IDS.BLOCK_T4_STAINLESS_STEEL, key: 'block_t4_stainless_steel', name: 'Stainless Steel',
-    description: 'Tier 4 Construction Block. Brushed architectural steel alloy resistant to corrosion and wear.',
-    category: 'farmable', farmableTier: 4, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 7,
-    placeable: true, tradeable: true, gemValue: 40, xpValue: 13,
-    seedId: ITEM_IDS.SEED_T4_STAINLESS_STEEL,
-    treeHarvestYield: { minBlocks: 3, maxBlocks: 5, seedChance: 0.29 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T4_STAINLESS_STEEL, chance: 0.71, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T4_STAINLESS_STEEL, chance: 0.36, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#cbd5e1', colorSecondary: '#64748b', colorAccent: '#ffffff',
-  },
-  [ITEM_IDS.BLOCK_T4_FLUTED_BRASS]: {
-    id: ITEM_IDS.BLOCK_T4_FLUTED_BRASS, key: 'block_t4_fluted_brass', name: 'Fluted Brass',
-    description: 'Tier 4 Construction Block. Machined architectural brass block with vertical fluted ribbing.',
-    category: 'farmable', farmableTier: 4, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 8,
-    placeable: true, tradeable: true, gemValue: 45, xpValue: 15,
-    seedId: ITEM_IDS.SEED_T4_FLUTED_BRASS,
-    treeHarvestYield: { minBlocks: 3, maxBlocks: 5, seedChance: 0.30 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T4_FLUTED_BRASS, chance: 0.72, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T4_FLUTED_BRASS, chance: 0.36, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#d99b36', colorSecondary: '#8c5d19', colorAccent: '#ffde8a',
-  },
-  [ITEM_IDS.BLOCK_T4_ENGRAVED_BRONZE]: {
-    id: ITEM_IDS.BLOCK_T4_ENGRAVED_BRONZE, key: 'block_t4_engraved_bronze', name: 'Engraved Bronze',
-    description: 'Tier 4 Construction Block. Heavy cast bronze block adorned with fine geometric engraving.',
-    category: 'farmable', farmableTier: 4, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 8,
-    placeable: true, tradeable: true, gemValue: 52, xpValue: 18,
-    seedId: ITEM_IDS.SEED_T4_ENGRAVED_BRONZE,
-    treeHarvestYield: { minBlocks: 3, maxBlocks: 6, seedChance: 0.30 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T4_ENGRAVED_BRONZE, chance: 0.72, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T4_ENGRAVED_BRONZE, chance: 0.36, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#b87333', colorSecondary: '#6e431a', colorAccent: '#e6a86c',
-  },
-  [ITEM_IDS.BLOCK_T5_CLEAR_GLASS]: {
-    id: ITEM_IDS.BLOCK_T5_CLEAR_GLASS, key: 'block_t5_clear_glass', name: 'Clear Glass',
-    description: 'Tier 5 Construction Block. Transparent silicate architectural glass pane with specular gleam.',
-    category: 'farmable', farmableTier: 5, rarity: 'epic', stackLimit: 200,
-    collision: 'none', transparent: true, breakable: true, hardness: 7,
-    placeable: true, tradeable: true, gemValue: 42, xpValue: 14,
-    seedId: ITEM_IDS.SEED_T5_CLEAR_GLASS,
-    treeHarvestYield: { minBlocks: 3, maxBlocks: 5, seedChance: 0.29 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T5_CLEAR_GLASS, chance: 0.71, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T5_CLEAR_GLASS, chance: 0.36, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#7dd3fc', colorSecondary: '#1e3a5f', colorAccent: '#ffffff',
-  },
-  [ITEM_IDS.BLOCK_T5_FROSTED_GLASS]: {
-    id: ITEM_IDS.BLOCK_T5_FROSTED_GLASS, key: 'block_t5_frosted_glass', name: 'Frosted Glass',
-    description: 'Tier 5 Construction Block. Translucent acid-etched privacy glass diffusing soft ambient light.',
-    category: 'farmable', farmableTier: 5, rarity: 'epic', stackLimit: 200,
-    collision: 'none', transparent: true, breakable: true, hardness: 7,
-    placeable: true, tradeable: true, gemValue: 44, xpValue: 14,
-    seedId: ITEM_IDS.SEED_T5_FROSTED_GLASS,
-    treeHarvestYield: { minBlocks: 3, maxBlocks: 5, seedChance: 0.29 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T5_FROSTED_GLASS, chance: 0.71, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T5_FROSTED_GLASS, chance: 0.36, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#bae6fd', colorSecondary: '#475569', colorAccent: '#ffffff',
-  },
-  [ITEM_IDS.BLOCK_T5_BEVELED_CRYSTAL]: {
-    id: ITEM_IDS.BLOCK_T5_BEVELED_CRYSTAL, key: 'block_t5_beveled_crystal', name: 'Beveled Crystal',
-    description: 'Tier 5 Construction Block. Optically cut lead crystal block refracting brilliant light spectra.',
-    category: 'farmable', farmableTier: 5, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 7,
-    placeable: true, tradeable: true, gemValue: 46, xpValue: 15,
-    seedId: ITEM_IDS.SEED_T5_BEVELED_CRYSTAL,
-    treeHarvestYield: { minBlocks: 3, maxBlocks: 5, seedChance: 0.29 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T5_BEVELED_CRYSTAL, chance: 0.71, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T5_BEVELED_CRYSTAL, chance: 0.36, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#c4b5fd', colorSecondary: '#5b21b6', colorAccent: '#ffffff',
-  },
-  [ITEM_IDS.BLOCK_T5_STAINED_GLASS]: {
-    id: ITEM_IDS.BLOCK_T5_STAINED_GLASS, key: 'block_t5_stained_glass', name: 'Stained Glass',
-    description: 'Tier 5 Construction Block. Richly colored cathedral art glass held in secure lead cames.',
-    category: 'farmable', farmableTier: 5, rarity: 'epic', stackLimit: 200,
-    collision: 'none', transparent: true, breakable: true, hardness: 7,
-    placeable: true, tradeable: true, gemValue: 48, xpValue: 16,
-    seedId: ITEM_IDS.SEED_T5_STAINED_GLASS,
-    treeHarvestYield: { minBlocks: 3, maxBlocks: 5, seedChance: 0.30 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T5_STAINED_GLASS, chance: 0.72, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T5_STAINED_GLASS, chance: 0.36, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#ec4899', colorSecondary: '#831843', colorAccent: '#f472b6',
-  },
-  [ITEM_IDS.BLOCK_T5_PRISMATIC_QUARTZ]: {
-    id: ITEM_IDS.BLOCK_T5_PRISMATIC_QUARTZ, key: 'block_t5_prismatic_quartz', name: 'Prismatic Quartz',
-    description: 'Tier 5 Construction Block. Naturally terminated quartz crystal monolith splitting ambient rays.',
-    category: 'farmable', farmableTier: 5, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 8,
-    placeable: true, tradeable: true, gemValue: 56, xpValue: 19,
-    seedId: ITEM_IDS.SEED_T5_PRISMATIC_QUARTZ,
-    treeHarvestYield: { minBlocks: 3, maxBlocks: 6, seedChance: 0.30 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T5_PRISMATIC_QUARTZ, chance: 0.72, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T5_PRISMATIC_QUARTZ, chance: 0.36, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#a855f7', colorSecondary: '#581c87', colorAccent: '#e9d5ff',
-  },
-  [ITEM_IDS.BLOCK_T6_POLISHED_PINE]: {
-    id: ITEM_IDS.BLOCK_T6_POLISHED_PINE, key: 'block_t6_polished_pine', name: 'Polished Pine',
-    description: 'Tier 6 Construction Block. Fine-sanded golden pine wood treated with clear protective varnish.',
-    category: 'farmable', farmableTier: 6, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 8,
-    placeable: true, tradeable: true, gemValue: 60, xpValue: 20,
-    seedId: ITEM_IDS.SEED_T6_POLISHED_PINE,
-    treeHarvestYield: { minBlocks: 3, maxBlocks: 6, seedChance: 0.30 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T6_POLISHED_PINE, chance: 0.72, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T6_POLISHED_PINE, chance: 0.36, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#d4a373', colorSecondary: '#8c5d30', colorAccent: '#faedcd',
-  },
-  [ITEM_IDS.BLOCK_T6_STRIPED_TEAK]: {
-    id: ITEM_IDS.BLOCK_T6_STRIPED_TEAK, key: 'block_t6_striped_teak', name: 'Striped Teak',
-    description: 'Tier 6 Construction Block. Exotic tropical teak wood featuring rich contrasting dark grain lines.',
-    category: 'farmable', farmableTier: 6, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 8,
-    placeable: true, tradeable: true, gemValue: 64, xpValue: 21,
-    seedId: ITEM_IDS.SEED_T6_STRIPED_TEAK,
-    treeHarvestYield: { minBlocks: 3, maxBlocks: 6, seedChance: 0.31 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T6_STRIPED_TEAK, chance: 0.73, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T6_STRIPED_TEAK, chance: 0.37, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#b07d62', colorSecondary: '#66422f', colorAccent: '#d4a287',
-  },
-  [ITEM_IDS.BLOCK_T6_RICH_MAHOGANY]: {
-    id: ITEM_IDS.BLOCK_T6_RICH_MAHOGANY, key: 'block_t6_rich_mahogany', name: 'Rich Mahogany',
-    description: 'Tier 6 Construction Block. Deep reddish-brown luxury cabinet timber with exquisite lustre.',
-    category: 'farmable', farmableTier: 6, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 8,
-    placeable: true, tradeable: true, gemValue: 68, xpValue: 22,
-    seedId: ITEM_IDS.SEED_T6_RICH_MAHOGANY,
-    treeHarvestYield: { minBlocks: 3, maxBlocks: 6, seedChance: 0.31 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T6_RICH_MAHOGANY, chance: 0.73, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T6_RICH_MAHOGANY, chance: 0.37, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#782f16', colorSecondary: '#421608', colorAccent: '#b55a38',
-  },
-  [ITEM_IDS.BLOCK_T6_EBONY_TIMBER]: {
-    id: ITEM_IDS.BLOCK_T6_EBONY_TIMBER, key: 'block_t6_ebony_timber', name: 'Ebony Timber',
-    description: 'Tier 6 Construction Block. Dense jet-black luxury hardwood prized for bespoke joinery.',
-    category: 'farmable', farmableTier: 6, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 8,
-    placeable: true, tradeable: true, gemValue: 72, xpValue: 24,
-    seedId: ITEM_IDS.SEED_T6_EBONY_TIMBER,
-    treeHarvestYield: { minBlocks: 3, maxBlocks: 6, seedChance: 0.31 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T6_EBONY_TIMBER, chance: 0.73, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T6_EBONY_TIMBER, chance: 0.37, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#1c1917', colorSecondary: '#0c0a09', colorAccent: '#57534e',
-  },
-  [ITEM_IDS.BLOCK_T6_AMBER_WOOD]: {
-    id: ITEM_IDS.BLOCK_T6_AMBER_WOOD, key: 'block_t6_amber_wood', name: 'Amber Wood',
-    description: 'Tier 6 Construction Block. Resin-infused golden burr wood glowing with warm honey undertones.',
-    category: 'farmable', farmableTier: 6, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 8,
-    placeable: true, tradeable: true, gemValue: 76, xpValue: 25,
-    seedId: ITEM_IDS.SEED_T6_AMBER_WOOD,
-    treeHarvestYield: { minBlocks: 3, maxBlocks: 6, seedChance: 0.32 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T6_AMBER_WOOD, chance: 0.73, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T6_AMBER_WOOD, chance: 0.37, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#d97706', colorSecondary: '#78350f', colorAccent: '#fde68a',
-  },
-  [ITEM_IDS.BLOCK_T7_CARRARA_MARBLE]: {
-    id: ITEM_IDS.BLOCK_T7_CARRARA_MARBLE, key: 'block_t7_carrara_marble', name: 'Carrara Marble',
-    description: 'Tier 7 Construction Block. Pristine white Italian marble crossed with delicate grey veining.',
-    category: 'farmable', farmableTier: 7, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 9,
-    placeable: true, tradeable: true, gemValue: 84, xpValue: 28,
-    seedId: ITEM_IDS.SEED_T7_CARRARA_MARBLE,
-    treeHarvestYield: { minBlocks: 3, maxBlocks: 6, seedChance: 0.32 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T7_CARRARA_MARBLE, chance: 0.74, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T7_CARRARA_MARBLE, chance: 0.37, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#f1f5f9', colorSecondary: '#64748b', colorAccent: '#ffffff',
-  },
-  [ITEM_IDS.BLOCK_T7_NERO_MARQUINA]: {
-    id: ITEM_IDS.BLOCK_T7_NERO_MARQUINA, key: 'block_t7_nero_marquina', name: 'Nero Marquina',
-    description: 'Tier 7 Construction Block. Deep black luxury limestone marked with striking white calcite veins.',
-    category: 'farmable', farmableTier: 7, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 9,
-    placeable: true, tradeable: true, gemValue: 90, xpValue: 30,
-    seedId: ITEM_IDS.SEED_T7_NERO_MARQUINA,
-    treeHarvestYield: { minBlocks: 3, maxBlocks: 6, seedChance: 0.32 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T7_NERO_MARQUINA, chance: 0.74, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T7_NERO_MARQUINA, chance: 0.38, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#18181b', colorSecondary: '#09090b', colorAccent: '#d4d4d8',
-  },
-  [ITEM_IDS.BLOCK_T7_MALACHITE_SLAB]: {
-    id: ITEM_IDS.BLOCK_T7_MALACHITE_SLAB, key: 'block_t7_malachite_slab', name: 'Malachite Slab',
-    description: 'Tier 7 Construction Block. Striking green copper carbonate mineral slab with concentric banding.',
-    category: 'farmable', farmableTier: 7, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 9,
-    placeable: true, tradeable: true, gemValue: 96, xpValue: 32,
-    seedId: ITEM_IDS.SEED_T7_MALACHITE_SLAB,
-    treeHarvestYield: { minBlocks: 3, maxBlocks: 7, seedChance: 0.33 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T7_MALACHITE_SLAB, chance: 0.74, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T7_MALACHITE_SLAB, chance: 0.38, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#059669', colorSecondary: '#064e3b', colorAccent: '#34d399',
-  },
-  [ITEM_IDS.BLOCK_T7_LAPIS_LAZULI]: {
-    id: ITEM_IDS.BLOCK_T7_LAPIS_LAZULI, key: 'block_t7_lapis_lazuli', name: 'Lapis Lazuli',
-    description: 'Tier 7 Construction Block. Deep royal blue ultramarine stone studded with golden pyrite flecks.',
-    category: 'farmable', farmableTier: 7, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 9,
-    placeable: true, tradeable: true, gemValue: 104, xpValue: 35,
-    seedId: ITEM_IDS.SEED_T7_LAPIS_LAZULI,
-    treeHarvestYield: { minBlocks: 3, maxBlocks: 7, seedChance: 0.33 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T7_LAPIS_LAZULI, chance: 0.75, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T7_LAPIS_LAZULI, chance: 0.38, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#1d4ed8', colorSecondary: '#1e3a8a', colorAccent: '#fbbf24',
-  },
-  [ITEM_IDS.BLOCK_T7_IMPERIAL_JADE]: {
-    id: ITEM_IDS.BLOCK_T7_IMPERIAL_JADE, key: 'block_t7_imperial_jade', name: 'Imperial Jade',
-    description: 'Tier 7 Construction Block. Translucent nephrite jade block carved for imperial palaces.',
-    category: 'farmable', farmableTier: 7, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 9,
-    placeable: true, tradeable: true, gemValue: 110, xpValue: 37,
-    seedId: ITEM_IDS.SEED_T7_IMPERIAL_JADE,
-    treeHarvestYield: { minBlocks: 3, maxBlocks: 7, seedChance: 0.33 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T7_IMPERIAL_JADE, chance: 0.75, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T7_IMPERIAL_JADE, chance: 0.38, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#10b981', colorSecondary: '#047857', colorAccent: '#6ee7b7',
-  },
-  [ITEM_IDS.BLOCK_T8_14K_GOLD]: {
-    id: ITEM_IDS.BLOCK_T8_14K_GOLD, key: 'block_t8_14k_gold', name: '14K Gold Block',
-    description: 'Tier 8 Construction Block. Solid minted 14-karat gold alloy block shining with warm wealth.',
-    category: 'farmable', farmableTier: 8, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 10,
-    placeable: true, tradeable: true, gemValue: 120, xpValue: 40,
-    seedId: ITEM_IDS.SEED_T8_14K_GOLD,
-    treeHarvestYield: { minBlocks: 4, maxBlocks: 7, seedChance: 0.34 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T8_14K_GOLD, chance: 0.75, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T8_14K_GOLD, chance: 0.39, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#f59e0b', colorSecondary: '#b45309', colorAccent: '#fef08a',
-  },
-  [ITEM_IDS.BLOCK_T8_24K_GOLD]: {
-    id: ITEM_IDS.BLOCK_T8_24K_GOLD, key: 'block_t8_24k_gold', name: '24K Gold Monolith',
-    description: 'Tier 8 Construction Block. Pure 24-karat bullion block reflecting supreme monarch prestige.',
-    category: 'farmable', farmableTier: 8, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 10,
-    placeable: true, tradeable: true, gemValue: 130, xpValue: 43,
-    seedId: ITEM_IDS.SEED_T8_24K_GOLD,
-    treeHarvestYield: { minBlocks: 4, maxBlocks: 7, seedChance: 0.34 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T8_24K_GOLD, chance: 0.75, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T8_24K_GOLD, chance: 0.39, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#fbbf24', colorSecondary: '#d97706', colorAccent: '#ffffff',
-  },
-  [ITEM_IDS.BLOCK_T8_PLATINUM_LATTICE]: {
-    id: ITEM_IDS.BLOCK_T8_PLATINUM_LATTICE, key: 'block_t8_platinum_lattice', name: 'Platinum Lattice',
-    description: 'Tier 8 Construction Block. Intricately woven precious platinum structural cage matrix.',
-    category: 'farmable', farmableTier: 8, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 10,
-    placeable: true, tradeable: true, gemValue: 140, xpValue: 46,
-    seedId: ITEM_IDS.SEED_T8_PLATINUM_LATTICE,
-    treeHarvestYield: { minBlocks: 4, maxBlocks: 7, seedChance: 0.35 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T8_PLATINUM_LATTICE, chance: 0.76, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T8_PLATINUM_LATTICE, chance: 0.40, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#e2e8f0', colorSecondary: '#64748b', colorAccent: '#ffffff',
-  },
-  [ITEM_IDS.BLOCK_T8_DIAMOND_OBSIDIAN]: {
-    id: ITEM_IDS.BLOCK_T8_DIAMOND_OBSIDIAN, key: 'block_t8_diamond_obsidian', name: 'Diamond Obsidian',
-    description: 'Tier 8 Construction Block. Abyssal volcanic glass matrix encrusted with flawless cut diamonds.',
-    category: 'farmable', farmableTier: 8, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 10,
-    placeable: true, tradeable: true, gemValue: 155, xpValue: 50,
-    seedId: ITEM_IDS.SEED_T8_DIAMOND_OBSIDIAN,
-    treeHarvestYield: { minBlocks: 4, maxBlocks: 8, seedChance: 0.35 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T8_DIAMOND_OBSIDIAN, chance: 0.76, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T8_DIAMOND_OBSIDIAN, chance: 0.40, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#38bdf8', colorSecondary: '#090d16', colorAccent: '#ffffff',
-  },
-  [ITEM_IDS.BLOCK_T8_IMPERIAL_MONOLITH]: {
-    id: ITEM_IDS.BLOCK_T8_IMPERIAL_MONOLITH, key: 'block_t8_imperial_monolith', name: 'Imperial Monolith',
-    description: 'Tier 8 Sovereign Apex Block. The ultimate construction block forged from platinum, gold, and embedded gems.',
-    category: 'farmable', farmableTier: 8, rarity: 'epic', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 10,
-    placeable: true, tradeable: true, gemValue: 175, xpValue: 60,
-    seedId: ITEM_IDS.SEED_T8_IMPERIAL_MONOLITH,
-    treeHarvestYield: { minBlocks: 4, maxBlocks: 8, seedChance: 0.36 },
-    drops: [
-      { itemId: ITEM_IDS.BLOCK_T8_IMPERIAL_MONOLITH, chance: 0.77, minQty: 1, maxQty: 1 },
-      { itemId: ITEM_IDS.SEED_T8_IMPERIAL_MONOLITH, chance: 0.40, minQty: 1, maxQty: 1 },
-    ],
-    colorPrimary: '#e11d48', colorSecondary: '#4c0519', colorAccent: '#fbbf24',
-  },
-
-  // --- MATCHING 40 PROGRESSIVE CONSTRUCTION SEEDS (950..989) ---
-  [ITEM_IDS.SEED_T1_CLAY_SOIL]: {
-    id: ITEM_IDS.SEED_T1_CLAY_SOIL, key: 'seed_t1_clay_soil', name: 'Clay Soil Seed',
-    description: 'Tier 1 Construction Seed. Plant in a Seed Pot to grow Clay Soil.',
-    category: 'seed', farmableTier: 1, rarity: 'common', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 2, xpValue: 2,
-    producesTileId: ITEM_IDS.BLOCK_T1_CLAY_SOIL, growthTimeMs: 14000,
-    colorPrimary: '#9a6b4c', colorSecondary: '#69452d', colorAccent: '#c49673',
-  },
-  [ITEM_IDS.SEED_T1_PACKED_EARTH]: {
-    id: ITEM_IDS.SEED_T1_PACKED_EARTH, key: 'seed_t1_packed_earth', name: 'Packed Earth Seed',
-    description: 'Tier 1 Construction Seed. Plant in a Seed Pot to grow Packed Earth.',
-    category: 'seed', farmableTier: 1, rarity: 'common', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 2, xpValue: 2,
-    producesTileId: ITEM_IDS.BLOCK_T1_PACKED_EARTH, growthTimeMs: 16000,
-    colorPrimary: '#8c6239', colorSecondary: '#593c20', colorAccent: '#b88656',
-  },
-  [ITEM_IDS.SEED_T1_NATURAL_LOG]: {
-    id: ITEM_IDS.SEED_T1_NATURAL_LOG, key: 'seed_t1_natural_log', name: 'Natural Log Seed',
-    description: 'Tier 1 Construction Seed. Plant in a Seed Pot to grow Natural Log.',
-    category: 'seed', farmableTier: 1, rarity: 'common', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 2, xpValue: 2,
-    producesTileId: ITEM_IDS.BLOCK_T1_NATURAL_LOG, growthTimeMs: 18000,
-    colorPrimary: '#78532f', colorSecondary: '#45301a', colorAccent: '#a67c52',
-  },
-  [ITEM_IDS.SEED_T1_WOOD_PLANK]: {
-    id: ITEM_IDS.SEED_T1_WOOD_PLANK, key: 'seed_t1_wood_plank', name: 'Wood Plank Seed',
-    description: 'Tier 1 Construction Seed. Plant in a Seed Pot to grow Wood Plank.',
-    category: 'seed', farmableTier: 1, rarity: 'common', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 3, xpValue: 3,
-    producesTileId: ITEM_IDS.BLOCK_T1_WOOD_PLANK, growthTimeMs: 20000,
-    colorPrimary: '#a37243', colorSecondary: '#6b4929', colorAccent: '#cca174',
-  },
-  [ITEM_IDS.SEED_T1_REINFORCED_TIMBER]: {
-    id: ITEM_IDS.SEED_T1_REINFORCED_TIMBER, key: 'seed_t1_reinforced_timber', name: 'Reinforced Timber Seed',
-    description: 'Tier 1 Construction Seed. Plant in a Seed Pot to grow Reinforced Timber.',
-    category: 'seed', farmableTier: 1, rarity: 'common', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 4, xpValue: 3,
-    producesTileId: ITEM_IDS.BLOCK_T1_REINFORCED_TIMBER, growthTimeMs: 24000,
-    colorPrimary: '#8c6238', colorSecondary: '#473019', colorAccent: '#c49b6c',
-  },
-  [ITEM_IDS.SEED_T2_QUARRY_STONE]: {
-    id: ITEM_IDS.SEED_T2_QUARRY_STONE, key: 'seed_t2_quarry_stone', name: 'Quarry Stone Seed',
-    description: 'Tier 2 Construction Seed. Plant in a Seed Pot to grow Quarry Stone.',
-    category: 'seed', farmableTier: 2, rarity: 'uncommon', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 4, xpValue: 4,
-    producesTileId: ITEM_IDS.BLOCK_T2_QUARRY_STONE, growthTimeMs: 28000,
-    colorPrimary: '#737b86', colorSecondary: '#454b55', colorAccent: '#aab3bf',
-  },
-  [ITEM_IDS.SEED_T2_CHISELED_STONE]: {
-    id: ITEM_IDS.SEED_T2_CHISELED_STONE, key: 'seed_t2_chiseled_stone', name: 'Chiseled Stone Seed',
-    description: 'Tier 2 Construction Seed. Plant in a Seed Pot to grow Chiseled Stone.',
-    category: 'seed', farmableTier: 2, rarity: 'uncommon', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 5, xpValue: 4,
-    producesTileId: ITEM_IDS.BLOCK_T2_CHISELED_STONE, growthTimeMs: 32000,
-    colorPrimary: '#8c94a0', colorSecondary: '#545c68', colorAccent: '#c4ccd8',
-  },
-  [ITEM_IDS.SEED_T2_FIRED_BRICK]: {
-    id: ITEM_IDS.SEED_T2_FIRED_BRICK, key: 'seed_t2_fired_brick', name: 'Fired Brick Seed',
-    description: 'Tier 2 Construction Seed. Plant in a Seed Pot to grow Fired Brick.',
-    category: 'seed', farmableTier: 2, rarity: 'uncommon', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 5, xpValue: 4,
-    producesTileId: ITEM_IDS.BLOCK_T2_FIRED_BRICK, growthTimeMs: 36000,
-    colorPrimary: '#b84a39', colorSecondary: '#782b1e', colorAccent: '#e07a68',
-  },
-  [ITEM_IDS.SEED_T2_PATTERNED_BRICK]: {
-    id: ITEM_IDS.SEED_T2_PATTERNED_BRICK, key: 'seed_t2_patterned_brick', name: 'Patterned Brick Seed',
-    description: 'Tier 2 Construction Seed. Plant in a Seed Pot to grow Patterned Brick.',
-    category: 'seed', farmableTier: 2, rarity: 'rare', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 7, xpValue: 5,
-    producesTileId: ITEM_IDS.BLOCK_T2_PATTERNED_BRICK, growthTimeMs: 42000,
-    colorPrimary: '#c2593b', colorSecondary: '#7a321e', colorAccent: '#e68c73',
-  },
-  [ITEM_IDS.SEED_T2_STONE_PAVER]: {
-    id: ITEM_IDS.SEED_T2_STONE_PAVER, key: 'seed_t2_stone_paver', name: 'Stone Paver Seed',
-    description: 'Tier 2 Construction Seed. Plant in a Seed Pot to grow Stone Paver.',
-    category: 'seed', farmableTier: 2, rarity: 'rare', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 8, xpValue: 6,
-    producesTileId: ITEM_IDS.BLOCK_T2_STONE_PAVER, growthTimeMs: 48000,
-    colorPrimary: '#828c99', colorSecondary: '#4a525e', colorAccent: '#b0b8c4',
-  },
-  [ITEM_IDS.SEED_T3_SMOOTH_BASALT]: {
-    id: ITEM_IDS.SEED_T3_SMOOTH_BASALT, key: 'seed_t3_smooth_basalt', name: 'Smooth Basalt Seed',
-    description: 'Tier 3 Construction Seed. Plant in a Seed Pot to grow Smooth Basalt.',
-    category: 'seed', farmableTier: 3, rarity: 'rare', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 9, xpValue: 6,
-    producesTileId: ITEM_IDS.BLOCK_T3_SMOOTH_BASALT, growthTimeMs: 54000,
-    colorPrimary: '#3a3f4a', colorSecondary: '#1f232b', colorAccent: '#687182',
-  },
-  [ITEM_IDS.SEED_T3_VEINED_GRANITE]: {
-    id: ITEM_IDS.SEED_T3_VEINED_GRANITE, key: 'seed_t3_veined_granite', name: 'Veined Granite Seed',
-    description: 'Tier 3 Construction Seed. Plant in a Seed Pot to grow Veined Granite.',
-    category: 'seed', farmableTier: 3, rarity: 'rare', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 9, xpValue: 7,
-    producesTileId: ITEM_IDS.BLOCK_T3_VEINED_GRANITE, growthTimeMs: 60000,
-    colorPrimary: '#9c827c', colorSecondary: '#5c4a46', colorAccent: '#d4bc78',
-  },
-  [ITEM_IDS.SEED_T3_GLAZED_CERAMIC]: {
-    id: ITEM_IDS.SEED_T3_GLAZED_CERAMIC, key: 'seed_t3_glazed_ceramic', name: 'Glazed Ceramic Seed',
-    description: 'Tier 3 Construction Seed. Plant in a Seed Pot to grow Glazed Ceramic.',
-    category: 'seed', farmableTier: 3, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 12, xpValue: 8,
-    producesTileId: ITEM_IDS.BLOCK_T3_GLAZED_CERAMIC, growthTimeMs: 68000,
-    colorPrimary: '#38bdf8', colorSecondary: '#0369a1', colorAccent: '#bae6fd',
-  },
-  [ITEM_IDS.SEED_T3_CERAMIC_MOSAIC]: {
-    id: ITEM_IDS.SEED_T3_CERAMIC_MOSAIC, key: 'seed_t3_ceramic_mosaic', name: 'Ceramic Mosaic Seed',
-    description: 'Tier 3 Construction Seed. Plant in a Seed Pot to grow Ceramic Mosaic.',
-    category: 'seed', farmableTier: 3, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 13, xpValue: 9,
-    producesTileId: ITEM_IDS.BLOCK_T3_CERAMIC_MOSAIC, growthTimeMs: 74000,
-    colorPrimary: '#0d9488', colorSecondary: '#115e59', colorAccent: '#5eead4',
-  },
-  [ITEM_IDS.SEED_T3_POLISHED_TERRAZZO]: {
-    id: ITEM_IDS.SEED_T3_POLISHED_TERRAZZO, key: 'seed_t3_polished_terrazzo', name: 'Polished Terrazzo Seed',
-    description: 'Tier 3 Construction Seed. Plant in a Seed Pot to grow Polished Terrazzo.',
-    category: 'seed', farmableTier: 3, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 14, xpValue: 9,
-    producesTileId: ITEM_IDS.BLOCK_T3_POLISHED_TERRAZZO, growthTimeMs: 80000,
-    colorPrimary: '#a89f91', colorSecondary: '#6e665c', colorAccent: '#e3dccc',
-  },
-  [ITEM_IDS.SEED_T4_RAW_IRON]: {
-    id: ITEM_IDS.SEED_T4_RAW_IRON, key: 'seed_t4_raw_iron', name: 'Raw Iron Seed',
-    description: 'Tier 4 Construction Seed. Plant in a Seed Pot to grow Raw Iron.',
-    category: 'seed', farmableTier: 4, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 15, xpValue: 10,
-    producesTileId: ITEM_IDS.BLOCK_T4_RAW_IRON, growthTimeMs: 86000,
-    colorPrimary: '#64748b', colorSecondary: '#334155', colorAccent: '#94a3b8',
-  },
-  [ITEM_IDS.SEED_T4_RIVETED_IRON]: {
-    id: ITEM_IDS.SEED_T4_RIVETED_IRON, key: 'seed_t4_riveted_iron', name: 'Riveted Iron Seed',
-    description: 'Tier 4 Construction Seed. Plant in a Seed Pot to grow Riveted Iron.',
-    category: 'seed', farmableTier: 4, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 18, xpValue: 12,
-    producesTileId: ITEM_IDS.BLOCK_T4_RIVETED_IRON, growthTimeMs: 96000,
-    colorPrimary: '#526070', colorSecondary: '#28323d', colorAccent: '#8292a3',
-  },
-  [ITEM_IDS.SEED_T4_STAINLESS_STEEL]: {
-    id: ITEM_IDS.SEED_T4_STAINLESS_STEEL, key: 'seed_t4_stainless_steel', name: 'Stainless Steel Seed',
-    description: 'Tier 4 Construction Seed. Plant in a Seed Pot to grow Stainless Steel.',
-    category: 'seed', farmableTier: 4, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 20, xpValue: 13,
-    producesTileId: ITEM_IDS.BLOCK_T4_STAINLESS_STEEL, growthTimeMs: 108000,
-    colorPrimary: '#cbd5e1', colorSecondary: '#64748b', colorAccent: '#ffffff',
-  },
-  [ITEM_IDS.SEED_T4_FLUTED_BRASS]: {
-    id: ITEM_IDS.SEED_T4_FLUTED_BRASS, key: 'seed_t4_fluted_brass', name: 'Fluted Brass Seed',
-    description: 'Tier 4 Construction Seed. Plant in a Seed Pot to grow Fluted Brass.',
-    category: 'seed', farmableTier: 4, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 22, xpValue: 15,
-    producesTileId: ITEM_IDS.BLOCK_T4_FLUTED_BRASS, growthTimeMs: 120000,
-    colorPrimary: '#d99b36', colorSecondary: '#8c5d19', colorAccent: '#ffde8a',
-  },
-  [ITEM_IDS.SEED_T4_ENGRAVED_BRONZE]: {
-    id: ITEM_IDS.SEED_T4_ENGRAVED_BRONZE, key: 'seed_t4_engraved_bronze', name: 'Engraved Bronze Seed',
-    description: 'Tier 4 Construction Seed. Plant in a Seed Pot to grow Engraved Bronze.',
-    category: 'seed', farmableTier: 4, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 26, xpValue: 18,
-    producesTileId: ITEM_IDS.BLOCK_T4_ENGRAVED_BRONZE, growthTimeMs: 140000,
-    colorPrimary: '#b87333', colorSecondary: '#6e431a', colorAccent: '#e6a86c',
-  },
-  [ITEM_IDS.SEED_T5_CLEAR_GLASS]: {
-    id: ITEM_IDS.SEED_T5_CLEAR_GLASS, key: 'seed_t5_clear_glass', name: 'Clear Glass Seed',
-    description: 'Tier 5 Construction Seed. Plant in a Seed Pot to grow Clear Glass.',
-    category: 'seed', farmableTier: 5, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 21, xpValue: 14,
-    producesTileId: ITEM_IDS.BLOCK_T5_CLEAR_GLASS, growthTimeMs: 110000,
-    colorPrimary: '#7dd3fc', colorSecondary: '#1e3a5f', colorAccent: '#ffffff',
-  },
-  [ITEM_IDS.SEED_T5_FROSTED_GLASS]: {
-    id: ITEM_IDS.SEED_T5_FROSTED_GLASS, key: 'seed_t5_frosted_glass', name: 'Frosted Glass Seed',
-    description: 'Tier 5 Construction Seed. Plant in a Seed Pot to grow Frosted Glass.',
-    category: 'seed', farmableTier: 5, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 22, xpValue: 14,
-    producesTileId: ITEM_IDS.BLOCK_T5_FROSTED_GLASS, growthTimeMs: 115000,
-    colorPrimary: '#bae6fd', colorSecondary: '#475569', colorAccent: '#ffffff',
-  },
-  [ITEM_IDS.SEED_T5_BEVELED_CRYSTAL]: {
-    id: ITEM_IDS.SEED_T5_BEVELED_CRYSTAL, key: 'seed_t5_beveled_crystal', name: 'Beveled Crystal Seed',
-    description: 'Tier 5 Construction Seed. Plant in a Seed Pot to grow Beveled Crystal.',
-    category: 'seed', farmableTier: 5, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 23, xpValue: 15,
-    producesTileId: ITEM_IDS.BLOCK_T5_BEVELED_CRYSTAL, growthTimeMs: 125000,
-    colorPrimary: '#c4b5fd', colorSecondary: '#5b21b6', colorAccent: '#ffffff',
-  },
-  [ITEM_IDS.SEED_T5_STAINED_GLASS]: {
-    id: ITEM_IDS.SEED_T5_STAINED_GLASS, key: 'seed_t5_stained_glass', name: 'Stained Glass Seed',
-    description: 'Tier 5 Construction Seed. Plant in a Seed Pot to grow Stained Glass.',
-    category: 'seed', farmableTier: 5, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 24, xpValue: 16,
-    producesTileId: ITEM_IDS.BLOCK_T5_STAINED_GLASS, growthTimeMs: 130000,
-    colorPrimary: '#ec4899', colorSecondary: '#831843', colorAccent: '#f472b6',
-  },
-  [ITEM_IDS.SEED_T5_PRISMATIC_QUARTZ]: {
-    id: ITEM_IDS.SEED_T5_PRISMATIC_QUARTZ, key: 'seed_t5_prismatic_quartz', name: 'Prismatic Quartz Seed',
-    description: 'Tier 5 Construction Seed. Plant in a Seed Pot to grow Prismatic Quartz.',
-    category: 'seed', farmableTier: 5, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 28, xpValue: 19,
-    producesTileId: ITEM_IDS.BLOCK_T5_PRISMATIC_QUARTZ, growthTimeMs: 150000,
-    colorPrimary: '#a855f7', colorSecondary: '#581c87', colorAccent: '#e9d5ff',
-  },
-  [ITEM_IDS.SEED_T6_POLISHED_PINE]: {
-    id: ITEM_IDS.SEED_T6_POLISHED_PINE, key: 'seed_t6_polished_pine', name: 'Polished Pine Seed',
-    description: 'Tier 6 Construction Seed. Plant in a Seed Pot to grow Polished Pine.',
-    category: 'seed', farmableTier: 6, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 30, xpValue: 20,
-    producesTileId: ITEM_IDS.BLOCK_T6_POLISHED_PINE, growthTimeMs: 165000,
-    colorPrimary: '#d4a373', colorSecondary: '#8c5d30', colorAccent: '#faedcd',
-  },
-  [ITEM_IDS.SEED_T6_STRIPED_TEAK]: {
-    id: ITEM_IDS.SEED_T6_STRIPED_TEAK, key: 'seed_t6_striped_teak', name: 'Striped Teak Seed',
-    description: 'Tier 6 Construction Seed. Plant in a Seed Pot to grow Striped Teak.',
-    category: 'seed', farmableTier: 6, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 32, xpValue: 21,
-    producesTileId: ITEM_IDS.BLOCK_T6_STRIPED_TEAK, growthTimeMs: 180000,
-    colorPrimary: '#b07d62', colorSecondary: '#66422f', colorAccent: '#d4a287',
-  },
-  [ITEM_IDS.SEED_T6_RICH_MAHOGANY]: {
-    id: ITEM_IDS.SEED_T6_RICH_MAHOGANY, key: 'seed_t6_rich_mahogany', name: 'Rich Mahogany Seed',
-    description: 'Tier 6 Construction Seed. Plant in a Seed Pot to grow Rich Mahogany.',
-    category: 'seed', farmableTier: 6, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 34, xpValue: 22,
-    producesTileId: ITEM_IDS.BLOCK_T6_RICH_MAHOGANY, growthTimeMs: 195000,
-    colorPrimary: '#782f16', colorSecondary: '#421608', colorAccent: '#b55a38',
-  },
-  [ITEM_IDS.SEED_T6_EBONY_TIMBER]: {
-    id: ITEM_IDS.SEED_T6_EBONY_TIMBER, key: 'seed_t6_ebony_timber', name: 'Ebony Timber Seed',
-    description: 'Tier 6 Construction Seed. Plant in a Seed Pot to grow Ebony Timber.',
-    category: 'seed', farmableTier: 6, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 36, xpValue: 24,
-    producesTileId: ITEM_IDS.BLOCK_T6_EBONY_TIMBER, growthTimeMs: 210000,
-    colorPrimary: '#1c1917', colorSecondary: '#0c0a09', colorAccent: '#57534e',
-  },
-  [ITEM_IDS.SEED_T6_AMBER_WOOD]: {
-    id: ITEM_IDS.SEED_T6_AMBER_WOOD, key: 'seed_t6_amber_wood', name: 'Amber Wood Seed',
-    description: 'Tier 6 Construction Seed. Plant in a Seed Pot to grow Amber Wood.',
-    category: 'seed', farmableTier: 6, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 38, xpValue: 25,
-    producesTileId: ITEM_IDS.BLOCK_T6_AMBER_WOOD, growthTimeMs: 225000,
-    colorPrimary: '#d97706', colorSecondary: '#78350f', colorAccent: '#fde68a',
-  },
-  [ITEM_IDS.SEED_T7_CARRARA_MARBLE]: {
-    id: ITEM_IDS.SEED_T7_CARRARA_MARBLE, key: 'seed_t7_carrara_marble', name: 'Carrara Marble Seed',
-    description: 'Tier 7 Construction Seed. Plant in a Seed Pot to grow Carrara Marble.',
-    category: 'seed', farmableTier: 7, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 42, xpValue: 28,
-    producesTileId: ITEM_IDS.BLOCK_T7_CARRARA_MARBLE, growthTimeMs: 250000,
-    colorPrimary: '#f1f5f9', colorSecondary: '#64748b', colorAccent: '#ffffff',
-  },
-  [ITEM_IDS.SEED_T7_NERO_MARQUINA]: {
-    id: ITEM_IDS.SEED_T7_NERO_MARQUINA, key: 'seed_t7_nero_marquina', name: 'Nero Marquina Seed',
-    description: 'Tier 7 Construction Seed. Plant in a Seed Pot to grow Nero Marquina.',
-    category: 'seed', farmableTier: 7, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 45, xpValue: 30,
-    producesTileId: ITEM_IDS.BLOCK_T7_NERO_MARQUINA, growthTimeMs: 275000,
-    colorPrimary: '#18181b', colorSecondary: '#09090b', colorAccent: '#d4d4d8',
-  },
-  [ITEM_IDS.SEED_T7_MALACHITE_SLAB]: {
-    id: ITEM_IDS.SEED_T7_MALACHITE_SLAB, key: 'seed_t7_malachite_slab', name: 'Malachite Slab Seed',
-    description: 'Tier 7 Construction Seed. Plant in a Seed Pot to grow Malachite Slab.',
-    category: 'seed', farmableTier: 7, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 48, xpValue: 32,
-    producesTileId: ITEM_IDS.BLOCK_T7_MALACHITE_SLAB, growthTimeMs: 300000,
-    colorPrimary: '#059669', colorSecondary: '#064e3b', colorAccent: '#34d399',
-  },
-  [ITEM_IDS.SEED_T7_LAPIS_LAZULI]: {
-    id: ITEM_IDS.SEED_T7_LAPIS_LAZULI, key: 'seed_t7_lapis_lazuli', name: 'Lapis Lazuli Seed',
-    description: 'Tier 7 Construction Seed. Plant in a Seed Pot to grow Lapis Lazuli.',
-    category: 'seed', farmableTier: 7, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 52, xpValue: 35,
-    producesTileId: ITEM_IDS.BLOCK_T7_LAPIS_LAZULI, growthTimeMs: 330000,
-    colorPrimary: '#1d4ed8', colorSecondary: '#1e3a8a', colorAccent: '#fbbf24',
-  },
-  [ITEM_IDS.SEED_T7_IMPERIAL_JADE]: {
-    id: ITEM_IDS.SEED_T7_IMPERIAL_JADE, key: 'seed_t7_imperial_jade', name: 'Imperial Jade Seed',
-    description: 'Tier 7 Construction Seed. Plant in a Seed Pot to grow Imperial Jade.',
-    category: 'seed', farmableTier: 7, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 55, xpValue: 37,
-    producesTileId: ITEM_IDS.BLOCK_T7_IMPERIAL_JADE, growthTimeMs: 360000,
-    colorPrimary: '#10b981', colorSecondary: '#047857', colorAccent: '#6ee7b7',
-  },
-  [ITEM_IDS.SEED_T8_14K_GOLD]: {
-    id: ITEM_IDS.SEED_T8_14K_GOLD, key: 'seed_t8_14k_gold', name: '14K Gold Block Seed',
-    description: 'Tier 8 Construction Seed. Plant in a Seed Pot to grow 14K Gold Block.',
-    category: 'seed', farmableTier: 8, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 60, xpValue: 40,
-    producesTileId: ITEM_IDS.BLOCK_T8_14K_GOLD, growthTimeMs: 400000,
-    colorPrimary: '#f59e0b', colorSecondary: '#b45309', colorAccent: '#fef08a',
-  },
-  [ITEM_IDS.SEED_T8_24K_GOLD]: {
-    id: ITEM_IDS.SEED_T8_24K_GOLD, key: 'seed_t8_24k_gold', name: '24K Gold Monolith Seed',
-    description: 'Tier 8 Construction Seed. Plant in a Seed Pot to grow 24K Gold Monolith.',
-    category: 'seed', farmableTier: 8, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 65, xpValue: 43,
-    producesTileId: ITEM_IDS.BLOCK_T8_24K_GOLD, growthTimeMs: 450000,
-    colorPrimary: '#fbbf24', colorSecondary: '#d97706', colorAccent: '#ffffff',
-  },
-  [ITEM_IDS.SEED_T8_PLATINUM_LATTICE]: {
-    id: ITEM_IDS.SEED_T8_PLATINUM_LATTICE, key: 'seed_t8_platinum_lattice', name: 'Platinum Lattice Seed',
-    description: 'Tier 8 Construction Seed. Plant in a Seed Pot to grow Platinum Lattice.',
-    category: 'seed', farmableTier: 8, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 70, xpValue: 46,
-    producesTileId: ITEM_IDS.BLOCK_T8_PLATINUM_LATTICE, growthTimeMs: 500000,
-    colorPrimary: '#e2e8f0', colorSecondary: '#64748b', colorAccent: '#ffffff',
-  },
-  [ITEM_IDS.SEED_T8_DIAMOND_OBSIDIAN]: {
-    id: ITEM_IDS.SEED_T8_DIAMOND_OBSIDIAN, key: 'seed_t8_diamond_obsidian', name: 'Diamond Obsidian Seed',
-    description: 'Tier 8 Construction Seed. Plant in a Seed Pot to grow Diamond Obsidian.',
-    category: 'seed', farmableTier: 8, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 77, xpValue: 50,
-    producesTileId: ITEM_IDS.BLOCK_T8_DIAMOND_OBSIDIAN, growthTimeMs: 550000,
-    colorPrimary: '#38bdf8', colorSecondary: '#090d16', colorAccent: '#ffffff',
-  },
-  [ITEM_IDS.SEED_T8_IMPERIAL_MONOLITH]: {
-    id: ITEM_IDS.SEED_T8_IMPERIAL_MONOLITH, key: 'seed_t8_imperial_monolith', name: 'Imperial Monolith Seed',
-    description: 'Tier 8 Sovereign Apex Seed. Plant in a Seed Pot to grow Imperial Monolith.',
-    category: 'seed', farmableTier: 8, rarity: 'epic', stackLimit: 200,
-    collision: 'none', breakable: true, hardness: 1, placeable: true, tradeable: true, gemValue: 88, xpValue: 60,
-    producesTileId: ITEM_IDS.BLOCK_T8_IMPERIAL_MONOLITH, growthTimeMs: 600000,
-    colorPrimary: '#e11d48', colorSecondary: '#4c0519', colorAccent: '#fbbf24',
-  },
+  // 25 Generator-Themed Fuel Cell Farmablocks (1200..1224) are hydrated below from FARMABLE_SPECS.
   [ITEM_IDS.PIXOBYTE_DIGICHANGE]: {
     id: ITEM_IDS.PIXOBYTE_DIGICHANGE,
     key: 'pixobyte_digichange',
@@ -3902,90 +2778,195 @@ export interface FarmableSpec {
   seedId: number;
   key: string;
   name: string;
-  tier: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+  tier: 1 | 2 | 3 | 4 | 5;
+  volume: 1 | 2 | 3 | 4 | 5;
   branch: FarmableBranch;
   growthTimeSec: number;
   gemValue: number;
+  minGemDrop: number;
+  maxGemDrop: number;
   xpValue: number;
   hardness: number;
   minBlocks: number;
   maxBlocks: number;
   seedDropRate: number;
   blockDropRate: number;
+  /** Preset determination filter weight percentage within this Tier's 5 volumes (sum = 100%) */
+  filterWeightPct: number;
   description: string;
   colorPrimary: string;
   colorSecondary: string;
   colorAccent: string;
 }
 
-export const FARMABLE_SPECS: FarmableSpec[] = [
-  // Tier 1 (1..5): Earth & Timber Foundations — BlockBack 8.5% / ItsDrop 3.05%
-  { id: 900, seedId: 950, key: 'block_t1_clay_soil', name: 'Clay Soil', tier: 1, branch: 'botanical', growthTimeSec: 14, gemValue: 4, xpValue: 2, hardness: 2, minBlocks: 2, maxBlocks: 4, seedDropRate: 0.0305, blockDropRate: 0.085, description: 'Fine damp subterranean clay soil with smooth matt texture.', colorPrimary: '#9a6b4c', colorSecondary: '#69452d', colorAccent: '#c49673' },
-  { id: 901, seedId: 951, key: 'block_t1_packed_earth', name: 'Packed Earth', tier: 1, branch: 'botanical', growthTimeSec: 16, gemValue: 5, xpValue: 2, hardness: 2, minBlocks: 2, maxBlocks: 4, seedDropRate: 0.0305, blockDropRate: 0.085, description: 'Firmly tamped natural soil crust with fine earthen grain.', colorPrimary: '#8c6239', colorSecondary: '#593c20', colorAccent: '#b88656' },
-  { id: 902, seedId: 952, key: 'block_t1_natural_log', name: 'Natural Log', tier: 1, branch: 'botanical', growthTimeSec: 18, gemValue: 5, xpValue: 2, hardness: 3, minBlocks: 2, maxBlocks: 5, seedDropRate: 0.0305, blockDropRate: 0.085, description: 'Unprocessed timber log section with concentric growth rings.', colorPrimary: '#78532f', colorSecondary: '#45301a', colorAccent: '#a67c52' },
-  { id: 903, seedId: 953, key: 'block_t1_wood_plank', name: 'Wood Plank', tier: 1, branch: 'luminescent', growthTimeSec: 20, gemValue: 6, xpValue: 3, hardness: 3, minBlocks: 2, maxBlocks: 4, seedDropRate: 0.0305, blockDropRate: 0.085, description: 'Sawn structural lumber plank with clean grain finish.', colorPrimary: '#a37243', colorSecondary: '#6b4929', colorAccent: '#cca174' },
-  { id: 904, seedId: 954, key: 'block_t1_reinforced_timber', name: 'Reinforced Timber', tier: 1, branch: 'botanical', growthTimeSec: 24, gemValue: 8, xpValue: 3, hardness: 3, minBlocks: 2, maxBlocks: 5, seedDropRate: 0.0305, blockDropRate: 0.085, description: 'Heavy timber frame bound with iron stud bracing.', colorPrimary: '#8c6238', colorSecondary: '#473019', colorAccent: '#c49b6c' },
+export interface MatteragenTierFilterConfig {
+  tier: 1 | 2 | 3 | 4 | 5;
+  branch: FarmableBranch;
+  engineItemId: number;
+  minUnits: number;
+  maxUnits: number;
+  /** Weights for Volume 1..5 summing to 100% */
+  volumeWeightsPct: [number, number, number, number, number];
+}
 
-  // Tier 2 (6..10): Masonry & Structural Bricks — BlockBack 6.825% / ItsDrop 2.825%
-  { id: 905, seedId: 955, key: 'block_t2_quarry_stone', name: 'Quarry Stone', tier: 2, branch: 'arcane', growthTimeSec: 28, gemValue: 9, xpValue: 4, hardness: 4, minBlocks: 2, maxBlocks: 5, seedDropRate: 0.02825, blockDropRate: 0.06825, description: 'Rough-hewn quarried stone block with chiseled edges.', colorPrimary: '#737b86', colorSecondary: '#454b55', colorAccent: '#aab3bf' },
-  { id: 906, seedId: 956, key: 'block_t2_chiseled_stone', name: 'Chiseled Stone', tier: 2, branch: 'arcane', growthTimeSec: 32, gemValue: 10, xpValue: 4, hardness: 4, minBlocks: 2, maxBlocks: 5, seedDropRate: 0.02825, blockDropRate: 0.06825, description: 'Finely dressed ashlar stone masonry with neat bevel borders.', colorPrimary: '#8c94a0', colorSecondary: '#545c68', colorAccent: '#c4ccd8' },
-  { id: 907, seedId: 957, key: 'block_t2_fired_brick', name: 'Fired Brick', tier: 2, branch: 'botanical', growthTimeSec: 36, gemValue: 12, xpValue: 4, hardness: 4, minBlocks: 2, maxBlocks: 5, seedDropRate: 0.02825, blockDropRate: 0.06825, description: 'Traditional kiln-fired red clay brick with mortar joints.', colorPrimary: '#b84a39', colorSecondary: '#782b1e', colorAccent: '#e07a68' },
-  { id: 908, seedId: 958, key: 'block_t2_patterned_brick', name: 'Patterned Brick', tier: 2, branch: 'geomineral', growthTimeSec: 42, gemValue: 14, xpValue: 5, hardness: 5, minBlocks: 2, maxBlocks: 5, seedDropRate: 0.02825, blockDropRate: 0.06825, description: 'Decorative geometric brickwork with enhanced relief texture.', colorPrimary: '#c2593b', colorSecondary: '#7a321e', colorAccent: '#e68c73' },
-  { id: 909, seedId: 959, key: 'block_t2_stone_paver', name: 'Stone Paver', tier: 2, branch: 'geomineral', growthTimeSec: 48, gemValue: 16, xpValue: 6, hardness: 5, minBlocks: 2, maxBlocks: 5, seedDropRate: 0.02825, blockDropRate: 0.06825, description: 'Smooth cobblestone pavement slab polished flat by foot traffic.', colorPrimary: '#828c99', colorSecondary: '#4a525e', colorAccent: '#b0b8c4' },
+export const MATTERAGEN_TIER_FILTER_DEFAULTS: Record<1 | 2 | 3 | 4 | 5, MatteragenTierFilterConfig> = {
+  1: { tier: 1, branch: 'botanical', engineItemId: ITEM_IDS.MATTERAGEN_BOTANICAL, minUnits: 1, maxUnits: 4, volumeWeightsPct: [40, 28, 17, 10, 5] },
+  2: { tier: 2, branch: 'geomineral', engineItemId: ITEM_IDS.MATTERAGEN_GEOMINERAL, minUnits: 1, maxUnits: 4, volumeWeightsPct: [36, 28, 19, 11, 6] },
+  3: { tier: 3, branch: 'luminescent', engineItemId: ITEM_IDS.MATTERAGEN_LUMINESCENT, minUnits: 1, maxUnits: 4, volumeWeightsPct: [32, 27, 21, 13, 7] },
+  4: { tier: 4, branch: 'arcane', engineItemId: ITEM_IDS.MATTERAGEN_ARCANE, minUnits: 1, maxUnits: 4, volumeWeightsPct: [28, 26, 22, 15, 9] },
+  5: { tier: 5, branch: 'cosmic', engineItemId: ITEM_IDS.MATTERAGEN_COSMIC, minUnits: 1, maxUnits: 4, volumeWeightsPct: [24, 25, 23, 17, 11] },
+};
 
-  // Tier 3 (11..15): Polished Stone & Fine Ceramics — BlockBack 5.375% / ItsDrop 2.205%
-  { id: 910, seedId: 960, key: 'block_t3_smooth_basalt', name: 'Smooth Basalt', tier: 3, branch: 'luminescent', growthTimeSec: 54, gemValue: 18, xpValue: 6, hardness: 5, minBlocks: 2, maxBlocks: 5, seedDropRate: 0.02205, blockDropRate: 0.05375, description: 'Dense volcanic basalt slab polished to a fine matte finish.', colorPrimary: '#334155', colorSecondary: '#1e293b', colorAccent: '#64748b' },
-  { id: 911, seedId: 961, key: 'block_t3_veined_granite', name: 'Veined Granite', tier: 3, branch: 'luminescent', growthTimeSec: 60, gemValue: 19, xpValue: 7, hardness: 5, minBlocks: 2, maxBlocks: 5, seedDropRate: 0.02205, blockDropRate: 0.05375, description: 'Speckled architectural granite with crystalline quartz inclusions.', colorPrimary: '#94a3b8', colorSecondary: '#475569', colorAccent: '#e2e8f0' },
-  { id: 912, seedId: 962, key: 'block_t3_glazed_ceramic', name: 'Glazed Ceramic', tier: 3, branch: 'arcane', growthTimeSec: 68, gemValue: 24, xpValue: 8, hardness: 6, minBlocks: 2, maxBlocks: 5, seedDropRate: 0.02205, blockDropRate: 0.05375, description: 'High-fire ceramic tile coated in protective vitreous turquoise glaze.', colorPrimary: '#0ea5e9', colorSecondary: '#0369a1', colorAccent: '#7dd3fc' },
-  { id: 913, seedId: 963, key: 'block_t3_ceramic_mosaic', name: 'Ceramic Mosaic', tier: 3, branch: 'geomineral', growthTimeSec: 74, gemValue: 26, xpValue: 9, hardness: 6, minBlocks: 2, maxBlocks: 5, seedDropRate: 0.02205, blockDropRate: 0.05375, description: 'Ornate tessellated mosaic grid composed of vibrant glazed tesserae.', colorPrimary: '#06b6d4', colorSecondary: '#0e7490', colorAccent: '#f59e0b' },
-  { id: 914, seedId: 964, key: 'block_t3_polished_terrazzo', name: 'Polished Terrazzo', tier: 3, branch: 'geomineral', growthTimeSec: 80, gemValue: 28, xpValue: 9, hardness: 6, minBlocks: 2, maxBlocks: 5, seedDropRate: 0.02205, blockDropRate: 0.05375, description: 'Composite marble chip flooring ground glass-smooth and sealed.', colorPrimary: '#e2e8f0', colorSecondary: '#94a3b8', colorAccent: '#f43f5e' },
-
-  // Tier 4 (16..20): Architectural Metals & Alloys — BlockBack 4.015% / ItsDrop 1.745%
-  { id: 915, seedId: 965, key: 'block_t4_raw_iron', name: 'Raw Iron', tier: 4, branch: 'arcane', growthTimeSec: 86, gemValue: 30, xpValue: 10, hardness: 6, minBlocks: 2, maxBlocks: 5, seedDropRate: 0.01745, blockDropRate: 0.04015, description: 'Heavy cast pig iron ingot block with metallic grey lustre.', colorPrimary: '#64748b', colorSecondary: '#334155', colorAccent: '#94a3b8' },
-  { id: 916, seedId: 966, key: 'block_t4_riveted_iron', name: 'Riveted Iron', tier: 4, branch: 'luminescent', growthTimeSec: 96, gemValue: 36, xpValue: 12, hardness: 7, minBlocks: 3, maxBlocks: 5, seedDropRate: 0.01745, blockDropRate: 0.04015, description: 'Industrial boiler plate steel reinforced with raised perimeter rivets.', colorPrimary: '#526070', colorSecondary: '#28323d', colorAccent: '#8292a3' },
-  { id: 917, seedId: 967, key: 'block_t4_stainless_steel', name: 'Stainless Steel', tier: 4, branch: 'geomineral', growthTimeSec: 108, gemValue: 40, xpValue: 13, hardness: 7, minBlocks: 3, maxBlocks: 5, seedDropRate: 0.01745, blockDropRate: 0.04015, description: 'Brushed corrosion-resistant chromium-nickel alloy plate.', colorPrimary: '#cbd5e1', colorSecondary: '#64748b', colorAccent: '#ffffff' },
-  { id: 918, seedId: 968, key: 'block_t4_fluted_brass', name: 'Fluted Brass', tier: 4, branch: 'cosmic', growthTimeSec: 120, gemValue: 45, xpValue: 15, hardness: 8, minBlocks: 3, maxBlocks: 5, seedDropRate: 0.01745, blockDropRate: 0.04015, description: 'Warm golden brass panel adorned with parallel architectural fluting.', colorPrimary: '#d99b36', colorSecondary: '#8c5d19', colorAccent: '#ffde8a' },
-  { id: 919, seedId: 969, key: 'block_t4_engraved_bronze', name: 'Engraved Bronze', tier: 4, branch: 'cosmic', growthTimeSec: 140, gemValue: 52, xpValue: 18, hardness: 8, minBlocks: 3, maxBlocks: 6, seedDropRate: 0.01745, blockDropRate: 0.04015, description: 'Statuary bronze relief panel etched with intricate classical filigree.', colorPrimary: '#b87333', colorSecondary: '#6e431a', colorAccent: '#e6a86c' },
-
-  // Tier 5 (21..25): Silicates, Vitrified Glass & Fine Crystals — BlockBack 2.915% / ItsDrop 1.105%
-  { id: 920, seedId: 970, key: 'block_t5_clear_glass', name: 'Clear Glass', tier: 5, branch: 'botanical', growthTimeSec: 110, gemValue: 42, xpValue: 14, hardness: 7, minBlocks: 3, maxBlocks: 5, seedDropRate: 0.01105, blockDropRate: 0.02915, description: 'Transparent silicate architectural glass pane with specular gleam.', colorPrimary: '#7dd3fc', colorSecondary: '#1e3a5f', colorAccent: '#ffffff' },
-  { id: 921, seedId: 971, key: 'block_t5_frosted_glass', name: 'Frosted Glass', tier: 5, branch: 'botanical', growthTimeSec: 115, gemValue: 44, xpValue: 14, hardness: 7, minBlocks: 3, maxBlocks: 5, seedDropRate: 0.01105, blockDropRate: 0.02915, description: 'Translucent acid-etched privacy glass diffusing soft ambient light.', colorPrimary: '#bae6fd', colorSecondary: '#475569', colorAccent: '#ffffff' },
-  { id: 922, seedId: 972, key: 'block_t5_beveled_crystal', name: 'Beveled Crystal', tier: 5, branch: 'arcane', growthTimeSec: 125, gemValue: 46, xpValue: 15, hardness: 7, minBlocks: 3, maxBlocks: 5, seedDropRate: 0.01105, blockDropRate: 0.02915, description: 'Optically cut lead crystal block refracting brilliant light spectra.', colorPrimary: '#c4b5fd', colorSecondary: '#5b21b6', colorAccent: '#ffffff' },
-  { id: 923, seedId: 973, key: 'block_t5_stained_glass', name: 'Stained Glass', tier: 5, branch: 'luminescent', growthTimeSec: 130, gemValue: 48, xpValue: 16, hardness: 7, minBlocks: 3, maxBlocks: 5, seedDropRate: 0.01105, blockDropRate: 0.02915, description: 'Richly colored cathedral art glass held in secure lead cames.', colorPrimary: '#ec4899', colorSecondary: '#831843', colorAccent: '#f472b6' },
-  { id: 924, seedId: 974, key: 'block_t5_prismatic_quartz', name: 'Prismatic Quartz', tier: 5, branch: 'geomineral', growthTimeSec: 150, gemValue: 56, xpValue: 19, hardness: 8, minBlocks: 3, maxBlocks: 6, seedDropRate: 0.01105, blockDropRate: 0.02915, description: 'Naturally terminated quartz crystal monolith splitting ambient rays.', colorPrimary: '#a855f7', colorSecondary: '#581c87', colorAccent: '#e9d5ff' },
-
-  // Tier 6 (26..30): Fine Luxury Hardwoods & Amber Resins — BlockBack 1.785% / ItsDrop 0.505%
-  { id: 925, seedId: 975, key: 'block_t6_polished_pine', name: 'Polished Pine', tier: 6, branch: 'geomineral', growthTimeSec: 165, gemValue: 60, xpValue: 20, hardness: 8, minBlocks: 3, maxBlocks: 6, seedDropRate: 0.00505, blockDropRate: 0.01785, description: 'Fine-sanded golden pine wood treated with clear protective varnish.', colorPrimary: '#d4a373', colorSecondary: '#8c5d30', colorAccent: '#faedcd' },
-  { id: 926, seedId: 976, key: 'block_t6_striped_teak', name: 'Striped Teak', tier: 6, branch: 'arcane', growthTimeSec: 180, gemValue: 64, xpValue: 21, hardness: 8, minBlocks: 3, maxBlocks: 6, seedDropRate: 0.00505, blockDropRate: 0.01785, description: 'Exotic tropical teak wood featuring rich contrasting dark grain lines.', colorPrimary: '#b07d62', colorSecondary: '#66422f', colorAccent: '#d4a287' },
-  { id: 927, seedId: 977, key: 'block_t6_rich_mahogany', name: 'Rich Mahogany', tier: 6, branch: 'luminescent', growthTimeSec: 195, gemValue: 68, xpValue: 22, hardness: 8, minBlocks: 3, maxBlocks: 6, seedDropRate: 0.00505, blockDropRate: 0.01785, description: 'Deep reddish-brown luxury cabinet timber with exquisite lustre.', colorPrimary: '#782f16', colorSecondary: '#421608', colorAccent: '#b55a38' },
-  { id: 928, seedId: 978, key: 'block_t6_ebony_timber', name: 'Ebony Timber', tier: 6, branch: 'luminescent', growthTimeSec: 210, gemValue: 72, xpValue: 24, hardness: 8, minBlocks: 3, maxBlocks: 6, seedDropRate: 0.00505, blockDropRate: 0.01785, description: 'Dense jet-black luxury hardwood prized for bespoke joinery.', colorPrimary: '#1c1917', colorSecondary: '#0c0a09', colorAccent: '#57534e' },
-  { id: 929, seedId: 979, key: 'block_t6_amber_wood', name: 'Amber Wood', tier: 6, branch: 'arcane', growthTimeSec: 225, gemValue: 76, xpValue: 25, hardness: 8, minBlocks: 3, maxBlocks: 6, seedDropRate: 0.00505, blockDropRate: 0.01785, description: 'Resin-infused golden burr wood glowing with warm honey undertones.', colorPrimary: '#d97706', colorSecondary: '#78350f', colorAccent: '#fde68a' },
-
-  // Tier 7 (31..35): Palatial Ornamental Marbles & Semi-Precious Minerals — BlockBack 1.155% / ItsDrop 0.225%
-  { id: 930, seedId: 980, key: 'block_t7_carrara_marble', name: 'Carrara Marble', tier: 7, branch: 'cosmic', growthTimeSec: 250, gemValue: 84, xpValue: 28, hardness: 9, minBlocks: 3, maxBlocks: 6, seedDropRate: 0.00225, blockDropRate: 0.01155, description: 'Pristine white Italian marble crossed with delicate grey veining.', colorPrimary: '#f1f5f9', colorSecondary: '#64748b', colorAccent: '#ffffff' },
-  { id: 931, seedId: 981, key: 'block_t7_nero_marquina', name: 'Nero Marquina', tier: 7, branch: 'cosmic', growthTimeSec: 275, gemValue: 90, xpValue: 30, hardness: 9, minBlocks: 3, maxBlocks: 6, seedDropRate: 0.00225, blockDropRate: 0.01155, description: 'Deep black luxury limestone marked with striking white calcite veins.', colorPrimary: '#18181b', colorSecondary: '#09090b', colorAccent: '#d4d4d8' },
-  { id: 932, seedId: 982, key: 'block_t7_malachite_slab', name: 'Malachite Slab', tier: 7, branch: 'luminescent', growthTimeSec: 300, gemValue: 96, xpValue: 32, hardness: 9, minBlocks: 3, maxBlocks: 7, seedDropRate: 0.00225, blockDropRate: 0.01155, description: 'Striking green copper carbonate mineral slab with concentric banding.', colorPrimary: '#059669', colorSecondary: '#064e3b', colorAccent: '#34d399' },
-  { id: 933, seedId: 983, key: 'block_t7_lapis_lazuli', name: 'Lapis Lazuli', tier: 7, branch: 'cosmic', growthTimeSec: 330, gemValue: 104, xpValue: 35, hardness: 9, minBlocks: 3, maxBlocks: 7, seedDropRate: 0.00225, blockDropRate: 0.01155, description: 'Deep royal blue ultramarine stone studded with golden pyrite flecks.', colorPrimary: '#1d4ed8', colorSecondary: '#1e3a8a', colorAccent: '#fbbf24' },
-  { id: 934, seedId: 984, key: 'block_t7_imperial_jade', name: 'Imperial Jade', tier: 7, branch: 'botanical', growthTimeSec: 360, gemValue: 110, xpValue: 37, hardness: 9, minBlocks: 3, maxBlocks: 7, seedDropRate: 0.00225, blockDropRate: 0.01155, description: 'Translucent nephrite jade block carved for imperial palaces.', colorPrimary: '#10b981', colorSecondary: '#047857', colorAccent: '#6ee7b7' },
-
-  // Tier 8 (36..40): Apex Sovereign Monoliths & Gem-Embedded Bullion — BlockBack 0.575% / ItsDrop 0.075%
-  { id: 935, seedId: 985, key: 'block_t8_14k_gold', name: '14K Gold Block', tier: 8, branch: 'botanical', growthTimeSec: 400, gemValue: 120, xpValue: 40, hardness: 10, minBlocks: 4, maxBlocks: 7, seedDropRate: 0.00075, blockDropRate: 0.00575, description: 'Solid minted 14-karat gold alloy block shining with warm wealth.', colorPrimary: '#f59e0b', colorSecondary: '#b45309', colorAccent: '#fef08a' },
-  { id: 936, seedId: 986, key: 'block_t8_24k_gold', name: '24K Gold Monolith', tier: 8, branch: 'arcane', growthTimeSec: 450, gemValue: 130, xpValue: 43, hardness: 10, minBlocks: 4, maxBlocks: 7, seedDropRate: 0.00075, blockDropRate: 0.00575, description: 'Pure 24-karat bullion block reflecting supreme monarch prestige.', colorPrimary: '#fbbf24', colorSecondary: '#d97706', colorAccent: '#ffffff' },
-  { id: 937, seedId: 987, key: 'block_t8_platinum_lattice', name: 'Platinum Lattice', tier: 8, branch: 'botanical', growthTimeSec: 500, gemValue: 140, xpValue: 46, hardness: 10, minBlocks: 4, maxBlocks: 7, seedDropRate: 0.00075, blockDropRate: 0.00575, description: 'Intricately woven precious platinum structural cage matrix.', colorPrimary: '#e2e8f0', colorSecondary: '#64748b', colorAccent: '#ffffff' },
-  { id: 938, seedId: 988, key: 'block_t8_diamond_obsidian', name: 'Diamond Obsidian', tier: 8, branch: 'cosmic', growthTimeSec: 550, gemValue: 155, xpValue: 50, hardness: 10, minBlocks: 4, maxBlocks: 8, seedDropRate: 0.00075, blockDropRate: 0.00575, description: 'Abyssal volcanic glass matrix encrusted with flawless cut diamonds.', colorPrimary: '#38bdf8', colorSecondary: '#090d16', colorAccent: '#ffffff' },
-  { id: 939, seedId: 989, key: 'block_t8_imperial_monolith', name: 'Imperial Monolith', tier: 8, branch: 'cosmic', growthTimeSec: 600, gemValue: 175, xpValue: 60, hardness: 10, minBlocks: 4, maxBlocks: 8, seedDropRate: 0.00075, blockDropRate: 0.00575, description: 'The ultimate manifestation of agricultural mastery.', colorPrimary: '#e11d48', colorSecondary: '#4c0519', colorAccent: '#fbbf24' },
+const FUEL_CELL_VOLUME_META: ReadonlyArray<{
+  volume: 1 | 2 | 3 | 4 | 5;
+  label: string;
+  fillPct: number;
+  keySuffix: string;
+}> = [
+  { volume: 1, label: 'Reserve Cell (20%)', fillPct: 20, keySuffix: 'v1' },
+  { volume: 2, label: 'Partial Cell (40%)', fillPct: 40, keySuffix: 'v2' },
+  { volume: 3, label: 'Half-Charge Cell (60%)', fillPct: 60, keySuffix: 'v3' },
+  { volume: 4, label: 'High-Charge Cell (80%)', fillPct: 80, keySuffix: 'v4' },
+  { volume: 5, label: 'Overcharged Cell (100%)', fillPct: 100, keySuffix: 'v5' },
 ];
 
+const FUEL_CELL_TIER_META: ReadonlyArray<{
+  tier: 1 | 2 | 3 | 4 | 5;
+  branch: FarmableBranch;
+  prefix: string;
+  baseId: number;
+  hardness: number;
+  rarity: ItemRarity;
+  gemTiers: [number, number, number, number, number];
+  xpBase: number;
+  blockDropRate: number;
+  colorPrimary: string;
+  colorSecondary: string;
+  colorAccent: string;
+}> = [
+  {
+    tier: 1,
+    branch: 'botanical',
+    prefix: 'Botanical',
+    baseId: ITEM_IDS.FUELCELL_T1_V1,
+    hardness: 3,
+    rarity: 'common',
+    gemTiers: [2, 4, 6, 9, 13],
+    xpBase: 3,
+    blockDropRate: 0.14,
+    colorPrimary: '#22c55e',
+    colorSecondary: '#14532d',
+    colorAccent: '#84cc16',
+  },
+  {
+    tier: 2,
+    branch: 'geomineral',
+    prefix: 'Geomineral',
+    baseId: ITEM_IDS.FUELCELL_T2_V1,
+    hardness: 5,
+    rarity: 'uncommon',
+    gemTiers: [6, 10, 15, 21, 28],
+    xpBase: 6,
+    blockDropRate: 0.16,
+    colorPrimary: '#f59e0b',
+    colorSecondary: '#78350f',
+    colorAccent: '#fb923c',
+  },
+  {
+    tier: 3,
+    branch: 'luminescent',
+    prefix: 'Luminescent',
+    baseId: ITEM_IDS.FUELCELL_T3_V1,
+    hardness: 7,
+    rarity: 'rare',
+    gemTiers: [14, 22, 32, 44, 58],
+    xpBase: 11,
+    blockDropRate: 0.18,
+    colorPrimary: '#06b6d4',
+    colorSecondary: '#0c4a6e',
+    colorAccent: '#38bdf8',
+  },
+  {
+    tier: 4,
+    branch: 'arcane',
+    prefix: 'Arcane',
+    baseId: ITEM_IDS.FUELCELL_T4_V1,
+    hardness: 9,
+    rarity: 'epic',
+    gemTiers: [28, 42, 60, 82, 108],
+    xpBase: 18,
+    blockDropRate: 0.20,
+    colorPrimary: '#d946ef',
+    colorSecondary: '#581c87',
+    colorAccent: '#e879f9',
+  },
+  {
+    tier: 5,
+    branch: 'cosmic',
+    prefix: 'Cosmic',
+    baseId: ITEM_IDS.FUELCELL_T5_V1,
+    hardness: 12,
+    rarity: 'epic',
+    gemTiers: [56, 82, 116, 158, 210],
+    xpBase: 28,
+    blockDropRate: 0.22,
+    colorPrimary: '#fbbf24',
+    colorSecondary: '#713f12',
+    colorAccent: '#fef08a',
+  },
+];
+
+export const FARMABLE_SPECS: FarmableSpec[] = FUEL_CELL_TIER_META.flatMap((tm) => {
+  const filterWeights = MATTERAGEN_TIER_FILTER_DEFAULTS[tm.tier].volumeWeightsPct;
+  return FUEL_CELL_VOLUME_META.map((vm, vIdx) => {
+    const id = tm.baseId + vIdx;
+    const maxGem = tm.gemTiers[vIdx];
+    const minGem = Math.max(1, Math.round(maxGem * 0.65));
+    return {
+      id,
+      seedId: 0,
+      key: `fuelcell_t${tm.tier}_${vm.keySuffix}`,
+      name: `${tm.prefix} ${vm.label}`,
+      tier: tm.tier,
+      volume: vm.volume,
+      branch: tm.branch,
+      growthTimeSec: 0,
+      gemValue: maxGem,
+      minGemDrop: minGem,
+      maxGemDrop: maxGem,
+      xpValue: tm.xpBase + vIdx * tm.tier,
+      hardness: tm.hardness,
+      minBlocks: 1,
+      maxBlocks: 4,
+      seedDropRate: 0,
+      blockDropRate: Number((tm.blockDropRate + vIdx * 0.015).toFixed(4)),
+      filterWeightPct: filterWeights[vIdx],
+      description: `Tier ${tm.tier} ${tm.prefix} Matteragen Fuel Cell at ${vm.fillPct}% containment volume. Yields ${minGem}–${maxGem} Gems when harvested.`,
+      colorPrimary: tm.colorPrimary,
+      colorSecondary: tm.colorSecondary,
+      colorAccent: tm.colorAccent,
+    };
+  });
+});
+
 export function getFarmableSpec(idOrSeedId: number): FarmableSpec | undefined {
-  return FARMABLE_SPECS.find(s => s.id === idOrSeedId || s.seedId === idOrSeedId);
+  return FARMABLE_SPECS.find((s) => s.id === idOrSeedId);
 }
 
 export function getFarmablesByBranch(branch: FarmableBranch): FarmableSpec[] {
-  return FARMABLE_SPECS.filter(s => s.branch === branch);
+  return FARMABLE_SPECS.filter((s) => s.branch === branch);
 }
 
-export function isFarmableMiscItem(itemId: number): boolean {
-  return itemId >= 950 && itemId <= 989;
+export function getFarmablesByTier(tier: 1 | 2 | 3 | 4 | 5): FarmableSpec[] {
+  return FARMABLE_SPECS.filter((s) => s.tier === tier);
+}
+
+export function isFuelCellFarmablock(itemId: number): boolean {
+  return itemId >= ITEM_IDS.FUELCELL_T1_V1 && itemId <= ITEM_IDS.FUELCELL_T5_V5;
+}
+
+export function isFarmableMiscItem(_itemId: number): boolean {
+  return false;
 }
 
 export function isFarmableSeed(_seedId: number): boolean {
@@ -4768,23 +3749,150 @@ export function isStandardBaselineBlock(def: ItemDefinition): boolean {
   );
 }
 
-// Hydrate Farmablock tier drops and remove all 40 retired Farmablock Specimen Misc items (950..989),
-// prune all non-Crop legacy seeds from CATALOG, enforce 500 max stack cap,
-// and apply uniform 12.5% single-block return on standard blocks.
+// Register the 25 Generator-Themed Fuel Cell Farmablocks (5 Tiers × 5 Volumes, 1200..1224)
 for (const spec of FARMABLE_SPECS) {
-  const blockDef = CATALOG[spec.id];
-  if (blockDef) {
-    blockDef.hardness = spec.hardness;
-    blockDef.gemValue = spec.gemValue;
-    blockDef.xpValue = spec.xpValue;
-    blockDef.farmableTier = spec.tier;
-    delete blockDef.seedId;
-    delete blockDef.treeHarvestYield;
-    blockDef.drops = [
-      { itemId: spec.id, chance: spec.blockDropRate, minQty: 1, maxQty: 1 },
-    ];
-  }
-  delete CATALOG[spec.seedId];
+  const rarity: ItemRarity =
+    spec.tier === 1
+      ? 'common'
+      : spec.tier === 2
+        ? 'uncommon'
+        : spec.tier === 3
+          ? 'rare'
+          : 'epic';
+  CATALOG[spec.id] = {
+    id: spec.id,
+    key: spec.key,
+    name: spec.name,
+    description: spec.description,
+    category: 'farmable',
+    farmableTier: spec.tier,
+    fuelCellVolume: spec.volume,
+    rarity,
+    stackLimit: 500,
+    collision: 'solid',
+    breakable: true,
+    hardness: spec.hardness,
+    placeable: true,
+    tradeable: true,
+    gemValue: spec.gemValue,
+    xpValue: spec.xpValue,
+    drops: [{ itemId: spec.id, chance: spec.blockDropRate, minQty: 1, maxQty: 1 }],
+    colorPrimary: spec.colorPrimary,
+    colorSecondary: spec.colorSecondary,
+    colorAccent: spec.colorAccent,
+  };
+}
+
+// Register the 12 Depth-Tiered Fishing Baits & Lures (240..251)
+const BAIT_CATALOG_SEEDS: ReadonlyArray<{
+  id: number;
+  key: string;
+  name: string;
+  depth: 1 | 2 | 3 | 4 | 5 | 6;
+  pairRank: 1 | 2;
+  rarity: ItemRarity;
+  gemPrice: number;
+  description: string;
+  colorPrimary: string;
+  colorSecondary: string;
+  colorAccent: string;
+}> = [
+  { id: ITEM_IDS.BAIT_D1_EARTHWORM, key: 'bait_d1_earthworm', name: 'Earthworm Bait', depth: 1, pairRank: 1, rarity: 'common', gemPrice: 15, description: 'Depth 1 standard bait. Modest Big Fish Magnet & Exotic Filter; effects halve per depth away.', colorPrimary: '#e17055', colorSecondary: '#7f3d2c', colorAccent: '#fab1a0' },
+  { id: ITEM_IDS.BAIT_D1_GOLDEN_CRICKET, key: 'bait_d1_golden_cricket', name: 'Golden Cricket Lure', depth: 1, pairRank: 2, rarity: 'uncommon', gemPrice: 40, description: 'Depth 1 upgraded lure. Stronger Big Fish Magnet & Exotic Filter for sunlit shallows.', colorPrimary: '#facc15', colorSecondary: '#854d0e', colorAccent: '#fef08a' },
+  { id: ITEM_IDS.BAIT_D2_MINNOW_JIG, key: 'bait_d2_minnow_jig', name: 'Minnow Jig', depth: 2, pairRank: 1, rarity: 'common', gemPrice: 30, description: 'Depth 2 standard jig tuned for coastal shoal waters; effects halve per depth away.', colorPrimary: '#38bdf8', colorSecondary: '#0c4a6e', colorAccent: '#e0f2fe' },
+  { id: ITEM_IDS.BAIT_D2_SHIMMER_SPINNER, key: 'bait_d2_shimmer_spinner', name: 'Shimmer Spinner Lure', depth: 2, pairRank: 2, rarity: 'uncommon', gemPrice: 75, description: 'Depth 2 upgraded spinner with polished flash blade for trophy shoal catches.', colorPrimary: '#fb7185', colorSecondary: '#881337', colorAccent: '#fef08a' },
+  { id: ITEM_IDS.BAIT_D3_SAND_SHRIMP, key: 'bait_d3_sand_shrimp', name: 'Sand Shrimp Bait', depth: 3, pairRank: 1, rarity: 'uncommon', gemPrice: 55, description: 'Depth 3 standard bait scented for mid-water kelp & drop-off predators.', colorPrimary: '#fb923c', colorSecondary: '#7c2d12', colorAccent: '#fed7aa' },
+  { id: ITEM_IDS.BAIT_D3_EMERALD_SPOON, key: 'bait_d3_emerald_spoon', name: 'Emerald Spoon Lure', depth: 3, pairRank: 2, rarity: 'rare', gemPrice: 130, description: 'Depth 3 upgraded emerald wobbler boosting mid-water exotic & heavy bites.', colorPrimary: '#10b981', colorSecondary: '#064e3b', colorAccent: '#6ee7b7' },
+  { id: ITEM_IDS.BAIT_D4_SQUID_STRIP, key: 'bait_d4_squid_strip', name: 'Squid Strip Bait', depth: 4, pairRank: 1, rarity: 'rare', gemPrice: 95, description: 'Depth 4 standard twilight-shelf bait built for deep pelagic hunters.', colorPrimary: '#e2e8f0', colorSecondary: '#475569', colorAccent: '#f472b6' },
+  { id: ITEM_IDS.BAIT_D4_LUMINOUS_PLUG, key: 'bait_d4_luminous_plug', name: 'Luminous Plug Lure', depth: 4, pairRank: 2, rarity: 'rare', gemPrice: 210, description: 'Depth 4 upgraded glow-bodied plug attracting rare twilight giants.', colorPrimary: '#22d3ee', colorSecondary: '#164e63', colorAccent: '#cffafe' },
+  { id: ITEM_IDS.BAIT_D5_LANTERN_GRUB, key: 'bait_d5_lantern_grub', name: 'Lantern Grub Bait', depth: 5, pairRank: 1, rarity: 'rare', gemPrice: 160, description: 'Depth 5 standard bioluminescent bait engineered for midnight-zone waters.', colorPrimary: '#a855f7', colorSecondary: '#3b0764', colorAccent: '#e9d5ff' },
+  { id: ITEM_IDS.BAIT_D5_ABYSSAL_CRANK, key: 'bait_d5_abyssal_crank', name: 'Abyssal Crank Lure', depth: 5, pairRank: 2, rarity: 'epic', gemPrice: 340, description: 'Depth 5 upgraded deep-diver crankbait tuned for midnight-zone apex species.', colorPrimary: '#d946ef', colorSecondary: '#4a044e', colorAccent: '#67e8f9' },
+  { id: ITEM_IDS.BAIT_D6_VIPERFISH_CHUNK, key: 'bait_d6_viperfish_chunk', name: 'Viperfish Chunk Bait', depth: 6, pairRank: 1, rarity: 'epic', gemPrice: 260, description: 'Depth 6 standard abyssal trench bait tailored for hadal giants.', colorPrimary: '#ef4444', colorSecondary: '#450a0a', colorAccent: '#fca5a5' },
+  { id: ITEM_IDS.BAIT_D6_CELESTIAL_LURE, key: 'bait_d6_celestial_lure', name: 'Celestial Deep-Sea Lure', depth: 6, pairRank: 2, rarity: 'epic', gemPrice: 520, description: 'Depth 6 apex starlight lure maximizing Big Fish Magnet & Exotic Filter in the hadal abyss.', colorPrimary: '#fbbf24', colorSecondary: '#311042', colorAccent: '#38bdf8' },
+];
+
+for (const b of BAIT_CATALOG_SEEDS) {
+  CATALOG[b.id] = {
+    id: b.id,
+    key: b.key,
+    name: b.name,
+    description: b.description,
+    category: 'consumable',
+    rarity: b.rarity,
+    stackLimit: 500,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: Math.max(1, Math.round(b.gemPrice * 0.2)),
+    xpValue: b.depth * 2,
+    storePrice: b.gemPrice,
+    baitIntendedDepth: b.depth,
+    colorPrimary: b.colorPrimary,
+    colorSecondary: b.colorSecondary,
+    colorAccent: b.colorAccent,
+  };
+}
+
+// Register the 20 Real-World Depth-Based Unstackable Fish Species (260..279)
+const FISH_CATALOG_SEEDS: ReadonlyArray<{
+  id: number;
+  key: string;
+  name: string;
+  depth: 1 | 2 | 3 | 4 | 5 | 6;
+  rarity: ItemRarity;
+  gemValue: number;
+  xpValue: number;
+  description: string;
+  colorPrimary: string;
+  colorSecondary: string;
+  colorAccent: string;
+}> = [
+  { id: ITEM_IDS.FISH_BLUEGILL, key: 'fish_bluegill', name: 'Bluegill Sunfish', depth: 1, rarity: 'common', gemValue: 6, xpValue: 5, description: 'Depth 1 sunlit freshwater panfish (100 g – 900 g). Unstackable trophy specimen.', colorPrimary: '#3b82f6', colorSecondary: '#1e3a8a', colorAccent: '#f97316' },
+  { id: ITEM_IDS.FISH_YELLOW_PERCH, key: 'fish_yellow_perch', name: 'Yellow Perch', depth: 1, rarity: 'common', gemValue: 10, xpValue: 7, description: 'Depth 1 golden-olive banded perch (150 g – 1.40 kg). Unstackable trophy specimen.', colorPrimary: '#eab308', colorSecondary: '#365314', colorAccent: '#ef4444' },
+  { id: ITEM_IDS.FISH_RAINBOW_TROUT, key: 'fish_rainbow_trout', name: 'Rainbow Trout', depth: 1, rarity: 'uncommon', gemValue: 20, xpValue: 11, description: 'Depth 1 sleek crimson-striped trout (400 g – 4.50 kg). Unstackable trophy specimen.', colorPrimary: '#94a3b8', colorSecondary: '#334155', colorAccent: '#f472b6' },
+  { id: ITEM_IDS.FISH_ATLANTIC_MACKEREL, key: 'fish_atlantic_mackerel', name: 'Atlantic Mackerel', depth: 2, rarity: 'common', gemValue: 18, xpValue: 10, description: 'Depth 2 fast pelagic shoal swimmer (250 g – 1.80 kg). Unstackable trophy specimen.', colorPrimary: '#0ea5e9', colorSecondary: '#1e3a5f', colorAccent: '#e2e8f0' },
+  { id: ITEM_IDS.FISH_RED_SNAPPER, key: 'fish_red_snapper', name: 'Red Snapper', depth: 2, rarity: 'uncommon', gemValue: 34, xpValue: 15, description: 'Depth 2 scarlet coastal reef snapper (1.20 kg – 9.50 kg). Unstackable trophy specimen.', colorPrimary: '#ef4444', colorSecondary: '#991b1b', colorAccent: '#fecaca' },
+  { id: ITEM_IDS.FISH_MAHI_MAHI, key: 'fish_mahi_mahi', name: 'Mahi-Mahi', depth: 3, rarity: 'uncommon', gemValue: 48, xpValue: 20, description: 'Depth 3 emerald-gold open-water acrobat (3.00 kg – 18.00 kg). Unstackable trophy specimen.', colorPrimary: '#10b981', colorSecondary: '#047857', colorAccent: '#fde047' },
+  { id: ITEM_IDS.FISH_YELLOWFIN_TUNA, key: 'fish_yellowfin_tuna', name: 'Yellowfin Tuna', depth: 3, rarity: 'rare', gemValue: 78, xpValue: 28, description: 'Depth 3 torpedo-shaped pelagic powerhouse (8.00 kg – 65.00 kg). Unstackable trophy specimen.', colorPrimary: '#2563eb', colorSecondary: '#0f172a', colorAccent: '#facc15' },
+  { id: ITEM_IDS.FISH_ATLANTIC_COD, key: 'fish_atlantic_cod', name: 'Atlantic Cod', depth: 4, rarity: 'uncommon', gemValue: 64, xpValue: 24, description: 'Depth 4 cold-water continental shelf cod (2.50 kg – 22.00 kg). Unstackable trophy specimen.', colorPrimary: '#78716c', colorSecondary: '#292524', colorAccent: '#e7e5e4' },
+  { id: ITEM_IDS.FISH_PACIFIC_HALIBUT, key: 'fish_pacific_halibut', name: 'Pacific Halibut', depth: 4, rarity: 'rare', gemValue: 92, xpValue: 32, description: 'Depth 4 massive deep-shelf flatfish (6.00 kg – 85.00 kg). Unstackable trophy specimen.', colorPrimary: '#a16207', colorSecondary: '#451a03', colorAccent: '#fef3c7' },
+  { id: ITEM_IDS.FISH_SWORDFISH, key: 'fish_swordfish', name: 'Swordfish', depth: 4, rarity: 'rare', gemValue: 135, xpValue: 42, description: 'Depth 4 apex twilight billfish (25.00 kg – 180.0 kg). Unstackable trophy specimen.', colorPrimary: '#38bdf8', colorSecondary: '#1e293b', colorAccent: '#e0f2fe' },
+  { id: ITEM_IDS.FISH_OPAH, key: 'fish_opah', name: 'Opah (Moonfish)', depth: 4, rarity: 'epic', gemValue: 165, xpValue: 48, description: 'Depth 4 warm-blooded deep-pelagic moonfish (15.00 kg – 90.00 kg). Unstackable trophy specimen.', colorPrimary: '#fb7185', colorSecondary: '#881337', colorAccent: '#f8fafc' },
+  { id: ITEM_IDS.FISH_GIANT_OARFISH, key: 'fish_giant_oarfish', name: 'Giant Oarfish', depth: 4, rarity: 'epic', gemValue: 220, xpValue: 60, description: 'Depth 4 elusive crimson-crested mesopelagic ribbonfish (30.00 kg – 250.0 kg). Unstackable trophy specimen.', colorPrimary: '#cbd5e1', colorSecondary: '#475569', colorAccent: '#dc2626' },
+  { id: ITEM_IDS.FISH_SABLEFISH, key: 'fish_sablefish', name: 'Sablefish', depth: 5, rarity: 'rare', gemValue: 115, xpValue: 38, description: 'Depth 5 midnight-zone sablefish (1.50 kg – 12.00 kg). Unstackable trophy specimen.', colorPrimary: '#475569', colorSecondary: '#0f172a', colorAccent: '#94a3b8' },
+  { id: ITEM_IDS.FISH_FANGTOOTH, key: 'fish_fangtooth', name: 'Fangtooth', depth: 5, rarity: 'rare', gemValue: 145, xpValue: 45, description: 'Depth 5 armored bathypelagic ambush predator (120 g – 450 g). Unstackable trophy specimen.', colorPrimary: '#52525b', colorSecondary: '#18181b', colorAccent: '#fef08a' },
+  { id: ITEM_IDS.FISH_BLACK_SWALLOWER, key: 'fish_black_swallower', name: 'Black Swallower', depth: 5, rarity: 'epic', gemValue: 185, xpValue: 55, description: 'Depth 5 obsidian lightless-zone hunter (80 g – 380 g). Unstackable trophy specimen.', colorPrimary: '#312e81', colorSecondary: '#09090b', colorAccent: '#a78bfa' },
+  { id: ITEM_IDS.FISH_DEEP_SEA_ANGLERFISH, key: 'fish_deep_sea_anglerfish', name: 'Deep-Sea Anglerfish', depth: 5, rarity: 'epic', gemValue: 255, xpValue: 70, description: 'Depth 5 bioluminescent midnight stalker (500 g – 14.00 kg). Unstackable trophy specimen.', colorPrimary: '#4c1d95', colorSecondary: '#1e1b4b', colorAccent: '#38bdf8' },
+  { id: ITEM_IDS.FISH_BLOBFISH, key: 'fish_blobfish', name: 'Blobfish', depth: 6, rarity: 'rare', gemValue: 190, xpValue: 58, description: 'Depth 6 high-pressure hadal trench resident (400 g – 3.50 kg). Unstackable trophy specimen.', colorPrimary: '#f9a8d4', colorSecondary: '#9d174d', colorAccent: '#fdf2f8' },
+  { id: ITEM_IDS.FISH_VAMPIRE_SQUID, key: 'fish_vampire_squid', name: 'Vampire Squid', depth: 6, rarity: 'epic', gemValue: 260, xpValue: 74, description: 'Depth 6 bioluminescent crimson phylogenetic relic (300 g – 1.80 kg). Unstackable trophy specimen.', colorPrimary: '#be123c', colorSecondary: '#4c0519', colorAccent: '#67e8f9' },
+  { id: ITEM_IDS.FISH_FRILLED_SHARK, key: 'fish_frilled_shark', name: 'Frilled Shark', depth: 6, rarity: 'epic', gemValue: 350, xpValue: 92, description: 'Depth 6 prehistoric serpentine trench shark (12.00 kg – 60.00 kg). Unstackable trophy specimen.', colorPrimary: '#6b7280', colorSecondary: '#1f2937', colorAccent: '#f87171' },
+  { id: ITEM_IDS.FISH_COELACANTH, key: 'fish_coelacanth', name: 'Coelacanth', depth: 6, rarity: 'epic', gemValue: 480, xpValue: 120, description: 'Depth 6 legendary sapphire living fossil (28.00 kg – 95.00 kg). Unstackable trophy specimen.', colorPrimary: '#1d4ed8', colorSecondary: '#172554', colorAccent: '#93c5fd' },
+];
+
+for (const f of FISH_CATALOG_SEEDS) {
+  CATALOG[f.id] = {
+    id: f.id,
+    key: f.key,
+    name: f.name,
+    description: f.description,
+    category: 'material',
+    rarity: f.rarity,
+    stackLimit: 1, // Unstackable: every individual fish occupies 1 slot with its unique rolled weight
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: f.gemValue,
+    xpValue: f.xpValue,
+    fishDepth: f.depth,
+    fishDepthProfile: { minDepthLevel: f.depth, maxDepthLevel: f.depth, preferredDepthLevel: f.depth },
+    colorPrimary: f.colorPrimary,
+    colorSecondary: f.colorSecondary,
+    colorAccent: f.colorAccent,
+  };
 }
 
 for (const def of Object.values(CATALOG)) {
@@ -4833,21 +3941,29 @@ export function getEffectiveMatteragenIntervalMs(typeId: number, level = 1): num
   return Math.max(60_000, Math.round(baseMs * (1 - upgradesApplied * 0.05)));
 }
 
-export function getMatteragenGenerationPool(typeId: number): FarmableSpec[] {
+export function getMatteragenTier(typeId: number): 1 | 2 | 3 | 4 | 5 {
   switch (typeId) {
     case ITEM_IDS.MATTERAGEN_BOTANICAL:
-      return FARMABLE_SPECS.slice(0, 6); // Gen 1: Farmables 1–6
+      return 1;
     case ITEM_IDS.MATTERAGEN_GEOMINERAL:
-      return FARMABLE_SPECS.slice(2, 14); // Gen 2: Farmables 3–14
+      return 2;
     case ITEM_IDS.MATTERAGEN_LUMINESCENT:
-      return FARMABLE_SPECS.slice(5, 16); // Gen 3: Farmables 6–16
+      return 3;
     case ITEM_IDS.MATTERAGEN_ARCANE:
-      return FARMABLE_SPECS.slice(7, 20); // Gen 4: Farmables 8–20
+      return 4;
     case ITEM_IDS.MATTERAGEN_COSMIC:
-      return FARMABLE_SPECS.slice(9, 30); // Gen 5: Farmables 10–30
+      return 5;
     default:
-      return FARMABLE_SPECS.slice(0, 6);
+      return 1;
   }
+}
+
+/**
+ * Each Matteragen Engine is strictly locked to its own Tier (1..5), returning its 5 Fuel Cell volume blocks.
+ */
+export function getMatteragenGenerationPool(typeId: number): FarmableSpec[] {
+  const tier = getMatteragenTier(typeId);
+  return getFarmablesByTier(tier);
 }
 
 export function getMatteragenBranch(typeId: number): FarmableBranch {
@@ -4868,37 +3984,50 @@ export function getMatteragenBranch(typeId: number): FarmableBranch {
 }
 
 /**
- * Rolls 1–10 total farmable blocks distributed across 1–3 distinct farmable types
- * within the engine generation's universal Farmable index range.
+ * Rolls 1–4 total Fuel Cell units (default system range for all tiers), then passes
+ * EVERY SINGLE UNIT independently through that Tier's preset 5-volume determination filter
+ * before aggregating identical rolled volumes into stack counts.
  */
-export function rollMatteragenYield(typeId: number, _level = 1): { itemId: number; count: number }[] {
-  const pool = getMatteragenGenerationPool(typeId);
-  if (!pool || pool.length === 0) return [];
-  const totalBlocks = 1 + Math.floor(Math.random() * 10); // 1..10 total blocks
-  const maxTypes = Math.min(3, totalBlocks, pool.length);
-  const typeCount = 1 + Math.floor(Math.random() * maxTypes); // 1..3 types
+export function rollMatteragenYield(
+  typeId: number,
+  _level = 1,
+  customFilter?: Partial<MatteragenTierFilterConfig>,
+  rng: () => number = Math.random
+): { itemId: number; count: number }[] {
+  const tier = getMatteragenTier(typeId);
+  const pool = getFarmablesByTier(tier);
+  if (pool.length === 0) return [];
 
-  // Pick distinct random specs from pool
-  const available = [...pool];
-  const chosen: FarmableSpec[] = [];
-  for (let i = 0; i < typeCount; i++) {
-    const pickIdx = Math.floor(Math.random() * available.length);
-    chosen.push(available[pickIdx]);
-    available.splice(pickIdx, 1);
+  const baseFilter = MATTERAGEN_TIER_FILTER_DEFAULTS[tier];
+  const minUnits = Math.max(1, Math.round(customFilter?.minUnits ?? baseFilter.minUnits));
+  const maxUnits = Math.max(minUnits, Math.round(customFilter?.maxUnits ?? baseFilter.maxUnits));
+  const weights = customFilter?.volumeWeightsPct ?? baseFilter.volumeWeightsPct;
+  const totalWeight = weights.reduce((sum, w) => sum + Math.max(0, Number(w) || 0), 0);
+
+  const span = maxUnits - minUnits + 1;
+  const totalUnits = minUnits + Math.min(span - 1, Math.floor(Math.max(0, Math.min(0.9999999, rng())) * span));
+
+  const countsByItemId = new Map<number, number>();
+  for (let u = 0; u < totalUnits; u++) {
+    let chosenIdx = 0;
+    if (totalWeight > 0) {
+      let cursor = Math.max(0, Math.min(0.9999999, rng())) * totalWeight;
+      chosenIdx = pool.length - 1;
+      for (let i = 0; i < pool.length; i++) {
+        cursor -= Math.max(0, Number(weights[i]) || 0);
+        if (cursor <= 0) {
+          chosenIdx = i;
+          break;
+        }
+      }
+    } else {
+      chosenIdx = Math.min(pool.length - 1, Math.floor(rng() * pool.length));
+    }
+    const picked = pool[chosenIdx];
+    countsByItemId.set(picked.id, (countsByItemId.get(picked.id) ?? 0) + 1);
   }
 
-  const counts = new Array<number>(chosen.length).fill(1);
-  let remaining = totalBlocks - chosen.length;
-  while (remaining > 0) {
-    const targetIdx = Math.floor(Math.random() * chosen.length);
-    counts[targetIdx] += 1;
-    remaining -= 1;
-  }
-
-  return chosen.map((spec, idx) => ({
-    itemId: spec.id,
-    count: counts[idx],
-  }));
+  return Array.from(countsByItemId.entries()).map(([itemId, count]) => ({ itemId, count }));
 }
 
 // World-relative Core Token upgrade costs for Matteragen Engines (Levels 1->5)
@@ -5050,150 +4179,6 @@ export const FURNACE_RECIPES: FurnaceRecipe[] = [
     durationMs: 9000,
   },
   {
-    id: 'craft_mining_scroll',
-    category: 'gear',
-    name: 'Inscribe Mining Scroll',
-    description: 'Open a fresh 50×150 underground Mining Shaft expedition.',
-    inputs: [
-      { itemId: ITEM_IDS.COPPER_FRAGMENT, qty: 2 },
-      { itemId: ITEM_IDS.GP_CAVE_BACKGROUND, qty: 2 },
-    ],
-    fuelQty: 1,
-    outputItemId: ITEM_IDS.MINING_SCROLL,
-    outputQty: 1,
-    durationMs: 3500,
-  },
-  {
-    id: 'craft_stone_pickaxe',
-    category: 'gear',
-    name: 'Forge Stone Pickaxe',
-    description: 'Craft a starter 2× power mining pickaxe without spending Gems.',
-    inputs: [
-      { itemId: ITEM_IDS.GP_ROCK, qty: 4 },
-      { itemId: ITEM_IDS.GP_WOOD_BLOCK, qty: 2 },
-    ],
-    fuelQty: 1,
-    outputItemId: ITEM_IDS.STONE_PICKAXE,
-    outputQty: 1,
-    durationMs: 4000,
-  },
-  {
-    id: 'craft_iron_pickaxe',
-    category: 'gear',
-    name: 'Forge Iron Pickaxe',
-    description: '3× break speed and +15% ore fragment drops.',
-    inputs: [
-      { itemId: ITEM_IDS.IRON_INGOT, qty: 4 },
-      { itemId: ITEM_IDS.GP_WOOD_BLOCK, qty: 2 },
-    ],
-    fuelQty: 1,
-    outputItemId: ITEM_IDS.IRON_PICKAXE,
-    outputQty: 1,
-    durationMs: 6000,
-  },
-  {
-    id: 'craft_crystal_pickaxe',
-    category: 'gear',
-    name: 'Forge Crystal Pickaxe',
-    description: '4× break speed and +30% ore fragment drops.',
-    inputs: [
-      { itemId: ITEM_IDS.CRYSTAL_INGOT, qty: 4 },
-      { itemId: ITEM_IDS.OBSIDIAN_INGOT, qty: 2 },
-    ],
-    fuelQty: 2,
-    outputItemId: ITEM_IDS.CRYSTAL_PICKAXE,
-    outputQty: 1,
-    durationMs: 8000,
-  },
-  {
-    id: 'craft_bamboo_rod',
-    category: 'gear',
-    name: 'Craft Bamboo Fishing Rod',
-    description: 'Cast into Water or Acid pools to hook fish.',
-    inputs: [
-      { itemId: ITEM_IDS.GP_WOOD_BLOCK, qty: 3 },
-      { itemId: ITEM_IDS.COPPER_INGOT, qty: 2 },
-    ],
-    fuelQty: 0,
-    outputItemId: ITEM_IDS.BAMBOO_ROD,
-    outputQty: 1,
-    durationMs: 3500,
-  },
-  {
-    id: 'craft_angler_rod',
-    category: 'gear',
-    name: 'Craft Deep Angler Rod',
-    description: 'Faster bites and improved abyssal fishing odds.',
-    inputs: [
-      { itemId: ITEM_IDS.IRON_INGOT, qty: 4 },
-      { itemId: ITEM_IDS.CRYSTAL_INGOT, qty: 2 },
-    ],
-    fuelQty: 1,
-    outputItemId: ITEM_IDS.ANGLER_ROD,
-    outputQty: 1,
-    durationMs: 6500,
-  },
-  {
-    id: 'craft_fishing_rod_iii',
-    category: 'gear',
-    name: 'Forge Fishing Rod III',
-    description: 'Upgrade the Deep Angler Rod for fishing depths 1–3.',
-    inputs: [
-      { itemId: ITEM_IDS.ANGLER_ROD, qty: 1 },
-      { itemId: ITEM_IDS.CRYSTAL_INGOT, qty: 3 },
-      { itemId: ITEM_IDS.COPPER_INGOT, qty: 2 },
-    ],
-    fuelQty: 1,
-    outputItemId: ITEM_IDS.FISHING_ROD_III,
-    outputQty: 1,
-    durationMs: 8000,
-  },
-  {
-    id: 'craft_fishing_rod_iv',
-    category: 'gear',
-    name: 'Forge Fishing Rod IV',
-    description: 'Upgrade Fishing Rod III for fishing depths 1–4.',
-    inputs: [
-      { itemId: ITEM_IDS.FISHING_ROD_III, qty: 1 },
-      { itemId: ITEM_IDS.CRYSTAL_INGOT, qty: 4 },
-      { itemId: ITEM_IDS.OBSIDIAN_INGOT, qty: 2 },
-    ],
-    fuelQty: 2,
-    outputItemId: ITEM_IDS.FISHING_ROD_IV,
-    outputQty: 1,
-    durationMs: 10000,
-  },
-  {
-    id: 'craft_fishing_rod_v',
-    category: 'gear',
-    name: 'Forge Fishing Rod V',
-    description: 'Upgrade Fishing Rod IV for fishing depths 1–5.',
-    inputs: [
-      { itemId: ITEM_IDS.FISHING_ROD_IV, qty: 1 },
-      { itemId: ITEM_IDS.OBSIDIAN_INGOT, qty: 4 },
-      { itemId: ITEM_IDS.CRYSTAL_INGOT, qty: 3 },
-    ],
-    fuelQty: 2,
-    outputItemId: ITEM_IDS.FISHING_ROD_V,
-    outputQty: 1,
-    durationMs: 12000,
-  },
-  {
-    id: 'craft_fishing_rod_vi',
-    category: 'gear',
-    name: 'Forge Fishing Rod VI',
-    description: 'Upgrade Fishing Rod V for fishing depths 1–6.',
-    inputs: [
-      { itemId: ITEM_IDS.FISHING_ROD_V, qty: 1 },
-      { itemId: ITEM_IDS.OBSIDIAN_INGOT, qty: 6 },
-      { itemId: ITEM_IDS.CRYSTAL_INGOT, qty: 4 },
-    ],
-    fuelQty: 3,
-    outputItemId: ITEM_IDS.FISHING_ROD_VI,
-    outputQty: 1,
-    durationMs: 15000,
-  },
-  {
     id: 'craft_bounce_pad',
     category: 'gear',
     name: 'Assemble Bounce Pad (×2)',
@@ -5207,76 +4192,29 @@ export const FURNACE_RECIPES: FurnaceRecipe[] = [
     outputQty: 2,
     durationMs: 4000,
   },
-  {
-    id: 'craft_exchange_terminal',
-    category: 'gear',
-    name: 'Build Exchange Terminal',
-    description: 'Placeable Global World Lock Exchange station.',
-    inputs: [
-      { itemId: ITEM_IDS.COPPER_INGOT, qty: 3 },
-      { itemId: ITEM_IDS.IRON_INGOT, qty: 2 },
-      { itemId: ITEM_IDS.GP_GLASS_PANE, qty: 1 },
-    ],
-    fuelQty: 1,
-    outputItemId: ITEM_IDS.EXCHANGE_TERMINAL,
-    outputQty: 1,
-    durationMs: 5500,
-  },
-  {
-    id: 'craft_bfg_collector',
-    category: 'gear',
-    name: 'Assemble BFG Auto-Collector',
-    description: 'Automated tree harvester and drop magnet for locked worlds.',
-    inputs: [
-      { itemId: ITEM_IDS.IRON_INGOT, qty: 4 },
-      { itemId: ITEM_IDS.CRYSTAL_INGOT, qty: 2 },
-      { itemId: ITEM_IDS.OBSIDIAN_INGOT, qty: 2 },
-    ],
-    fuelQty: 2,
-    outputItemId: ITEM_IDS.BFG_COLLECTOR,
-    outputQty: 1,
-    durationMs: 9000,
-  },
-  {
-    id: 'cook_glacier_fillet',
-    category: 'culinary',
-    name: 'Cook Glacier Fillet',
-    description: 'Grants +25% Movement Speed for 5 minutes.',
-    inputs: [{ itemId: ITEM_IDS.FISH_GLACIER_TROUT, qty: 2 }],
-    fuelQty: 1,
-    outputItemId: ITEM_IDS.BUFF_GLACIER_FILLET,
-    outputQty: 1,
-    durationMs: 3500,
-  },
-  {
-    id: 'cook_miner_chowder',
-    category: 'culinary',
-    name: "Simmer Miner's Chowder",
-    description: 'Grants +30% Break Speed for 5 minutes.',
-    inputs: [
-      { itemId: ITEM_IDS.FISH_CARP, qty: 2 },
-      { itemId: ITEM_IDS.FISH_MINNOW, qty: 1 },
-    ],
-    fuelQty: 1,
-    outputItemId: ITEM_IDS.BUFF_MINER_CHOWDER,
-    outputQty: 1,
-    durationMs: 3500,
-  },
-  {
-    id: 'cook_luck_broth',
-    category: 'culinary',
-    name: 'Brew Abyssal Luck Broth',
-    description: 'Grants +15% Seed & Fragment Drop Luck for 8 minutes.',
-    inputs: [
-      { itemId: ITEM_IDS.FISH_SLIMEFIN, qty: 1 },
-      { itemId: ITEM_IDS.FISH_MINNOW, qty: 2 },
-    ],
-    fuelQty: 1,
-    outputItemId: ITEM_IDS.BUFF_LUCK_BROTH,
-    outputQty: 1,
-    durationMs: 4000,
-  },
 ];
+
+export const RETIRED_ITEM_IDS: ReadonlySet<number> = new Set<number>([
+  101, // WORLD_LOCK
+  102, // SMALL_LOCK (Builder Area Lock)
+  121, // BFG_COLLECTOR
+  122, // EXCHANGE_TERMINAL
+  123, // MINING_SCROLL
+  150, // MICRO_SHARE_LOCK
+  151, // SMALL_SHARE_LOCK
+  152, // COVER_SHARE_LOCK
+  220, // FISH_MINNOW (legacy)
+  221, // FISH_CARP (legacy)
+  222, // FISH_GLACIER_TROUT (legacy)
+  223, // FISH_SLIMEFIN (legacy)
+  224, // STARTER_BAIT (legacy)
+  230, // BUFF_GLACIER_FILLET
+  231, // BUFF_MINER_CHOWDER
+  232, // BUFF_LUCK_BROTH
+  // All 40 retired legacy Farmablocks (900..939) & 40 legacy Seeds (950..989)
+  ...Array.from({ length: 40 }, (_, i) => 900 + i),
+  ...Array.from({ length: 40 }, (_, i) => 950 + i),
+]);
 
 export type StoreSection = 'locks' | 'blocks' | 'seeds' | 'wearables' | 'tools';
 
@@ -5612,8 +4550,8 @@ export const GEM_STORE_LISTINGS: GemStoreListing[] = [
   {
     id: 'store_demonic_wings',
     section: 'wearables',
-    name: 'Demonic Wings',
-    description: 'Horned obsidian and crimson hellfire bat wings that spread wide during flight and jumps.',
+    name: 'Devil Wings',
+    description: 'Crimson and dark obsidian devil bat wings that spread wide across 5 animated wingspan stages.',
     iconItemId: ITEM_IDS.WEAR_DEMONIC_WINGS,
     gemPrice: 230,
     grants: [
@@ -5631,6 +4569,16 @@ export const GEM_STORE_LISTINGS: GemStoreListing[] = [
       { itemId: ITEM_IDS.WEAR_LEGENDARY_STELLAR_WINGS, qty: 1 },
     ],
   },
+  // 12 Depth-Tiered Fishing Baits & Lures (5-Packs in Tools / Tackle)
+  ...BAIT_CATALOG_SEEDS.map((b) => ({
+    id: `store_${b.key}`,
+    section: 'tools' as StoreSection,
+    name: `${b.name} (5×)`,
+    description: `Depth ${b.depth} ${b.pairRank === 2 ? 'Upgraded Lure' : 'Standard Bait'} pack (5 uses). ${b.description}`,
+    iconItemId: b.id,
+    gemPrice: b.gemPrice * 5,
+    grants: [{ itemId: b.id, qty: 5 }],
+  })),
 ];
 
 export type PlayerStatKey =

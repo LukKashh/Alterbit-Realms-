@@ -11,6 +11,11 @@ import {
   type FurnaceRecord,
   type VaultboxRecord,
 } from '../game/worldGen.ts';
+import {
+  formatFishWeight,
+  getIndividualFishGemValue,
+  isFishItem,
+} from '../game/fishing.ts';
 import { RedGemIcon } from './RedGemIcon.tsx';
 
 interface FurnacePanelProps {
@@ -299,7 +304,14 @@ interface VaultboxPanelProps {
   playerId: string;
   isAdminBypass?: boolean;
   inventory: InventorySlot[];
-  onDeposit: (itemId: number, qty: number, slotIndex?: number, invIndex?: number) => void;
+  onDeposit: (
+    itemId: number,
+    qty: number,
+    slotIndex?: number,
+    invIndex?: number,
+    rodInstanceId?: string,
+    fishInstanceId?: string
+  ) => void;
   onWithdraw: (slotIndex: number, qty?: number) => void;
 }
 
@@ -340,7 +352,8 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
     selectedInvKey !== null
       ? depositable.find(
           ({ slot, invIndex }) =>
-            (slot.rodInstanceId ?? `${slot.itemId}-${invIndex}`) === selectedInvKey
+            (slot.fishInstanceId ?? slot.rodInstanceId ?? `${slot.itemId}-${invIndex}`) ===
+            selectedInvKey
         ) ?? null
       : null;
 
@@ -383,16 +396,25 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
             className="grid grid-cols-4 gap-1.5 max-h-40 overflow-y-auto pr-0.5"
           >
             {depositable.map(({ slot, invIndex }) => {
-              const key = slot.rodInstanceId ?? `${slot.itemId}-${invIndex}`;
+              const key = slot.fishInstanceId ?? slot.rodInstanceId ?? `${slot.itemId}-${invIndex}`;
               const def = getItemDef(slot.itemId);
               const hasDur = typeof slot.maxDurability === 'number' && slot.maxDurability > 0;
+              const isFish = Boolean(isFishItem(slot.itemId) || slot.fishInstanceId);
+              const fishWt = isFish ? formatFishWeight(slot.fishWeightGrams ?? 500) : null;
+              const fishVal = isFish
+                ? getIndividualFishGemValue(slot.itemId, slot.fishWeightGrams, slot.fishGemValue)
+                : null;
               const isSelected = selectedInvKey === key;
               return (
                 <button
                   key={key}
                   type="button"
                   data-testid={`vaultbox-inv-item-${slot.itemId}`}
-                  title={`${def?.name ?? `#${slot.itemId}`} ×${formatHudNumber(slot.qty)}`}
+                  title={
+                    isFish
+                      ? `${def?.name ?? 'Fish'} · ${fishWt} · Value: ${fishVal} Gems (Unstackable)`
+                      : `${def?.name ?? `#${slot.itemId}`} ×${formatHudNumber(slot.qty)}`
+                  }
                   onClick={() => {
                     if (isSelected) {
                       setSelectedInvKey(null);
@@ -411,9 +433,14 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
                     className="w-6 h-6 pixelated"
                     referrerPolicy="no-referrer"
                   />
+                  {isFish && (
+                    <span className="absolute top-0.5 left-1 text-[7px] font-mono-num font-bold text-[#7dd3fc] leading-none">
+                      D{slot.caughtDepth ?? 1}
+                    </span>
+                  )}
                   {!hasDur && (
                     <span className="absolute bottom-0.5 right-1 text-[8px] font-mono-num font-bold text-[#ecf6ff] leading-none">
-                      {formatHudNumber(slot.qty)}
+                      {isFish ? fishWt : formatHudNumber(slot.qty)}
                     </span>
                   )}
                 </button>
@@ -422,74 +449,105 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
           </div>
         )}
 
-        {selectedDepositEntry && (
-          <div
-            data-testid="vaultbox-deposit-controls"
-            className="hud-subpanel p-2 flex flex-col gap-1.5"
-          >
-            <div className="flex items-center justify-between text-[10px]">
-              <span className="font-bold text-[#ecf6ff] truncate">
-                {getItemDef(selectedDepositEntry.slot.itemId)?.name ?? 'Item'}
-              </span>
-              <span className="font-mono-num font-bold text-[#38bdf8]">
-                Owned: ×{formatHudNumber(selectedDepositEntry.slot.qty)}
-              </span>
+        {selectedDepositEntry && (() => {
+          const isFish = Boolean(
+            isFishItem(selectedDepositEntry.slot.itemId) || selectedDepositEntry.slot.fishInstanceId
+          );
+          const isSingleInstance = Boolean(
+            isFish ||
+              selectedDepositEntry.slot.maxDurability ||
+              selectedDepositEntry.slot.rodInstanceId
+          );
+          const fishVal = isFish
+            ? getIndividualFishGemValue(
+                selectedDepositEntry.slot.itemId,
+                selectedDepositEntry.slot.fishWeightGrams,
+                selectedDepositEntry.slot.fishGemValue
+              )
+            : null;
+          return (
+            <div
+              data-testid="vaultbox-deposit-controls"
+              className="hud-subpanel p-2 flex flex-col gap-1.5"
+            >
+              <div className="flex items-center justify-between text-[10px] gap-2">
+                <span className="font-bold text-[#ecf6ff] truncate">
+                  {getItemDef(selectedDepositEntry.slot.itemId)?.name ?? 'Item'}
+                </span>
+                {isFish ? (
+                  <span className="font-mono-num font-bold text-[#6ee7b7] shrink-0">
+                    {formatFishWeight(selectedDepositEntry.slot.fishWeightGrams ?? 500)} · {fishVal} Gems
+                  </span>
+                ) : (
+                  <span className="font-mono-num font-bold text-[#38bdf8]">
+                    Owned: ×{formatHudNumber(selectedDepositEntry.slot.qty)}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  data-testid="vaultbox-deposit-all"
+                  onClick={() => {
+                    onDeposit(
+                      selectedDepositEntry.slot.itemId,
+                      isSingleInstance ? 1 : selectedDepositEntry.slot.qty,
+                      undefined,
+                      selectedDepositEntry.invIndex,
+                      selectedDepositEntry.slot.rodInstanceId,
+                      selectedDepositEntry.slot.fishInstanceId
+                    );
+                    setSelectedInvKey(null);
+                    setView('vault');
+                  }}
+                  className="pixel-btn pixel-btn-emerald flex-1 !py-1 !px-2.5 !text-[10px] shrink-0"
+                >
+                  {isFish ? 'Store Trophy Fish (1 Tile)' : isSingleInstance ? 'Store Gear (1 Tile)' : 'All Stack'}
+                </button>
+                {!isSingleInstance && (
+                  <>
+                    <input
+                      type="number"
+                      data-testid="vaultbox-deposit-qty"
+                      min={1}
+                      max={selectedDepositEntry.slot.qty}
+                      value={depositCustomQty}
+                      onChange={(e) => setDepositCustomQty(e.target.value)}
+                      aria-label="Custom Amount to Store"
+                      className="hud-input w-16 px-1.5 py-1 text-[11px] font-mono-num text-center"
+                    />
+                    <button
+                      type="button"
+                      data-testid="vaultbox-deposit-confirm"
+                      onClick={() => {
+                        const parsed = Math.max(
+                          1,
+                          Math.min(
+                            selectedDepositEntry.slot.qty,
+                            Math.floor(Number(depositCustomQty) || 1)
+                          )
+                        );
+                        onDeposit(
+                          selectedDepositEntry.slot.itemId,
+                          parsed,
+                          undefined,
+                          selectedDepositEntry.invIndex,
+                          selectedDepositEntry.slot.rodInstanceId,
+                          selectedDepositEntry.slot.fishInstanceId
+                        );
+                        setSelectedInvKey(null);
+                        setView('vault');
+                      }}
+                      className="pixel-btn pixel-btn-primary flex-1 !py-1 !px-2 !text-[10px]"
+                    >
+                      Custom Amount
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                data-testid="vaultbox-deposit-all"
-                onClick={() => {
-                  onDeposit(
-                    selectedDepositEntry.slot.itemId,
-                    selectedDepositEntry.slot.qty,
-                    undefined,
-                    selectedDepositEntry.invIndex
-                  );
-                  setSelectedInvKey(null);
-                  setView('vault');
-                }}
-                className="pixel-btn pixel-btn-emerald !py-1 !px-2.5 !text-[10px] shrink-0"
-              >
-                All Stack
-              </button>
-              <input
-                type="number"
-                data-testid="vaultbox-deposit-qty"
-                min={1}
-                max={selectedDepositEntry.slot.qty}
-                value={depositCustomQty}
-                onChange={(e) => setDepositCustomQty(e.target.value)}
-                aria-label="Custom Amount to Store"
-                className="hud-input w-16 px-1.5 py-1 text-[11px] font-mono-num text-center"
-              />
-              <button
-                type="button"
-                data-testid="vaultbox-deposit-confirm"
-                onClick={() => {
-                  const parsed = Math.max(
-                    1,
-                    Math.min(
-                      selectedDepositEntry.slot.qty,
-                      Math.floor(Number(depositCustomQty) || 1)
-                    )
-                  );
-                  onDeposit(
-                    selectedDepositEntry.slot.itemId,
-                    parsed,
-                    undefined,
-                    selectedDepositEntry.invIndex
-                  );
-                  setSelectedInvKey(null);
-                  setView('vault');
-                }}
-                className="pixel-btn pixel-btn-primary flex-1 !py-1 !px-2 !text-[10px]"
-              >
-                Custom Amount
-              </button>
-            </div>
-          </div>
-        )}
+          );
+        })()}
       </div>
     );
   }
@@ -525,16 +583,27 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
         {occupiedSlots.map((slot, idx) => {
           const def = getItemDef(slot.itemId);
           const hasDur = typeof slot.maxDurability === 'number' && slot.maxDurability > 0;
+          const isFish = Boolean(isFishItem(slot.itemId) || slot.fishInstanceId);
+          const fishWt = isFish ? formatFishWeight(slot.fishWeightGrams ?? 500) : null;
+          const fishVal = isFish
+            ? getIndividualFishGemValue(slot.itemId, slot.fishWeightGrams, slot.fishGemValue)
+            : null;
           const isSelected = selectedWithdrawIdx === idx;
           return (
             <button
-              key={`vb-slot-${idx}-${slot.itemId}`}
+              key={slot.fishInstanceId ?? slot.rodInstanceId ?? `vb-slot-${idx}-${slot.itemId}`}
               type="button"
               data-testid={`vaultbox-tile-${idx}`}
               disabled={!isOwner}
-              title={`${def?.name ?? 'Item'} ×${formatHudNumber(slot.qty)}${
-                isOwner ? ' (Tap to withdraw)' : ''
-              }`}
+              title={
+                isFish
+                  ? `${def?.name ?? 'Fish'} · ${fishWt} · Value: ${fishVal} Gems${
+                      isOwner ? ' (Tap to withdraw)' : ''
+                    }`
+                  : `${def?.name ?? 'Item'} ×${formatHudNumber(slot.qty)}${
+                      isOwner ? ' (Tap to withdraw)' : ''
+                    }`
+              }
               onClick={() => {
                 if (!isOwner) return;
                 if (isSelected) {
@@ -554,9 +623,14 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
                 className="w-6 h-6 pixelated"
                 referrerPolicy="no-referrer"
               />
+              {isFish && (
+                <span className="absolute top-0.5 left-1 text-[7px] font-mono-num font-bold text-[#7dd3fc] leading-none">
+                  D{slot.caughtDepth ?? 1}
+                </span>
+              )}
               {!hasDur && (
                 <span className="absolute bottom-0.5 right-1 text-[8px] font-mono-num font-bold text-[#fde68a] leading-none">
-                  {formatHudNumber(slot.qty)}
+                  {isFish ? fishWt : formatHudNumber(slot.qty)}
                 </span>
               )}
               {hasDur && (
@@ -597,62 +671,87 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
         <div className="text-[10px] text-[#96b7d8] text-center py-1">Vaultbox is empty.</div>
       )}
 
-      {isOwner && selectedWithdrawSlot && selectedWithdrawIdx !== null && (
-        <div
-          data-testid="vaultbox-withdraw-controls"
-          className="hud-subpanel p-2 flex flex-col gap-1.5"
-        >
-          <div className="flex items-center justify-between text-[10px]">
-            <span className="font-bold text-[#ecf6ff] truncate">
-              {getItemDef(selectedWithdrawSlot.itemId)?.name ?? 'Stored Item'}
-            </span>
-            <span className="font-mono-num font-bold text-[#fde68a]">
-              Stored: ×{formatHudNumber(selectedWithdrawSlot.qty)}
-            </span>
+      {isOwner && selectedWithdrawSlot && selectedWithdrawIdx !== null && (() => {
+        const isFish = Boolean(
+          isFishItem(selectedWithdrawSlot.itemId) || selectedWithdrawSlot.fishInstanceId
+        );
+        const isSingleInstance = Boolean(
+          isFish || selectedWithdrawSlot.maxDurability || selectedWithdrawSlot.rodInstanceId
+        );
+        const fishVal = isFish
+          ? getIndividualFishGemValue(
+              selectedWithdrawSlot.itemId,
+              selectedWithdrawSlot.fishWeightGrams,
+              selectedWithdrawSlot.fishGemValue
+            )
+          : null;
+        return (
+          <div
+            data-testid="vaultbox-withdraw-controls"
+            className="hud-subpanel p-2 flex flex-col gap-1.5"
+          >
+            <div className="flex items-center justify-between text-[10px] gap-2">
+              <span className="font-bold text-[#ecf6ff] truncate">
+                {getItemDef(selectedWithdrawSlot.itemId)?.name ?? 'Stored Item'}
+              </span>
+              {isFish ? (
+                <span className="font-mono-num font-bold text-[#6ee7b7] shrink-0">
+                  {formatFishWeight(selectedWithdrawSlot.fishWeightGrams ?? 500)} · {fishVal} Gems
+                </span>
+              ) : (
+                <span className="font-mono-num font-bold text-[#fde68a]">
+                  Stored: ×{formatHudNumber(selectedWithdrawSlot.qty)}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="vaultbox-withdraw-all"
+                onClick={() => {
+                  onWithdraw(selectedWithdrawIdx, isSingleInstance ? 1 : selectedWithdrawSlot.qty);
+                  setSelectedWithdrawIdx(null);
+                }}
+                className="pixel-btn pixel-btn-gold flex-1 !py-1 !px-2.5 !text-[10px] shrink-0"
+              >
+                {isFish ? 'Withdraw Trophy Fish' : isSingleInstance ? 'Withdraw Gear' : 'All Stack'}
+              </button>
+              {!isSingleInstance && (
+                <>
+                  <input
+                    type="number"
+                    data-testid="vaultbox-withdraw-qty"
+                    min={1}
+                    max={selectedWithdrawSlot.qty}
+                    value={withdrawCustomQty}
+                    onChange={(e) => setWithdrawCustomQty(e.target.value)}
+                    aria-label="Custom Amount to Take"
+                    className="hud-input w-16 px-1.5 py-1 text-[11px] font-mono-num text-center"
+                  />
+                  <button
+                    type="button"
+                    data-testid="vaultbox-withdraw-confirm"
+                    onClick={() => {
+                      const parsed = Math.max(
+                        1,
+                        Math.min(
+                          selectedWithdrawSlot.qty,
+                          Math.floor(Number(withdrawCustomQty) || 1)
+                        )
+                      );
+                      onWithdraw(selectedWithdrawIdx, parsed);
+                      setSelectedWithdrawIdx(null);
+                    }}
+                    className="pixel-btn pixel-btn-primary flex-1 !py-1 !px-2 !text-[10px]"
+                  >
+                    Custom Amount
+                  </button>
+                </>
+              )}
+            </div>
           </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              data-testid="vaultbox-withdraw-all"
-              onClick={() => {
-                onWithdraw(selectedWithdrawIdx, selectedWithdrawSlot.qty);
-                setSelectedWithdrawIdx(null);
-              }}
-              className="pixel-btn pixel-btn-gold !py-1 !px-2.5 !text-[10px] shrink-0"
-            >
-              All Stack
-            </button>
-            <input
-              type="number"
-              data-testid="vaultbox-withdraw-qty"
-              min={1}
-              max={selectedWithdrawSlot.qty}
-              value={withdrawCustomQty}
-              onChange={(e) => setWithdrawCustomQty(e.target.value)}
-              aria-label="Custom Amount to Take"
-              className="hud-input w-16 px-1.5 py-1 text-[11px] font-mono-num text-center"
-            />
-            <button
-              type="button"
-              data-testid="vaultbox-withdraw-confirm"
-              onClick={() => {
-                const parsed = Math.max(
-                  1,
-                  Math.min(
-                    selectedWithdrawSlot.qty,
-                    Math.floor(Number(withdrawCustomQty) || 1)
-                  )
-                );
-                onWithdraw(selectedWithdrawIdx, parsed);
-                setSelectedWithdrawIdx(null);
-              }}
-              className="pixel-btn pixel-btn-primary flex-1 !py-1 !px-2 !text-[10px]"
-            >
-              Custom Amount
-            </button>
-          </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

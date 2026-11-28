@@ -5,7 +5,10 @@ import {
   shadeHex,
 } from './artTheme.ts';
 import { CATALOG, type ItemDefinition as ItemDef } from './catalog.ts';
-import { DRAGON_BONE_WINGS_IMG_CROP, getDragonBoneWingsImage } from './playerSpriteHD.ts';
+import {
+  getWingSpriteSheetImage,
+} from './playerSpriteHD.ts';
+import { notifyExternalSpriteReady } from './textureOverrides.ts';
 
 /**
  * 30-Bit Resolution (30x30 Native Pixel Grid) Artwork Engine for Non-Farmable Catalogue Items.
@@ -976,17 +979,36 @@ export function drawCatalogItemRaw30(
     }
 
     // =========================================================================
-    // 2. PICKAXES, HOE & FISHING RODS (130..140)
+    // 2. 7 TIERED PICKAXES, FARMING HOE & 6 TIERED FISHING RODS (130..143)
     // =========================================================================
-    case 130:
+    case 130: {
+      // 1. Wooden Branchaxe — Gnarled timber branchaxe with twine lashings & leaf sprout
+      drawPickaxe30(ctx, '#9c6b3b', '#5c3c1e', '#cfa36e', '#784820', false);
+      // Twine cross-lashing around collar (18..20, 8..10)
+      px(ctx, 18, 9, '#fde68a');
+      px(ctx, 19, 10, '#d97706');
+      px(ctx, 20, 9, '#fde68a');
+      // Tiny green leaf sprout on the wooden branch head
+      px(ctx, 12, 3, '#166534');
+      px(ctx, 13, 3, '#4ade80');
+      px(ctx, 13, 2, '#86efac');
+      return true;
+    }
+    case 131: {
+      // 2. Stonetip Pickaxe — Chipped flint & quarry stone head lashed to ash handle
       drawPickaxe30(ctx, '#94a3b8', '#475569', '#e2e8f0', '#8b5a2b', false);
+      // Rawhide cord lashing at collar
+      px(ctx, 18, 9, '#b45309');
+      px(ctx, 19, 9, '#f59e0b');
+      px(ctx, 20, 10, '#b45309');
       return true;
-    case 131:
-      drawPickaxe30(ctx, '#e2e8f0', '#64748b', '#ffffff', '#78350f', false);
+    }
+    case 132: {
+      // 3. Cooper Pickaxe — Hammered burnished copper pickaxe with warm metallic sheen
+      drawPickaxe30(ctx, '#e07a3c', '#7c3818', '#fdba74', '#6b4222', false);
+      px(ctx, 19, 9, '#fef08a');
       return true;
-    case 132:
-      drawPickaxe30(ctx, '#38bdf8', '#0284c7', '#e0f2fe', '#1e293b', true);
-      return true;
+    }
     case 133: {
       // Farming Hoe — Curved steel cultivator blade on long timber handle
       drawLine30(ctx, 4, 25, 22, 7, out, 5);
@@ -998,24 +1020,74 @@ export function drawCatalogItemRaw30(
       rect(ctx, 23, 14, 3, 2, '#facc15');
       return true;
     }
-    case 135:
-      drawFishingRod30(ctx, '#ca8a04', '#854d0e', '#fde047', 1);
+    case 134: {
+      // 4. Iron Pickaxe — Tempered forged-iron pickaxe with polished steel bevels
+      drawPickaxe30(ctx, '#cbd5e1', '#475569', '#ffffff', '#78350f', false);
+      px(ctx, 19, 9, '#38bdf8');
       return true;
-    case 136:
-      drawFishingRod30(ctx, '#0284c7', '#1e3a8a', '#7dd3fc', 2);
+    }
+    case 141: {
+      // 5. Titanium Pickaxe — Orbital aerospace titanium with cyan diamond-beveled tips
+      drawPickaxe30(ctx, '#7dd3fc', '#334155', '#f0f9ff', '#1e293b', false);
+      px(ctx, 8, 5, '#38bdf8');
+      px(ctx, 24, 19, '#38bdf8');
+      px(ctx, 19, 9, '#f59e0b');
       return true;
-    case 137:
-      drawFishingRod30(ctx, '#16a34a', '#14532d', '#86efac', 3);
+    }
+    case 142: {
+      // 6. Crstalic Pickaxe — Resonant prism-crystal pickaxe pulsing with arcane lattice energy
+      drawPickaxe30(ctx, '#c084fc', '#4c1d95', '#38bdf8', '#1e1b4b', true);
+      px(ctx, 19, 9, '#f0abfc');
       return true;
-    case 138:
-      drawFishingRod30(ctx, '#9333ea', '#4c1d95', '#e9d5ff', 4);
+    }
+    case 143: {
+      // 7. Universium Pickaxe — Cosmic singularity pickaxe in stellar gold & dark-matter violet
+      drawPickaxe30(ctx, '#fbbf24', '#581c87', '#fef08a', '#311042', true);
+      // Singularity star core at collar
+      drawDiamond30(ctx, 19, 9, 2.5, 2.5, '#38bdf8', '#ffffff', '#7e22ce', out);
+      px(ctx, 6, 8, '#e879f9');
+      px(ctx, 21, 3, '#38bdf8');
+      px(ctx, 27, 16, '#fde047');
       return true;
-    case 139:
-      drawFishingRod30(ctx, '#e11d48', '#881337', '#fda4af', 5);
+    }
+    case 135: {
+      // 1. Toy of a Rod — Bright playful red/yellow/blue plastic novelty rod
+      drawFishingRod30(ctx, '#ef4444', '#1d4ed8', '#fde047', 1);
+      // Extra playful yellow star sticker on reel
+      px(ctx, 10, 20, '#fde047');
       return true;
-    case 140:
-      drawFishingRod30(ctx, '#ec4899', '#581c87', '#fef08a', 6);
+    }
+    case 136: {
+      // 2. Rusty&Dusty Rod — Weathered oxidized scrap-iron & patina rod
+      drawFishingRod30(ctx, '#b45309', '#57534e', '#a8a29e', 2);
+      // Patina verdigris flecks
+      px(ctx, 13, 15, '#5eead4');
+      px(ctx, 17, 11, '#5eead4');
       return true;
+    }
+    case 137: {
+      // 3. Hobbyist Fishing Rod — Balanced emerald fiberglass rod with brass reel
+      drawFishingRod30(ctx, '#10b981', '#065f46', '#fcd34d', 3);
+      return true;
+    }
+    case 138: {
+      // 4. Competitive Fishing Rod — Tournament carbon-cyan rod with precision drag
+      drawFishingRod30(ctx, '#38bdf8', '#1e3a8a', '#f0f9ff', 4);
+      return true;
+    }
+    case 139: {
+      // 5. Reinforced Strongman Rod — Heavy-duty steel & amber-gold braced winch rod
+      drawFishingRod30(ctx, '#f59e0b', '#334155', '#fef08a', 5);
+      // Reinforced steel cross-brace between reel and mid-blank
+      drawLine30(ctx, 10, 17, 14, 14, '#94a3b8', 1);
+      return true;
+    }
+    case 140: {
+      // 6. Universal Master Rod — Apex celestial magenta-gold-cyan angler rod
+      drawFishingRod30(ctx, '#e879f9', '#311042', '#38bdf8', 6);
+      drawDiamond30(ctx, 10, 20, 2.5, 2.5, '#fbbf24', '#ffffff', '#7e22ce', out);
+      return true;
+    }
 
     // =========================================================================
     // 3. SHARE LOCKS, WORLDCORE, NPCS, WORLD BLAST & LOOTBOX (150..157)
@@ -1487,14 +1559,7 @@ export function drawCatalogItemRaw30(
     }
 
     case 410: {
-      const imgAsset = getDragonBoneWingsImage();
-      if (imgAsset && imgAsset.complete && imgAsset.naturalWidth > 0) {
-        const c = DRAGON_BONE_WINGS_IMG_CROP.full;
-        ctx.drawImage(imgAsset, c.sx, c.sy, c.sw, c.sh, 1, 7, 28, 15);
-        return true;
-      }
-
-      // Dragon Bone Wings (30-bit procedural fallback) — Paired skeletal drake wings
+      // Dragon Bone Wings (30-bit sculpted pixel art) — Paired skeletal drake wings with shoulder ball joints & 3-tier phalange claws
       const palette: Record<string, string> = {
         K: '#151b26', // Crisp dark pixel outline
         H: '#fff7ea', // Cream bone specular highlight
@@ -1552,45 +1617,51 @@ export function drawCatalogItemRaw30(
     }
 
     case 411: {
-      // Angel Wings (30-bit) — Paired celestial seraphim wings with alabaster feather tiers & gilded halo shoulder mounts
+      // Angel Wings (30-bit sculpted pixel art matching 410) — Paired celestial seraphim wings with gilded halo shoulder ball joints & 3-tier primary plumes
       const palette: Record<string, string> = {
         K: '#151b26', // Crisp dark pixel outline
         G: '#fef08a', // Halo gold highlight
         M: '#eab308', // Halo gold midtone
         D: '#a16207', // Halo gold deep shadow
         J: '#38bdf8', // Celestial sapphire shoulder gem
-        W: '#ffffff', // Pure alabaster primary feather
+        W: '#ffffff', // Pure alabaster primary feather highlight
         I: '#fffbeb', // Warm ivory covert feather
         P: '#e0f2fe', // Celestial pearl mid-tier feather
-        S: '#bae6fd', // Soft sky-blue feather shadow
+        S: '#7dd3fc', // Sky-blue feather recess shadow
         T: '#fde047', // Golden feather tip accent
       };
       const leftWingRows = [
-        '.......KKKK...', // y=2:  halo shoulder crown top
-        '......KGGMMK..', // y=3:  gilded halo shoulder mount
-        '.....KGMJMDK..', // y=4:  sapphire gem + gold socket
-        '....KWWIIWWK..', // y=5:  upper covert seraph arch
-        '...KWWWWIIPPK.', // y=6:  sweeping upper primary ridge
-        '..KWWIIKWWIPPK', // y=7:  layered covert & secondary tiers
-        '.KWWIIKWWIIPSK', // y=8:  upper-mid angelic plumage
-        '.KWIIKWWIIPPSS', // y=9:  sculpted feather shafts
-        '.KWWKWWIIPPSSK', // y=10: full-span seraphim wings
-        'KKWWKWIIPPSSWK', // y=11: cascading feather tiers
-        'KWWIKWIKPSSWWK', // y=12: primary & secondary separation
-        'KWIKWK.KPSSWIK', // y=13: outer primary feather step
-        'KISK...KPSWWIK', // y=14: scalloped lower feather bays
-        'KSK....KSWWIKK', // y=15: mid feather tier closing
-        'KTK....KWWIK..', // y=16: golden-tipped outer primary
-        '.K.....KWIKKWK', // y=17: descending lower angel plumes
-        '.......KWIKWIK', // y=18: twin lower seraph plumes
-        '.......KISKISK', // y=19: pearl-shaded plume shafts
-        '.......KTKKISK', // y=20: outer-mid golden plume tip
-        '........K.KTK.', // y=21: inner-mid golden plume tip
-        '..........KWK.', // y=22: longest trailing angel feather
-        '..........KIK.', // y=23: trailing ivory feather shaft
-        '..........KTK.', // y=24: trailing golden feather tip
-        '...........K..', // y=25: lower feather apex
-      ];
+        '.......KKKK...', // y=2:  gilded halo shoulder ball socket top
+        '......KGGMMK..', // y=3:  sculpted gold shoulder crest
+        '.....KKGMJMK..', // y=4:  sapphire shoulder gem + upper arch
+        '....KWWIIWWDK.', // y=5:  upper seraphim covert ridge
+        '...KWWIIPPGMK.', // y=6:  gilded joint + splayed feather tiers
+        '..KWWI1KWIIPK.', // y=7:  outer primary pinion + mid coverts
+        '.KWWIS1KWP1KWK', // y=8:  sculpted primary crest + pearl bays
+        '.KWIP22KWP1KWK', // y=9:  wrist covert arch + layered plumage
+        '.KWIP2KWIP12KK', // y=10: sweeping outer primary + central tiers
+        'KKWP3KIPS2KWP1', // y=11: full 30-bit seraphim wing span
+        'KWIP4KIPS2KWPI', // y=12: layered primary, secondary & tertial bays
+        'KWPTKKIPS3KWPS', // y=13: outer feather step + inner sky shading
+        'KIPK.KIPS4KPKK', // y=14: outer pinion lock + inner covert cap
+        'KIPK.KWP34KWK.', // y=15: scalloped mid-tier feather fringe
+        'KTK..KWPTKWIK.', // y=16: golden-tipped outer pinion + mid shaft
+        'KWK.KWWKKWWK..', // y=17: 3 distinct trailing seraphim plume crests
+        'KIK.KWIKKWIK..', // y=18: pure alabaster & warm ivory plume shafts
+        'KPK.KIPKKIPK..', // y=19: celestial pearl shaded feather vanes
+        '.KK.KWPKKWPK..', // y=20: outer wingtip + twin descending plumes
+        '.K..KIPKKIPK..', // y=21: tapering seraphim tail feathers
+        '....KPTKKPTK..', // y=22: golden-tipped lower primary plumes
+        '....KPTK.KK...', // y=23: inner-mid plume tip closed
+        '....KPTK......', // y=24: longest outer-mid golden plume shaft
+        '.....KK.......', // y=25: crisp dark outline apex
+      ].map((r) =>
+        r
+          .replace(/1/g, 'S')
+          .replace(/2/g, 'P')
+          .replace(/3/g, 'I')
+          .replace(/4/g, 'T')
+      );
       for (let ry = 0; ry < leftWingRows.length; ry++) {
         const row = leftWingRows[ry];
         const y = 2 + ry;
@@ -1609,45 +1680,45 @@ export function drawCatalogItemRaw30(
     }
 
     case 412: {
-      // Demonic Wings (30-bit) — Paired abyssal archfiend bat wings with horned obsidian struts & magma-veined crimson membranes
+      // Devil Wings (30-bit sculpted pixel art matching 410) — Paired abyssal archfiend bat wings with horned obsidian shoulder joints & crimson magma membranes
       const palette: Record<string, string> = {
         K: '#151b26', // Crisp dark pixel outline
-        O: '#4c3d5e', // Lit obsidian-iron horn & bone strut
-        B: '#272030', // Deep charred obsidian strut
+        H: '#a78bfa', // Obsidian horn specular highlight
+        O: '#5b4670', // Lit obsidian-iron horn & bone strut
+        B: '#2e233a', // Deep charred obsidian strut
         C: '#1a1423', // Abyssal joint crevice
         F: '#fde047', // Hellfire molten core highlight
         L: '#f97316', // Glowing magma vein / horn ember
-        V: '#ef4444', // Crimson lava vein
         '1': '#450a0a', // Deep abyssal blood-membrane shadow
         '2': '#7f1d1d', // Dark crimson leathery membrane
         '3': '#991b1b', // Mid crimson bat membrane
-        '4': '#dc2626', // Lit scarlet membrane rim
+        '4': '#ef4444', // Lit scarlet magma-rimmed webbing
       };
       const leftWingRows = [
-        '....KK.KKKK...', // y=2:  twin devil horn spikes + shoulder top
-        '...KFLKOOBBK..', // y=3:  glowing ember horn + obsidian ball joint
-        '..KKLVKOOBBCK.', // y=4:  curved archfiend thumb horn + upper arm
-        '..KOOBKOOBFCK.', // y=5:  upper bat ridge + molten core socket
-        '.KOOB1KOBBVLK.', // y=6:  splayed obsidian phalanges + magma vein
-        '.KOOB12KOB1KVK', // y=7:  outer bat bay 1 + mid struts
-        'KKOBC23KOV2K1K', // y=8:  knuckle crest + crimson webbing bays
-        'KOB233KOB23KVK', // y=9:  wide demonic membrane span
-        'KOB23VKO233K2K', // y=10: lava-veined bat membrane
-        'KB234KOB33VK3K', // y=11: jagged crimson membrane bays
-        'KB34KKB344K34K', // y=12: scalloped bat-wing lower arches
-        'KBVK..KB44K4KK', // y=13: outer wing claw + jagged bay rim
-        'KLK...KB4KOBK.', // y=14: ember wingtip + mid obsidian phalange
-        'KVK...KBKKOBK.', // y=15: hooked outer talon + inner strut
-        '.K....KOLKKOLK', // y=16: twin lower demon wing knuckles
-        '......KOBKKOBK', // y=17: spiked lower phalange shafts
-        '......KBCKKBCK', // y=18: charred bone claw shafts
-        '.....KOVK.KOVK', // y=19: blood-tipped lower wing talons
-        '.....KLK..KOBK', // y=20: outer-mid ember claw point
-        '......K...KVK.', // y=21: inner-mid crimson talon hook
-        '..........KOBK', // y=22: longest lower demon claw shaft
-        '..........KVK.', // y=23: crimson claw taper
-        '..........KLK.', // y=24: molten claw tip
-        '...........K..', // y=25: lower talon apex
+        '.......KKKK...', // y=2:  horned obsidian shoulder ball socket top
+        '......KHOOBK..', // y=3:  obsidian ball joint + archfiend horn
+        '.....KKFLOBK..', // y=4:  molten hellfire core + upper wing arm
+        '....KHOOBBBK..', // y=5:  upper bat ridge + inner spur joint
+        '...KHOBCCCBK..', // y=6:  abyssal joint crevice + splayed struts
+        '..KHOO1KHOOBK.', // y=7:  outer bay 1 + mid struts + inner spur
+        '.KHOBL1KOB1KBK', // y=8:  horned elbow crest + crimson webbing bays
+        '.KOBC22KB1KOBK', // y=9:  wrist crease + deep blood-membrane depth
+        '.KHO23KHO12KBK', // y=10: sweeping outer strut + central phalanges
+        'KKO23KOB2KB1KK', // y=11: full 30-bit archfiend wing span
+        'KHO34KOB3KB1BK', // y=12: scarlet bay 1 + inner spur obsidian cap
+        'KHO4KKOB3KB2BK', // y=13: bay 1 magma rim + bay 2/3 crimson webbing
+        'KOBK.KOB4KBKKK', // y=14: bay 1 finished + inner spur tip cap
+        'KOBK.KB34KBK..', // y=15: bay 2 scarlet lower membrane arch
+        'KLK..KB4KHOK..', // y=16: ember outer claw + bay 2 concave edge
+        'KBK.KHFKKHFK..', // y=17: protruding molten-cored knuckle spheres
+        'KBK.KHOKKHOK..', // y=18: bulbous obsidian knuckle joints
+        'KBK.KOBKKOBK..', // y=19: outer talon & charred bone shafts
+        '.KK.KHOKKHOK..', // y=20: outer wingtip + twin downward demon claws
+        '.K..KOBKKOBK..', // y=21: outer tip + inner-mid talon tapering
+        '....KBLKKBLK..', // y=22: ember-streaked outer-mid & inner-mid claws
+        '....KBLK.KK...', // y=23: inner-mid talon tip closed
+        '....KBLK......', // y=24: longest outer-mid demon claw shaft
+        '.....KK.......', // y=25: outer-mid claw apex
       ];
       for (let ry = 0; ry < leftWingRows.length; ry++) {
         const row = leftWingRows[ry];
@@ -1659,7 +1730,7 @@ export function drawCatalogItemRaw30(
           if (!color) continue;
           px(ctx, lx, y, color);
           const mirrorColor =
-            ch === 'O' && lx >= 8 ? '#272030' : ch === 'B' && lx <= 4 ? '#4c3d5e' : color;
+            ch === 'H' && lx >= 8 ? '#5b4670' : ch === 'B' && lx <= 4 ? '#5b4670' : color;
           px(ctx, 29 - lx, y, mirrorColor);
         }
       }
@@ -1667,45 +1738,44 @@ export function drawCatalogItemRaw30(
     }
 
     case 413: {
-      // Legendary Stellar Wings (30-bit) — Paired cosmic constellation wings with astral gold filigree, nebula plasma & starlight prisms
+      // Legendary Stellar Wings (30-bit sculpted pixel art matching 410) — Paired cosmic constellation wings with astral gold ball joints, nebula bays & pulsar pinions
       const palette: Record<string, string> = {
         K: '#151b26', // Crisp dark pixel outline
         W: '#ffffff', // Brilliant star-core white
         G: '#fef08a', // Astral starlight gold highlight
-        A: '#f59e0b', // Gilded astrolabe frame
+        A: '#f59e0b', // Gilded astrolabe strut midtone
+        D: '#b45309', // Deep bronze-gold socket shadow
         C: '#67e8f9', // Luminous cyan pulsar prism
-        T: '#06b6d4', // Deep cyan stellar edge
         '1': '#1e1b4b', // Deep cosmic void indigo
         '2': '#312e81', // Dark nebula indigo
         '3': '#7e22ce', // Vibrant cosmic violet plasma
-        '4': '#c084fc', // Radiant lavender-magenta starlight
-        '5': '#e879f9', // Neon supercluster rim
+        '4': '#e879f9', // Radiant neon supercluster rim
       };
       const leftWingRows = [
-        '.......KKKK...', // y=2:  astral astrolabe shoulder crown
-        '......KGGAACK.', // y=3:  golden astrolabe + cyan pulsar rim
-        '.....KGAWCWAK.', // y=4:  blazing star-core shoulder socket
-        '....KGGAA12GAK', // y=5:  gilded cosmic wing arch + void bay
-        '...KWCCT1KGA1K', // y=6:  crystalline starlight leading pinion
-        '..KWCT12KGA1WK', // y=7:  constellation star node W in indigo nebula
-        '.KCT123KCA233K', // y=8:  multi-tier cosmic plasma pinions
-        '.KCT23WKT234GK', // y=9:  embedded golden & white star nodes
-        'KKT2344KT3445K', // y=10: full nebula plasma wing span
-        'KT345KCT34W5CK', // y=11: shimmering pulsar crystal ribs
-        'KC45KKC4455CKK', // y=12: radiant magenta-cyan energy bays
-        'KCWK..KC455KCK', // y=13: outer starlight prism tip
-        'KGK...KC55KWCK', // y=14: golden star flare + mid crystal pinion
-        'KWK...KCKKWGK.', // y=15: detached constellation starlight spurs
-        '.K....KWGKKWCK', // y=16: twin lower astral crystal nodes
-        '......KCTKKCTK', // y=17: prismatic cyan tail pinions
-        '......KT3KKT4K', // y=18: violet-cyan plasma streamers
-        '.....KWC4KKWGK', // y=19: glowing constellation nodes
-        '.....KG5K.KCTK', // y=20: outer-mid starlight streamer tip
-        '......KK..KWCK', // y=21: inner-mid pulsar crystal tail
-        '..........KCTK', // y=22: longest stellar prism tail
-        '..........KWGK', // y=23: golden star flare node
-        '..........KGK.', // y=24: trailing golden star spark
-        '...........K..', // y=25: lower stellar apex
+        '.......KKKK...', // y=2:  astral astrolabe shoulder socket top
+        '......KGGAAD..', // y=3:  golden astrolabe ball joint
+        '.....KKGWCWD..', // y=4:  blazing pulsar star-core + upper arm
+        '....KGGAAADK..', // y=5:  upper astrolabe arch + inner spur joint
+        '...KGGADDDDK..', // y=6:  socket crevice + splayed golden struts
+        '..KGGA1KGAAAK.', // y=7:  outer nebula bay 1 + mid struts + spur
+        '.KGGAC1KAA1KAK', // y=8:  pulsar elbow crest + deep indigo bays
+        '.KADD22KA1KAAK', // y=9:  wrist filigree + cosmic plasma depth
+        '.KGA23KGA12KAK', // y=10: sweeping golden pinion + central struts
+        'KKA23KAD2KA1KK', // y=11: full 30-bit cosmic nebula wing span
+        'KGA34KAD3KA1AK', // y=12: violet-magenta bay 1 + inner spur cap
+        'KGA4KKAD3KA2AK', // y=13: bay 1 supercluster rim + bay 2/3 plasma
+        'KADK.KAD4KAKKK', // y=14: bay 1 finished + inner spur tip cap
+        'KADK.KA34KAK..', // y=15: bay 2 radiant magenta lower fringe
+        'KCK..KA4KGAK..', // y=16: cyan pulsar wingtip + bay 2 closing
+        'KAK.KGWKKGWK..', // y=17: protruding blazing star-core knuckles
+        'KAK.KGAKKGAK..', // y=18: gilded astrolabe knuckle spheres
+        'KAK.KACKKACK..', // y=19: outer prism & cyan pulsar crystal shafts
+        '.KK.KGWKKGWK..', // y=20: outer wingtip + twin downward star spurs
+        '.K..KACKKACK..', // y=21: outer tip + inner-mid prism tapering
+        '....KACKKACK..', // y=22: outer-mid & inner-mid pulsar crystal tails
+        '....KACK.KK...', // y=23: inner-mid pulsar tail tip closed
+        '....KACK......', // y=24: longest outer-mid stellar prism shaft
+        '.....KK.......', // y=25: outer-mid stellar apex
       ];
       for (let ry = 0; ry < leftWingRows.length; ry++) {
         const row = leftWingRows[ry];
@@ -1717,7 +1787,7 @@ export function drawCatalogItemRaw30(
           if (!color) continue;
           px(ctx, lx, y, color);
           const mirrorColor =
-            ch === 'G' && lx >= 8 ? '#f59e0b' : ch === 'A' && lx <= 4 ? '#fef08a' : color;
+            ch === 'G' && lx >= 8 ? '#f59e0b' : ch === 'D' && lx <= 4 ? '#f59e0b' : color;
           px(ctx, 29 - lx, y, mirrorColor);
         }
       }
@@ -2074,14 +2144,63 @@ export function drawCatalogItemRaw30(
     }
 
     case 556: {
-      // ATM Machine — Gem-converting banking kiosk with emerald screen & bill slot
-      bevel30(ctx, 2, 1, 26, 28, '#1e293b', '#94a3b8', '#0f172a', out);
-      bevel30(ctx, 4, 3, 22, 5, '#eab308', '#fef08a', '#a16207', out);
-      bevel30(ctx, 5, 9, 20, 10, '#064e3b', '#34d399', '#022c22', out);
-      drawDiamond30(ctx, 15, 14, 3.5, 3.5, '#38bdf8', '#ffffff', '#0284c7', out);
-      bevel30(ctx, 5, 20, 20, 7, '#334155', '#cbd5e1', '#0f172a', out);
-      rect(ctx, 8, 22, 8, 2, '#10b981');
-      rect(ctx, 19, 22, 3, 3, '#facc15');
+      // ATM Machine — Chiseled dark-steel banking kiosk matching reference sprite:
+      // Golden "ATM" marquee header, emerald bank-temple screen, 3x3 keypad, striped card slot & cash dispenser
+      // Stepped upper crown & outer steel cabinet
+      rect(ctx, 7, 0, 16, 2, out);
+      rect(ctx, 8, 1, 14, 1, '#dbe6f7');
+      bevel30(ctx, 4, 2, 22, 26, '#262b3c', '#94a3b8', '#141824', out);
+      // Left & right silver side pillars
+      rect(ctx, 5, 4, 2, 22, '#8b9bb4');
+      rect(ctx, 5, 4, 1, 22, '#cbd5e1');
+      rect(ctx, 23, 4, 2, 22, '#64748b');
+      // Yellow marquee frame & "ATM" header (y = 3..8)
+      bevel30(ctx, 8, 3, 14, 6, '#141824', '#facc15', '#ca8a04', '#facc15');
+      px(ctx, 6, 5, '#facc15');
+      px(ctx, 23, 5, '#facc15');
+      // Crisp pixel "A T M" letters inside header
+      rect(ctx, 10, 5, 2, 3, '#facc15');
+      rect(ctx, 14, 5, 2, 3, '#facc15');
+      rect(ctx, 13, 5, 4, 1, '#fde047');
+      rect(ctx, 18, 5, 3, 3, '#facc15');
+      px(ctx, 19, 6, '#141824');
+      // Recessed emerald screen (y = 9..16) with white bank-temple icon & lime corner brackets
+      bevel30(ctx, 8, 9, 14, 8, '#056028', '#16a34a', '#033a18', out);
+      // Yellow side status LED bars flanking screen
+      rect(ctx, 6, 11, 1, 4, '#facc15');
+      rect(ctx, 23, 11, 1, 4, '#facc15');
+      // Lime corner brackets inside screen
+      px(ctx, 9, 10, '#4ade80');
+      px(ctx, 20, 10, '#4ade80');
+      px(ctx, 9, 15, '#4ade80');
+      px(ctx, 20, 15, '#4ade80');
+      // White bank temple roof + 3 columns + base inside screen
+      rect(ctx, 13, 10, 4, 1, '#ffffff');
+      rect(ctx, 11, 11, 8, 1, '#ffffff');
+      rect(ctx, 11, 12, 1, 2, '#ffffff');
+      rect(ctx, 14, 12, 2, 2, '#ffffff');
+      rect(ctx, 18, 12, 1, 2, '#ffffff');
+      rect(ctx, 11, 14, 8, 1, '#ffffff');
+      // Control deck (y = 17..21): 3x3 silver keypad (left), green/yellow buttons (mid), gold card slot + green/white card (right)
+      for (let ky = 17; ky <= 19; ky++) {
+        for (let kx = 8; kx <= 12; kx += 2) {
+          px(ctx, kx, ky, '#cbd5e1');
+        }
+      }
+      px(ctx, 14, 17, '#22c55e');
+      px(ctx, 14, 19, '#facc15');
+      // Gold card slot bezel & green-white-green striped bank card
+      rect(ctx, 17, 17, 5, 2, '#facc15');
+      rect(ctx, 18, 18, 3, 3, '#16a34a');
+      rect(ctx, 19, 18, 1, 3, '#ffffff');
+      // Lower cash dispenser slot (y = 22..26) with emerging green bill
+      bevel30(ctx, 8, 22, 14, 4, '#141824', '#94a3b8', '#475569', out);
+      rect(ctx, 11, 24, 8, 2, '#22c55e');
+      rect(ctx, 12, 24, 6, 1, '#4ade80');
+      rect(ctx, 14, 24, 2, 1, '#dcfce7');
+      // Twin golden bottom stabilizer feet (y = 27..28)
+      bevel30(ctx, 5, 27, 5, 3, '#eab308', '#fde047', '#a16207', out);
+      bevel30(ctx, 20, 27, 5, 3, '#eab308', '#fde047', '#a16207', out);
       return true;
     }
 
@@ -2944,12 +3063,17 @@ export function getCatalogItemTexture30(
 
   if (!drawCatalogItemRaw30(ctx30, itemId, def)) return null;
 
-  if (itemId === 410) {
-    const imgAsset = getDragonBoneWingsImage();
+  if (itemId === 410 || itemId === 411 || itemId === 412 || itemId === 413) {
+    const imgAsset = getWingSpriteSheetImage(itemId);
     if (imgAsset && (!imgAsset.complete || imgAsset.naturalWidth === 0)) {
-      imgAsset.addEventListener('load', () => {
-        tex30Cache.delete(410);
-      }, { once: true });
+      imgAsset.addEventListener(
+        'load',
+        () => {
+          tex30Cache.delete(itemId);
+          notifyExternalSpriteReady([itemId]);
+        },
+        { once: true }
+      );
       return c30;
     }
   }

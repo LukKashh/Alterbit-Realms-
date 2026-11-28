@@ -3,6 +3,12 @@ import { PLAYER_HEIGHT, PLAYER_WIDTH } from './constants.ts';
 
 export const DRAGON_BONE_WINGS_IMG_SRC =
   '/assets/aistudio/file_000000004b548246aa191527fbd08976_acc22d5c.png';
+export const ANGEL_WINGS_IMG_SRC =
+  '/assets/aistudio/file_00000000904c8246942f849980a90b5a_35e504cc.png';
+export const DEVIL_WINGS_IMG_SRC =
+  '/assets/aistudio/file_0000000006648246be1aba4f12c834a7_d3f5eff8.png';
+export const LEGENDARY_STELLAR_WINGS_IMG_SRC =
+  '/assets/aistudio/file_0000000091648246a7437da3078d29c7_2becede5.png';
 
 export interface DragonBoneWingFrameCoords {
   left: { sx: number; sy: number; sw: number; sh: number; ballX: number; ballY: number };
@@ -11,12 +17,6 @@ export interface DragonBoneWingFrameCoords {
 
 /**
  * 6-Frame Dragon Bone Wings Sprite Sheet (1024x1536)
- * Row 0: Frame 0 (Tightly folded / tucked)
- * Row 1: Frame 1 (Semi-folded / resting)
- * Row 2: Frame 2 (Neutral ready / semi-spread)
- * Row 3: Frame 3 (Extending / spreading)
- * Row 4: Frame 4 (Wide extended spread)
- * Row 5: Frame 5 (Fully extended wide wings / peak jump)
  */
 export const DRAGON_BONE_WINGS_SPRITE_FRAMES: readonly DragonBoneWingFrameCoords[] = [
   // Frame 0: Tightly folded / tucked
@@ -51,6 +51,121 @@ export const DRAGON_BONE_WINGS_SPRITE_FRAMES: readonly DragonBoneWingFrameCoords
   },
 ];
 
+/**
+ * 5-Frame Angel Wings Sprite Sheet (1024x1536)
+ */
+export const ANGEL_WINGS_SPRITE_FRAMES: readonly DragonBoneWingFrameCoords[] = [
+  {
+    left: { sx: 316, sy: 17, sw: 196, sh: 291, ballX: 116, ballY: 36 },
+    right: { sx: 512, sy: 17, sw: 196, sh: 291, ballX: 80, ballY: 36 },
+  },
+  {
+    left: { sx: 257, sy: 319, sw: 255, sh: 285, ballX: 165, ballY: 36 },
+    right: { sx: 512, sy: 319, sw: 255, sh: 285, ballX: 90, ballY: 36 },
+  },
+  {
+    left: { sx: 188, sy: 611, sw: 324, sh: 285, ballX: 226, ballY: 36 },
+    right: { sx: 512, sy: 611, sw: 323, sh: 285, ballX: 97, ballY: 36 },
+  },
+  {
+    left: { sx: 109, sy: 905, sw: 403, sh: 277, ballX: 301, ballY: 36 },
+    right: { sx: 512, sy: 905, sw: 404, sh: 277, ballX: 102, ballY: 36 },
+  },
+  {
+    left: { sx: 21, sy: 1194, sw: 491, sh: 300, ballX: 385, ballY: 40 },
+    right: { sx: 512, sy: 1194, sw: 492, sh: 300, ballX: 106, ballY: 40 },
+  },
+];
+
+/**
+ * 5-Frame Devil Wings Sprite Sheet (1024x1536)
+ */
+export const DEVIL_WINGS_SPRITE_FRAMES: readonly DragonBoneWingFrameCoords[] = [
+  {
+    left: { sx: 343, sy: 29, sw: 166, sh: 285, ballX: 92, ballY: 34 },
+    right: { sx: 516, sy: 29, sw: 165, sh: 285, ballX: 73, ballY: 34 },
+  },
+  {
+    left: { sx: 289, sy: 348, sw: 219, sh: 269, ballX: 133, ballY: 34 },
+    right: { sx: 518, sy: 348, sw: 216, sh: 269, ballX: 84, ballY: 34 },
+  },
+  {
+    left: { sx: 216, sy: 640, sw: 292, sh: 256, ballX: 198, ballY: 34 },
+    right: { sx: 518, sy: 640, sw: 290, sh: 256, ballX: 93, ballY: 34 },
+  },
+  {
+    left: { sx: 162, sy: 926, sw: 346, sh: 232, ballX: 248, ballY: 32 },
+    right: { sx: 518, sy: 926, sw: 342, sh: 232, ballX: 96, ballY: 32 },
+  },
+  {
+    left: { sx: 86, sy: 1202, sw: 422, sh: 244, ballX: 320, ballY: 34 },
+    right: { sx: 518, sy: 1202, sw: 420, sh: 244, ballX: 100, ballY: 34 },
+  },
+];
+
+/**
+ * 5-Frame Legendary Stellar Wings Sprite Sheet (1024x1536)
+ */
+export const LEGENDARY_STELLAR_WINGS_SPRITE_FRAMES: readonly DragonBoneWingFrameCoords[] = [
+  {
+    left: { sx: 308, sy: 28, sw: 203, sh: 294, ballX: 121, ballY: 36 },
+    right: { sx: 513, sy: 28, sw: 203, sh: 294, ballX: 82, ballY: 36 },
+  },
+  {
+    left: { sx: 242, sy: 338, sw: 268, sh: 287, ballX: 176, ballY: 36 },
+    right: { sx: 512, sy: 338, sw: 270, sh: 287, ballX: 93, ballY: 36 },
+  },
+  {
+    left: { sx: 163, sy: 639, sw: 347, sh: 273, ballX: 247, ballY: 36 },
+    right: { sx: 514, sy: 639, sw: 347, sh: 273, ballX: 100, ballY: 36 },
+  },
+  {
+    left: { sx: 73, sy: 924, sw: 439, sh: 269, ballX: 335, ballY: 36 },
+    right: { sx: 512, sy: 924, sw: 439, sh: 269, ballX: 104, ballY: 36 },
+  },
+  {
+    left: { sx: 14, sy: 1209, sw: 496, sh: 303, ballX: 388, ballY: 40 },
+    right: { sx: 515, sy: 1209, sw: 495, sh: 303, ballX: 107, ballY: 40 },
+  },
+];
+
+export const WING_SPRITE_SHEET_CONFIG: Readonly<
+  Record<
+    number,
+    {
+      src: string;
+      frames: readonly DragonBoneWingFrameCoords[];
+      showcaseCrop: { sx: number; sy: number; sw: number; sh: number };
+      refHeight: number;
+    }
+  >
+> = {
+  410: {
+    src: DRAGON_BONE_WINGS_IMG_SRC,
+    frames: DRAGON_BONE_WINGS_SPRITE_FRAMES,
+    showcaseCrop: { sx: 223, sy: 527, sw: 577, sh: 231 },
+    refHeight: 230,
+  },
+  411: {
+    src: ANGEL_WINGS_IMG_SRC,
+    frames: ANGEL_WINGS_SPRITE_FRAMES,
+    showcaseCrop: { sx: 188, sy: 611, sw: 647, sh: 285 },
+    refHeight: 236,
+  },
+  412: {
+    src: DEVIL_WINGS_IMG_SRC,
+    frames: DEVIL_WINGS_SPRITE_FRAMES,
+    showcaseCrop: { sx: 216, sy: 640, sw: 591, sh: 256 },
+    refHeight: 228,
+  },
+  413: {
+    src: LEGENDARY_STELLAR_WINGS_IMG_SRC,
+    frames: LEGENDARY_STELLAR_WINGS_SPRITE_FRAMES,
+    showcaseCrop: { sx: 163, sy: 639, sw: 697, sh: 273 },
+    refHeight: 238,
+  },
+};
+
 export const DRAGON_BONE_WINGS_IMG_CROP = {
   left: DRAGON_BONE_WINGS_SPRITE_FRAMES[2].left,
   right: DRAGON_BONE_WINGS_SPRITE_FRAMES[2].right,
@@ -61,8 +176,28 @@ export function getDragonBoneWingFrameIndex(
   nowMs: number,
   grounded: boolean,
   vy = 0,
-  landing = false
+  landing = false,
+  frameCount = 6
 ): number {
+  if (frameCount <= 5) {
+    if (landing) return 0;
+    if (grounded) {
+      // Use sculpted outward-spread Stage 1 & Stage 2 frames (matching Dragon Bone Wings' wide idle posture)
+      const breath = Math.sin(Math.max(0, nowMs) * 0.0035);
+      return breath > 0.2 ? 2 : 1;
+    }
+    if (vy < -100) {
+      const step = Math.floor((Math.max(0, nowMs) / 75) % 4);
+      return [2, 3, 4, 4][step];
+    } else if (vy < 0) {
+      const step = Math.floor((Math.max(0, nowMs) / 90) % 3);
+      return [3, 4, 4][step];
+    } else {
+      const flapSeq = [2, 3, 4, 3, 2, 3];
+      const flapIdx = Math.floor((Math.max(0, nowMs) / 85) % flapSeq.length);
+      return flapSeq[flapIdx];
+    }
+  }
   if (landing) {
     return 1;
   }
@@ -73,36 +208,343 @@ export function getDragonBoneWingFrameIndex(
   }
   // Airborne: extending and flapping through the wide jumping frames!
   if (vy < -100) {
-    // Upward launch impulse: fast extension sequence from semi-spread (2) to spreading (3) to wide (4) to fully extended (5)
     const step = Math.floor((Math.max(0, nowMs) / 75) % 4);
     return [2, 3, 4, 5][step];
   } else if (vy < 0) {
-    // Approaching jump apex: holding wide extended wings
     const step = Math.floor((Math.max(0, nowMs) / 90) % 3);
     return [4, 5, 5][step];
   } else {
-    // Descending or gliding: majestic flapping loop through extended frames: 2 -> 3 -> 4 -> 5 -> 4 -> 3
     const flapSeq = [2, 3, 4, 5, 4, 3];
     const flapIdx = Math.floor((Math.max(0, nowMs) / 85) % flapSeq.length);
     return flapSeq[flapIdx];
   }
 }
 
-let cachedDragonWingsImg: HTMLImageElement | null = null;
+const cachedWingSheetImages = new Map<number, HTMLImageElement>();
 const dragonWingFrameCanvasCache = new Map<string, HTMLCanvasElement>();
+const wingSheetReadyListeners = new Set<(itemId: number) => void>();
+
+export function onWingSpriteSheetReady(listener: (itemId: number) => void): void {
+  wingSheetReadyListeners.add(listener);
+}
+
+/**
+ * Flood-fills any exterior pure-white background matte around a wing sprite slice
+ * while keeping all interior white feathers, bone highlights, or star nodes inside the dark outline 100% opaque.
+ */
+function scrubWingSliceExteriorWhiteMatte(canvas: HTMLCanvasElement): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const width = canvas.width;
+  const height = canvas.height;
+  if (width <= 0 || height <= 0) return;
+  const imgData = ctx.getImageData(0, 0, width, height);
+  const { data } = imgData;
+
+  const isMatte = (idx4: number): boolean => {
+    const a = data[idx4 + 3];
+    if (a < 16) return true;
+    const r = data[idx4];
+    const g = data[idx4 + 1];
+    const b = data[idx4 + 2];
+    const minC = Math.min(r, g, b);
+    const maxC = Math.max(r, g, b);
+    return minC >= 240 && maxC - minC <= 14;
+  };
+
+  // Quick corner check: if all 4 corners are already transparent, skip flood fill
+  if (
+    data[3] === 0 &&
+    data[(width - 1) * 4 + 3] === 0 &&
+    data[(height - 1) * width * 4 + 3] === 0 &&
+    data[((height - 1) * width + (width - 1)) * 4 + 3] === 0
+  ) {
+    return;
+  }
+
+  const visited = new Uint8Array(width * height);
+  const queueX = new Int32Array(width * height);
+  const queueY = new Int32Array(width * height);
+  let head = 0;
+  let tail = 0;
+
+  const pushSeed = (sx: number, sy: number) => {
+    const p = sy * width + sx;
+    if (visited[p] || !isMatte(p * 4)) return;
+    visited[p] = 1;
+    queueX[tail] = sx;
+    queueY[tail] = sy;
+    tail += 1;
+  };
+
+  for (let x = 0; x < width; x++) {
+    pushSeed(x, 0);
+    pushSeed(x, height - 1);
+  }
+  for (let y = 0; y < height; y++) {
+    pushSeed(0, y);
+    pushSeed(width - 1, y);
+  }
+  // Also seed the center vertical seam in case a full left+right pair is scrubbed
+  const midX = Math.floor(width * 0.5);
+  for (let y = 0; y < height; y++) {
+    pushSeed(midX, y);
+  }
+
+  while (head < tail) {
+    const x = queueX[head];
+    const y = queueY[head];
+    head += 1;
+    const p = y * width + x;
+    const idx4 = p * 4;
+    data[idx4] = 0;
+    data[idx4 + 1] = 0;
+    data[idx4 + 2] = 0;
+    data[idx4 + 3] = 0;
+
+    if (x > 0) pushSeed(x - 1, y);
+    if (x + 1 < width) pushSeed(x + 1, y);
+    if (y > 0) pushSeed(x, y - 1);
+    if (y + 1 < height) pushSeed(x, y + 1);
+  }
+
+  // Strip 1px anti-aliased light halo directly bordering the exterior transparent background
+  for (let p = 0; p < width * height; p++) {
+    if (visited[p]) continue;
+    const idx4 = p * 4;
+    if (data[idx4 + 3] === 0) continue;
+    const x = p % width;
+    const y = (p - x) / width;
+    const touchesExterior =
+      (x > 0 && visited[p - 1] === 1) ||
+      (x + 1 < width && visited[p + 1] === 1) ||
+      (y > 0 && visited[p - width] === 1) ||
+      (y + 1 < height && visited[p + width] === 1);
+    if (!touchesExterior) continue;
+    const r = data[idx4];
+    const g = data[idx4 + 1];
+    const b = data[idx4 + 2];
+    const minC = Math.min(r, g, b);
+    const maxC = Math.max(r, g, b);
+    if (minC >= 224 && maxC - minC <= 18) {
+      data[idx4] = 0;
+      data[idx4 + 1] = 0;
+      data[idx4 + 2] = 0;
+      data[idx4 + 3] = 0;
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+}
+
+const WING_OUTLINE_RGB: Record<number, readonly [number, number, number]> = {
+  410: [22, 18, 28], // Deep skeletal ink
+  411: [23, 34, 54], // Deep celestial navy-slate ink
+  412: [22, 10, 19], // Deep abyssal obsidian ink
+  413: [19, 15, 43], // Deep cosmic void indigo ink
+};
+
+/**
+ * Downsamples a scrubbed high-res wing slice to targetW x targetH while preserving:
+ * - Internal dark structural outlines (feather shafts, bone struts, golden filigree)
+ * - High-contrast specular highlights & glowing veins
+ * - A continuous 1px crisp dark pixel-art silhouette border matching Dragon Bone Wings (410)
+ */
+function downsampleWingSliceCrisp(
+  rawSlice: HTMLCanvasElement,
+  targetW: number,
+  targetH: number,
+  itemId: number
+): HTMLCanvasElement | null {
+  const rctx = rawSlice.getContext('2d');
+  if (!rctx) return null;
+  const sw = rawSlice.width;
+  const sh = rawSlice.height;
+  const srcData = rctx.getImageData(0, 0, sw, sh).data;
+
+  const off = document.createElement('canvas');
+  off.width = targetW;
+  off.height = targetH;
+  const octx = off.getContext('2d');
+  if (!octx) return null;
+  const dstImg = octx.createImageData(targetW, targetH);
+  const dst = dstImg.data;
+  const [outR, outG, outB] = WING_OUTLINE_RGB[itemId] ?? WING_OUTLINE_RGB[410];
+
+  for (let ty = 0; ty < targetH; ty++) {
+    const sy0 = Math.max(0, Math.floor((ty * sh) / targetH));
+    const sy1 = Math.min(sh, Math.max(sy0 + 1, Math.ceil(((ty + 1) * sh) / targetH)));
+    for (let tx = 0; tx < targetW; tx++) {
+      const sx0 = Math.max(0, Math.floor((tx * sw) / targetW));
+      const sx1 = Math.min(sw, Math.max(sx0 + 1, Math.ceil(((tx + 1) * sw) / targetW)));
+
+      let totalSamples = 0;
+      let opaqueCount = 0;
+      let darkCount = 0;
+      let sumR = 0;
+      let sumG = 0;
+      let sumB = 0;
+      let darkestLum = 999;
+      let darkR = outR;
+      let darkG = outG;
+      let darkB = outB;
+      let peakAccentScore = -1;
+      let accentR = 0;
+      let accentG = 0;
+      let accentB = 0;
+
+      for (let sy = sy0; sy < sy1; sy++) {
+        const rowBase = sy * sw;
+        for (let sx = sx0; sx < sx1; sx++) {
+          totalSamples += 1;
+          const idx = (rowBase + sx) * 4;
+          const a = srcData[idx + 3];
+          if (a < 110) continue;
+          opaqueCount += 1;
+          const r = srcData[idx];
+          const g = srcData[idx + 1];
+          const b = srcData[idx + 2];
+          const lum = r * 0.299 + g * 0.587 + b * 0.114;
+          if (lum < 76) {
+            darkCount += 1;
+            if (lum < darkestLum) {
+              darkestLum = lum;
+              darkR = r;
+              darkG = g;
+              darkB = b;
+            }
+          } else {
+            sumR += r;
+            sumG += g;
+            sumB += b;
+            const sat = Math.max(r, g, b) - Math.min(r, g, b);
+            const score = sat * 1.15 + lum * 0.45;
+            if (score > peakAccentScore) {
+              peakAccentScore = score;
+              accentR = r;
+              accentG = g;
+              accentB = b;
+            }
+          }
+        }
+      }
+
+      const dIdx = (ty * targetW + tx) * 4;
+      if (opaqueCount < Math.max(1, totalSamples * 0.24)) {
+        dst[dIdx + 3] = 0;
+        continue;
+      }
+
+      const litCount = opaqueCount - darkCount;
+      // Preserve crisp internal feather shafts, bone ribs & contour lines
+      if (darkCount >= Math.max(2, opaqueCount * 0.34) || litCount <= 0) {
+        dst[dIdx] = Math.round(darkR * 0.65 + outR * 0.35);
+        dst[dIdx + 1] = Math.round(darkG * 0.65 + outG * 0.35);
+        dst[dIdx + 2] = Math.round(darkB * 0.65 + outB * 0.35);
+        dst[dIdx + 3] = 255;
+      } else {
+        const avgR = sumR / litCount;
+        const avgG = sumG / litCount;
+        const avgB = sumB / litCount;
+        // Blend averaged body tone with sharpest local specular/accent sample for crisp pixel contrast
+        dst[dIdx] = Math.max(0, Math.min(255, Math.round(avgR * 0.62 + accentR * 0.38)));
+        dst[dIdx + 1] = Math.max(0, Math.min(255, Math.round(avgG * 0.62 + accentG * 0.38)));
+        dst[dIdx + 2] = Math.max(0, Math.min(255, Math.round(avgB * 0.62 + accentB * 0.38)));
+        dst[dIdx + 3] = 255;
+      }
+    }
+  }
+
+  // Enforce continuous 1px crisp dark pixel-art outline around the wing silhouette
+  const alphaMask = new Uint8Array(targetW * targetH);
+  for (let i = 0; i < targetW * targetH; i++) {
+    alphaMask[i] = dst[i * 4 + 3] > 0 ? 1 : 0;
+  }
+  for (let ty = 0; ty < targetH; ty++) {
+    for (let tx = 0; tx < targetW; tx++) {
+      const p = ty * targetW + tx;
+      if (!alphaMask[p]) continue;
+      const isBorder =
+        tx === 0 ||
+        tx === targetW - 1 ||
+        ty === 0 ||
+        ty === targetH - 1 ||
+        !alphaMask[p - 1] ||
+        !alphaMask[p + 1] ||
+        !alphaMask[p - targetW] ||
+        !alphaMask[p + targetW];
+      if (isBorder) {
+        const dIdx = p * 4;
+        dst[dIdx] = outR;
+        dst[dIdx + 1] = outG;
+        dst[dIdx + 2] = outB;
+        dst[dIdx + 3] = 255;
+      }
+    }
+  }
+
+  octx.putImageData(dstImg, 0, 0);
+  return off;
+}
+
+export function getWingSpriteSheetImage(itemId: number): HTMLImageElement | null {
+  if (typeof document === 'undefined') return null;
+  const cfg = WING_SPRITE_SHEET_CONFIG[itemId];
+  if (!cfg) return null;
+  let img = cachedWingSheetImages.get(itemId) ?? null;
+  if (!img && typeof Image !== 'undefined') {
+    img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      for (const k of Array.from(dragonWingFrameCanvasCache.keys())) {
+        if (k.startsWith(`${itemId}:`) || k === `showcase:${itemId}`) {
+          dragonWingFrameCanvasCache.delete(k);
+        }
+      }
+      for (const listener of wingSheetReadyListeners) {
+        listener(itemId);
+      }
+    };
+    img.src = cfg.src;
+    cachedWingSheetImages.set(itemId, img);
+  }
+  return img;
+}
 
 export function getDragonBoneWingsImage(): HTMLImageElement | null {
+  return getWingSpriteSheetImage(410);
+}
+
+/**
+ * Returns a cleaned, matte-scrubbed showcase canvas of the full left+right wing pair (Stage 2)
+ * for catalogue/inventory/world-drop rendering, or null if the sheet hasn't finished decoding.
+ */
+export function getCleanedWingShowcaseCanvas(itemId: number): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
-  if (!cachedDragonWingsImg && typeof Image !== 'undefined') {
-    const img = new Image();
-    img.decoding = 'async';
-    img.src = DRAGON_BONE_WINGS_IMG_SRC;
-    cachedDragonWingsImg = img;
-  }
-  return cachedDragonWingsImg;
+  const cfg = WING_SPRITE_SHEET_CONFIG[itemId];
+  if (!cfg) return null;
+  const imgAsset = getWingSpriteSheetImage(itemId);
+  if (!imgAsset || !imgAsset.complete || imgAsset.naturalWidth <= 0) return null;
+
+  const key = `showcase:${itemId}`;
+  const cached = dragonWingFrameCanvasCache.get(key);
+  if (cached) return cached;
+
+  const { sx, sy, sw, sh } = cfg.showcaseCrop;
+  const off = document.createElement('canvas');
+  off.width = sw;
+  off.height = sh;
+  const octx = off.getContext('2d');
+  if (!octx) return null;
+  octx.imageSmoothingEnabled = false;
+  octx.drawImage(imgAsset, sx, sy, sw, sh, 0, 0, sw, sh);
+  scrubWingSliceExteriorWhiteMatte(off);
+  dragonWingFrameCanvasCache.set(key, off);
+  return off;
 }
 
 function getCachedDragonWingHalfCanvas(
+  itemId: number,
   imgAsset: HTMLImageElement,
   frameIdx: number,
   side: 'left' | 'right',
@@ -114,17 +556,29 @@ function getCachedDragonWingHalfCanvas(
   targetH: number
 ): HTMLCanvasElement | null {
   if (typeof document === 'undefined' || targetW <= 0 || targetH <= 0) return null;
-  const key = `${frameIdx}:${side}:${targetW}x${targetH}`;
+  const key = `${itemId}:${frameIdx}:${side}:${targetW}x${targetH}`;
   const cached = dragonWingFrameCanvasCache.get(key);
   if (cached) return cached;
-  const off = document.createElement('canvas');
-  off.width = targetW;
-  off.height = targetH;
-  const octx = off.getContext('2d');
-  if (!octx) return null;
-  octx.imageSmoothingEnabled = false;
-  octx.drawImage(imgAsset, sx, sy, sw, sh, 0, 0, targetW, targetH);
-  dragonWingFrameCanvasCache.set(key, off);
+
+  // First extract at native crop resolution and scrub any exterior white matte before downscaling
+  const rawKey = `${itemId}:${frameIdx}:${side}:raw`;
+  let rawSlice = dragonWingFrameCanvasCache.get(rawKey);
+  if (!rawSlice) {
+    rawSlice = document.createElement('canvas');
+    rawSlice.width = sw;
+    rawSlice.height = sh;
+    const rctx = rawSlice.getContext('2d');
+    if (!rctx) return null;
+    rctx.imageSmoothingEnabled = false;
+    rctx.drawImage(imgAsset, sx, sy, sw, sh, 0, 0, sw, sh);
+    scrubWingSliceExteriorWhiteMatte(rawSlice);
+    dragonWingFrameCanvasCache.set(rawKey, rawSlice);
+  }
+
+  const off = downsampleWingSliceCrisp(rawSlice, targetW, targetH, itemId);
+  if (off) {
+    dragonWingFrameCanvasCache.set(key, off);
+  }
   return off;
 }
 
@@ -134,6 +588,7 @@ export interface EquippedWearables {
   face?: number;
   torso?: number;
   back?: number;
+  hand?: number;
   legs?: number;
   feet?: number;
 }
@@ -1725,7 +2180,7 @@ function buildWearableCanvas(itemId: number): HTMLCanvasElement | null {
     }
 
     case 411: {
-      // Angel Wings (28x22 texels = 56x44px, same dimensional occupancy as 410: celestial seraphim feather tiers & gilded halo mount)
+      // Angel Wings (28x22 texels = 56x44px, sculpted 3-tier celestial seraphim feather pinions & gilded halo shoulder socket matching 410)
       const b = createTexelBuffer(28, 22);
       const wingPalette: Record<string, string> = {
         K: INK,
@@ -1733,35 +2188,35 @@ function buildWearableCanvas(itemId: number): HTMLCanvasElement | null {
         M: '#eab308', // Halo gold mid
         D: '#a16207', // Halo gold deep
         J: '#38bdf8', // Celestial sapphire gem
-        W: '#ffffff', // Pure alabaster primary feather
+        W: '#ffffff', // Pure alabaster primary feather highlight
         I: '#fffbeb', // Warm ivory covert feather
         P: '#e0f2fe', // Celestial pearl mid-tier feather
-        S: '#bae6fd', // Soft sky-blue feather shadow
+        S: '#7dd3fc', // Crisp sky-blue feather recess shadow
         T: '#fde047', // Golden feather tip accent
       };
       const leftWingRows = [
-        '.....KKKK.....', // y=0: halo shoulder crest top
-        '...KGGMMDK....', // y=1: gilded halo shoulder mount
-        '..KGMJMDWWK...', // y=2: sapphire gem + upper covert arch
-        '.KWWIIWWPPWK..', // y=3: sweeping upper seraph wing ridge
-        'KWWWWIIWPPSSK.', // y=4: upper-outer primary feather arch
-        'WWIIKWWIIKPPSK', // y=5: layered covert & secondary plumage
-        'WIIKWWIIKPPSSK', // y=6: upper-mid feather tiers
-        'WWKWWIIKPPSSWK', // y=7: full-span layered feathers
-        'WWKWIIKPPSSWWK', // y=8: sculpted feather shafts
-        'WIKWIKPPSSWWIK', // y=9: cascading mid plumage
-        'WIKWKPPSSWWIIK', // y=10: primary & secondary separation
-        'ISK.KPSSWWIIKK', // y=11: outer primary tip + inner covert
-        'SK..KPSWWIIK..', // y=12: scalloped feather step
-        'TK..KSWWIKWK..', // y=13: golden-tipped outer primary
-        'K...KWWIK.KWK.', // y=14: separated lower primary feathers
-        '....KWIK..KWIK', // y=15: long descending angel plumes
-        '....KISK..KISK', // y=16: pearl-shaded lower plumes
-        '....KTK...KISK', // y=17: golden tip on mid plume
-        '.....K....KTK.', // y=18: inner plume golden tip
-        '..........KWK.', // y=19: trailing seraph tail feather
-        '..........KTK.', // y=20: trailing golden feather tip
-        '...........K..', // y=21: lower feather point
+        '.....KKKK..', // y=0: gilded halo shoulder socket crown
+        '...KGGMMDK..', // y=1: sculpted golden shoulder ball joint
+        '..KKGMJMDK..', // y=2: celestial sapphire gem + upper arch
+        '.KKWWIIPPMDK', // y=3: sweeping seraphim primary covert ridge
+        'KWWIKWPPSWIK', // y=4: outer primary pinion + inner covert tier
+        'WWISKWPIKWIK', // y=5: 3-tier articulated feather shafts
+        'WIIPKWIIPKWIK', // y=6: layered alabaster & pearl feather bays
+        'WIPSKWIPSKWIK', // y=7: full-span 15-texel seraphim wing spread
+        'WWPPKWIPSKWWIK', // y=8: sculpted primary, secondary & tertial tiers
+        'WIPSKWIIPKWPIK', // y=9: deep sky-shaded feather separations
+        'IPSTKWIPSKWPSIK', // y=10: golden-edged mid plumage
+        'PSTKKWIPSKPWWIK', // y=11: outer primary feather step + inner bays
+        'TK..KWPSTKPKKK', // y=12: golden outer tip + mid/inner covert lock
+        'TK..KWPSTKWIK..', // y=13: layered descending primary plumes
+        'SK..KWPKKKWIK..', // y=14: mid plume cuff + inner seraph shaft
+        'WK..KWIIK.KWIIK.', // y=15: 3 distinct trailing seraphim feather columns
+        'IK..KWIPK.KWIPK.', // y=16: alabaster-to-pearl descending plumes
+        'PK..KIPSK.KIPSK.', // y=17: sky-blue shaded plume bevels
+        'K..KWIPK.KWIPK..', // y=18: outer tip closed + twin trailing plumes
+        '...KIPTK.KIPTK..', // y=19: golden-tipped seraph tail feathers
+        '....KPTK..KK..', // y=20: longest primary plume golden apex
+        '.....KK.......', // y=21: crisp dark outline tip
       ];
       for (let y = 0; y < leftWingRows.length; y++) {
         const row = leftWingRows[y];
@@ -1772,7 +2227,7 @@ function buildWearableCanvas(itemId: number): HTMLCanvasElement | null {
           if (!color) continue;
           b.set(x, y, color);
           const mirrorColor =
-            ch === 'W' && x >= 9 ? '#fffbeb' : ch === 'S' && x <= 3 ? '#e0f2fe' : color;
+            ch === 'W' && x >= 7 ? '#fffbeb' : ch === 'S' && x <= 2 ? '#e0f2fe' : color;
           b.set(27 - x, y, mirrorColor);
         }
       }
@@ -1781,44 +2236,44 @@ function buildWearableCanvas(itemId: number): HTMLCanvasElement | null {
     }
 
     case 412: {
-      // Demonic Wings (28x22 texels = 56x44px, same dimensional occupancy as 410: horned obsidian struts & crimson magma membrane)
+      // Demonic Wings (28x22 texels = 56x44px, sculpted horned obsidian bone struts & magma-veined crimson bat membranes matching 410)
       const b = createTexelBuffer(28, 22);
       const wingPalette: Record<string, string> = {
         K: INK,
-        O: '#4c3d5e', // Lit obsidian-iron horn & bone strut
-        B: '#272030', // Deep charred obsidian strut
-        C: '#1a1423', // Abyssal joint shadow
+        H: '#a78bfa', // Obsidian horn specular highlight
+        O: '#5b4670', // Lit obsidian-iron horn & bone strut
+        B: '#2e233a', // Deep charred obsidian strut
+        C: '#1a1224', // Abyssal joint socket crevice
         F: '#fde047', // Hellfire molten core highlight
         L: '#f97316', // Glowing magma vein / horn ember
-        V: '#ef4444', // Crimson lava vein
         '1': '#450a0a', // Deep abyssal blood-membrane shadow
         '2': '#7f1d1d', // Dark crimson leathery membrane
-        '3': '#991b1b', // Mid crimson bat membrane
-        '4': '#dc2626', // Lit scarlet membrane rim
+        '3': '#b91c1c', // Mid crimson bat membrane
+        '4': '#ef4444', // Lit scarlet magma-rimmed webbing
       };
       const leftWingRows = [
-        '....KK..KKKK..', // y=0: twin devil horn spikes + shoulder top
-        '...KFLKKOOBBK.', // y=1: glowing ember horn + obsidian ball joint
-        '..KKLVKOOBBCK.', // y=2: curved archfiend thumb horn + upper arm
-        '.KOOBBKOOBFCLK', // y=3: bat-wing ridge + molten core socket
-        'KOOB1KOBBBVLK.', // y=4: outer phalange + upper magma membrane
-        'OOB12KOB1KV2K.', // y=5: bat strut 1 + glowing lava vein bay
-        'OBC23KOOV2K12K', // y=6: Bat-wing knuckle + crimson membrane bays
-        'OB233KOB23KV2K', // y=7: wide demonic membrane spread
-        'OB23VKO233K12K', // y=8: magma-veined bat webbing
-        'B234KOB33VK23K', // y=9: jagged crimson membrane bays
-        'B34KKB344K234K', // y=10: scalloped bat-wing lower arches
-        'BVK..KB44K34KK', // y=11: outer wing claw + jagged bay rim
-        'LK...KB4KOBK..', // y=12: ember wingtip + mid obsidian phalange
-        'VK...KBKKOBK..', // y=13: hooked outer talon + inner strut
-        'K....KOLK.KOLK', // y=14: twin lower demon wing knuckles
-        '.....KOBK.KOBK', // y=15: spiked lower phalange shafts
-        '.....KBCK.KBCK', // y=16: charred bone claw shafts
-        '....KOVK..KOVK', // y=17: blood-tipped lower wing talons
-        '....KLK...KOBK', // y=18: outer-mid ember claw point
-        '.....K....KVK.', // y=19: inner-mid crimson talon hook
-        '..........KLK.', // y=20: molten claw tip
-        '...........K..', // y=21: lower talon apex
+        '.....KKKK..', // y=0: horned obsidian shoulder socket top
+        '...KHOOBBK..', // y=1: lit obsidian ball joint + thumb horn
+        '..KKFLOBCK..', // y=2: hellfire molten core + upper bat arm
+        '.KKHOOBBSCCK', // y=3: sweeping archfiend bone ridge + joint
+        'KHO1KOB1OBBK', // y=4: outer phalange strut + upper membrane bay
+        'HOOL12KOB1KBK', // y=5: 3-strut bat wing armature + lava vein L
+        'HOBC22KHO1KBK', // y=6: obsidian knuckle + deep crimson webbing
+        'HOBC23KOB12KBK', // y=7: full-span 15-texel demonic membrane bays
+        'HOO233KOB22KOBK', // y=8: sculpted bat struts & scarlet webbing
+        'HO234KHO23KB1BK', // y=9: glowing magma-veined membrane arches
+        'B334KOB34KB12BK', // y=10: scalloped lower bat-wing membrane rim
+        'BL4KKOB34KB2OBK', // y=11: outer wing claw + inner membrane bays
+        'LK..KOB44KBKKK', // y=12: ember claw tip + mid bay closure
+        'LK..KOB4KHObk..'.replace('b', 'B'), // y=13: outer talon + mid/inner obsidian struts
+        'BK..KOBKKKHOK..', // y=14: scalloped membrane arch + inner knuckle
+        'OK..KHOFK.KHOFK.', // y=15: protruding molten-cored lower knuckles
+        'BK..KHOBK.KHOBK.', // y=16: twin spiked obsidian talon shafts
+        'BK..KOBCK.KOBCK.', // y=17: charred abyssal claw undersides
+        'K..KHOLK.KHOLK..', // y=18: ember-streaked lower wing talons
+        '...KOBLK.KOBLK..', // y=19: hooked demonic bone claws
+        '....KBLK..KK..', // y=20: longest outer-mid hellfire talon tip
+        '.....KK.......', // y=21: crisp dark outline apex
       ];
       for (let y = 0; y < leftWingRows.length; y++) {
         const row = leftWingRows[y];
@@ -1829,7 +2284,7 @@ function buildWearableCanvas(itemId: number): HTMLCanvasElement | null {
           if (!color) continue;
           b.set(x, y, color);
           const mirrorColor =
-            ch === 'O' && x >= 8 ? '#272030' : ch === 'B' && x <= 2 ? '#4c3d5e' : color;
+            ch === 'H' && x >= 7 ? '#5b4670' : ch === 'B' && x <= 2 ? '#5b4670' : color;
           b.set(27 - x, y, mirrorColor);
         }
       }
@@ -1838,44 +2293,43 @@ function buildWearableCanvas(itemId: number): HTMLCanvasElement | null {
     }
 
     case 413: {
-      // Legendary Stellar Wings (28x22 texels = 56x44px, same dimensional occupancy as 410: cosmic nebula plasma, astral gold filigree & star nodes)
+      // Legendary Stellar Wings (28x22 texels = 56x44px, sculpted astral gold filigree struts, cosmic nebula bays & pulsar crystal pinions matching 410)
       const b = createTexelBuffer(28, 22);
       const wingPalette: Record<string, string> = {
         K: INK,
         W: '#ffffff', // Brilliant star-core white
         G: '#fef08a', // Astral starlight gold highlight
-        A: '#f59e0b', // Gilded astrolabe frame
-        C: '#67e8f9', // Luminous cyan pulsar prism
-        T: '#06b6d4', // Deep cyan stellar edge
+        A: '#f59e0b', // Gilded astrolabe strut midtone
+        D: '#b45309', // Deep bronze-gold socket shadow
+        C: '#67e8f9', // Luminous cyan pulsar crystal
         '1': '#1e1b4b', // Deep cosmic void indigo
-        '2': '#312e81', // Dark nebula indigo
+        '2': '#3730a3', // Rich nebula sapphire-indigo
         '3': '#7e22ce', // Vibrant cosmic violet plasma
-        '4': '#c084fc', // Radiant lavender-magenta starlight
-        '5': '#e879f9', // Neon supercluster rim
+        '4': '#d946ef', // Radiant magenta starlight rim
       };
       const leftWingRows = [
-        '.....KKKK.....', // y=0: astral astrolabe shoulder crown
-        '...KGGAACK....', // y=1: golden astrolabe + cyan pulsar rim
-        '..KGAWCWAAK...', // y=2: blazing star-core shoulder socket
-        '.KGGAA123GAAK.', // y=3: gilded cosmic wing arch + nebula bay
-        'KWCCT1KGA123AK', // y=4: crystalline starlight leading pinion
-        'WCT12KGA1W23AK', // y=5: constellation star node W in indigo nebula
-        'CT123KCA2334TK', // y=6: multi-tier cosmic plasma pinions
-        'CT23WKT234G4TK', // y=7: embedded golden & white star nodes
-        'T2344KT34455CK', // y=8: full nebula plasma wing span
-        'T345KCT34W5CK.', // y=9: shimmering pulsar crystal ribs
-        'C45KKC4455CK..', // y=10: radiant magenta-cyan energy bays
-        'CWK..KC455KCK.', // y=11: outer starlight prism tip
-        'GK...KC55KWCK.', // y=12: golden star flare + mid crystal pinion
-        'WK...KCKKWGK..', // y=13: detached constellation starlight spurs
-        'K....KWGK.KWC.', // y=14: twin lower astral crystal nodes
-        '.....KCTK.KCTK', // y=15: prismatic cyan tail pinions
-        '.....KT3K.KT4K', // y=16: violet-cyan plasma streamers
-        '....KWC4K.KWGK', // y=17: glowing constellation nodes
-        '....KG5K..KCTK', // y=18: outer-mid starlight streamer tip
-        '.....KK...KWC.', // y=19: inner-mid pulsar crystal tail
-        '..........KGK.', // y=20: trailing golden star spark
-        '...........K..', // y=21: lower stellar apex
+        '.....KKKK..', // y=0: astral astrolabe shoulder crown
+        '...KGGAAADK..', // y=1: golden astrolabe ball joint
+        '..KKGWCWADK..', // y=2: blazing pulsar core in shoulder socket
+        '.KKGGAAADDDK', // y=3: sweeping gilded astrolabe upper wing arm
+        'KGG1KAD1AAAK', // y=4: outer golden pinion + cosmic void bay 1
+        'GGAD12KAD1KAK', // y=5: 3-strut astrolabe frame + indigo nebula
+        'GADD22KGA1KAK', // y=6: starlight filigree + deep nebula bays
+        'GADC23KAD12KAK', // y=7: pulsar cyan node C in cosmic wing span
+        'GAA233KAD22KAAK', // y=8: full 15-texel nebula & gold filigree spread
+        'GA2W3KGA23KA1AK', // y=9: embedded white star core W in violet plasma
+        'A334KAD34KA12AK', // y=10: radiant violet-to-magenta nebula rim
+        'AC4KKAD34KA2AAK', // y=11: cyan pulsar wingtip + mid nebula bays
+        'CK..KAD44KAKKK', // y=12: crystalline outer spur + inner strut cap
+        'CK..KA44KGAK..', // y=13: magenta plasma fringe + golden phalange
+        'AK..KAKKKGAK..', // y=14: bay 2 closure + lower astrolabe joint
+        'GK..KGWK.KGWK.', // y=15: twin blazing star-core knuckle spheres
+        'AK..KGAK.KGAK.', // y=16: gilded astral crystal tail pinions
+        'AK..KACK.KACK.', // y=17: luminous cyan pulsar prism shafts
+        'K..KGWK.KGWK..', // y=18: star-flared lower constellation spurs
+        '...KACK.KACK..', // y=19: tapering cyan-gold astral streamers
+        '....KACK..KK..', // y=20: longest stellar prism apex
+        '.....KK.......', // y=21: crisp dark outline tip
       ];
       for (let y = 0; y < leftWingRows.length; y++) {
         const row = leftWingRows[y];
@@ -1886,7 +2340,7 @@ function buildWearableCanvas(itemId: number): HTMLCanvasElement | null {
           if (!color) continue;
           b.set(x, y, color);
           const mirrorColor =
-            ch === 'G' && x >= 8 ? '#f59e0b' : ch === 'A' && x <= 2 ? '#fef08a' : color;
+            ch === 'G' && x >= 7 ? '#f59e0b' : ch === 'D' && x <= 2 ? '#f59e0b' : color;
           b.set(27 - x, y, mirrorColor);
         }
       }
@@ -2103,20 +2557,22 @@ export function drawModularWearableSubLayer(
 
     if (itemId === 410 || itemId === 411 || itemId === 412 || itemId === 413) {
       // Draw Left & Right Wing halves independently behind left & right torso shoulders,
-      // dynamically selecting frames 0..5 from the 6-stage extension sequence during jump/flight!
-      const frameIdx = getDragonBoneWingFrameIndex(nowMs, grounded, vy, landing);
-      const frame = DRAGON_BONE_WINGS_SPRITE_FRAMES[frameIdx];
-      const scale = 38 / 230;
+      // dynamically selecting frames from the multi-stage extension sequence during jump/flight!
+      const sheetCfg = WING_SPRITE_SHEET_CONFIG[itemId] ?? WING_SPRITE_SHEET_CONFIG[410];
+      const frames = sheetCfg.frames;
+      const frameIdx = getDragonBoneWingFrameIndex(nowMs, grounded, vy, landing, frames.length);
+      const frame = frames[Math.min(frameIdx, frames.length - 1)];
+      const scale = 38 / sheetCfg.refHeight;
       const shoulderOffsetX = 15;
       const shoulderOffsetY = spec.offsetY;
-      const imgAsset = itemId === 410 ? getDragonBoneWingsImage() : null;
+      const imgAsset = getWingSpriteSheetImage(itemId);
       const useAsset = Boolean(imgAsset && imgAsset.complete && imgAsset.naturalWidth > 0);
 
       // Flapping rotation lifts the outer wing tips upward & outward (never pointing downwards)
       const upAngleRad = grounded
         ? 0.02 + Math.max(0, Math.sin(nowMs * 0.0035)) * 0.05
-        : 0.04 + (frameIdx - 1) * 0.045;
-      const scaleX = grounded ? 1.0 : (1 + (frameIdx >= 4 ? 0.04 : 0.02));
+        : 0.04 + Math.max(0, frameIdx - 1) * 0.045;
+      const scaleX = grounded ? 1.0 : (1 + (frameIdx >= frames.length - 2 ? 0.04 : 0.02));
       const scaleY = 1.0;
 
       // Left wing (pivoted around left shoulder socket; +upAngleRad lifts outer wing UP & LEFT)
@@ -2131,6 +2587,7 @@ export function drawModularWearableSubLayer(
       ctx.scale(scaleX, scaleY);
       if (useAsset && imgAsset) {
         const bakedLeft = getCachedDragonWingHalfCanvas(
+          itemId,
           imgAsset,
           frameIdx,
           'left',
@@ -2164,6 +2621,7 @@ export function drawModularWearableSubLayer(
       ctx.scale(scaleX, scaleY);
       if (useAsset && imgAsset) {
         const bakedRight = getCachedDragonWingHalfCanvas(
+          itemId,
           imgAsset,
           frameIdx,
           'right',

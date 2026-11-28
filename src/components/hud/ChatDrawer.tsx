@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChatMessage } from '../../game/network.ts';
 import type { SystemLogEntry } from '../../App.tsx';
 import { WindowCloseButton } from '../WindowCloseButton.tsx';
@@ -14,6 +14,7 @@ export interface ChatDrawerProps {
   chatMessages: ChatMessage[];
   systemLogs: SystemLogEntry[];
   onSendChat: (text: string) => void;
+  onChatTyping?: (isTyping: boolean) => void;
   onClearSystemLogs?: () => void;
   onClose: () => void;
 }
@@ -30,10 +31,49 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = React.memo(
     chatMessages,
     systemLogs,
     onSendChat,
+    onChatTyping,
     onClearSystemLogs,
     onClose,
   }) => {
     const [chatInput, setChatInput] = useState('');
+    const isTypingRef = useRef(false);
+    const typingTimeoutRef = useRef<number | null>(null);
+
+    const setTypingActive = useCallback(
+      (next: boolean) => {
+        if (typingTimeoutRef.current !== null && typeof window !== 'undefined') {
+          window.clearTimeout(typingTimeoutRef.current);
+          typingTimeoutRef.current = null;
+        }
+        if (isTypingRef.current !== next) {
+          isTypingRef.current = next;
+          onChatTyping?.(next);
+        }
+        if (next && typeof window !== 'undefined') {
+          typingTimeoutRef.current = window.setTimeout(() => {
+            typingTimeoutRef.current = null;
+            if (isTypingRef.current) {
+              isTypingRef.current = false;
+              onChatTyping?.(false);
+            }
+          }, 4000);
+        }
+      },
+      [onChatTyping]
+    );
+
+    useEffect(() => {
+      return () => {
+        if (typingTimeoutRef.current !== null && typeof window !== 'undefined') {
+          window.clearTimeout(typingTimeoutRef.current);
+          typingTimeoutRef.current = null;
+        }
+        if (isTypingRef.current) {
+          isTypingRef.current = false;
+          onChatTyping?.(false);
+        }
+      };
+    }, [onChatTyping]);
 
     return (
       <div
@@ -62,6 +102,7 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = React.memo(
               type="button"
               data-testid="chat-tab-system"
               onClick={() => {
+                setTypingActive(false);
                 onChangeTab('system');
                 onClearUnreadSystem();
               }}
@@ -108,7 +149,10 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = React.memo(
               size="sm"
               testId="chat-close-btn"
               ariaLabel="Close Chat"
-              onClick={onClose}
+              onClick={() => {
+                setTypingActive(false);
+                onClose();
+              }}
             />
           </div>
         </div>
@@ -132,8 +176,10 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = React.memo(
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (chatInput.trim()) {
-                  onSendChat(chatInput.trim());
+                const clean = chatInput.trim();
+                setTypingActive(false);
+                if (clean) {
+                  onSendChat(clean);
                   setChatInput('');
                 }
               }}
@@ -141,14 +187,28 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = React.memo(
             >
               <input
                 type="text"
+                data-testid="chat-world-input"
                 value={chatInput}
                 maxLength={140}
-                onChange={(e) => setChatInput(e.target.value)}
+                onFocus={() => {
+                  if (chatInput.trim().length > 0) {
+                    setTypingActive(true);
+                  }
+                }}
+                onBlur={() => {
+                  setTypingActive(false);
+                }}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setChatInput(val);
+                  setTypingActive(val.trim().length > 0);
+                }}
                 placeholder={`Chat in ${worldName}...`}
                 className="hud-input flex-1 px-2 py-1 text-xs"
               />
               <button
                 type="submit"
+                data-testid="chat-world-send-btn"
                 className="pixel-btn pixel-btn-primary !py-1 !px-2.5 !text-[10px]"
               >
                 Send

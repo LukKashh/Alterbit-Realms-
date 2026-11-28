@@ -22,6 +22,7 @@ import { AdminWorldsBrowser } from './AdminWorldsBrowser.tsx';
 import { AdminDatasetPanel } from './AdminDatasetPanel.tsx';
 import { AdminEntityPanel, type WorldEntitiesSnapshot } from './AdminEntityPanel.tsx';
 import { AdminTextureStudio } from './AdminTextureStudio.tsx';
+import { AdminFishingPanel } from './AdminFishingPanel.tsx';
 import { RedGemIcon } from './RedGemIcon.tsx';
 import { WindowCloseButton } from './WindowCloseButton.tsx';
 import { isOpeningFrameTickLocked, openingFrameTick } from '../game/openingFrameTick.ts';
@@ -43,6 +44,7 @@ import {
   ChevronRight,
   Users,
   Paintbrush,
+  Fish,
 } from 'lucide-react';
 
 export interface AdminActionPayload {
@@ -64,11 +66,13 @@ export interface AdminActionPayload {
   gems?: number;
   slotIndex?: number;
   rodInstanceId?: string;
+  fishInstanceId?: string;
   tx?: number;
   ty?: number;
   tx2?: number;
   ty2?: number;
   layer?: 'fg' | 'bg' | 'both';
+  inventoryLayer?: 'backpack' | 'wardrobe' | 'all';
 }
 
 export interface AdminPanelProps {
@@ -94,7 +98,7 @@ export interface AdminPanelProps {
     summon?: boolean;
   }) => void;
   orientation?: DeviceOrientation;
-  initialView?: 'selection' | 'catalog' | 'worlds' | 'datasets' | 'entities' | 'textures';
+  initialView?: 'selection' | 'catalog' | 'worlds' | 'datasets' | 'entities' | 'textures' | 'fishing';
   onClose: () => void;
 }
 
@@ -141,12 +145,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const isPortrait = activeOrientation === 'portrait';
 
   const [adminView, setAdminView] = useState<
-    'selection' | 'catalog' | 'worlds' | 'datasets' | 'entities' | 'textures'
+    'selection' | 'catalog' | 'worlds' | 'datasets' | 'entities' | 'textures' | 'fishing'
   >(initialView);
   const [textureStudioItemId, setTextureStudioItemId] = useState<number | null>(null);
 
   const switchAdminView = (
-    nextView: 'selection' | 'catalog' | 'worlds' | 'datasets' | 'entities' | 'textures'
+    nextView: 'selection' | 'catalog' | 'worlds' | 'datasets' | 'entities' | 'textures' | 'fishing'
   ) => {
     if (isOpeningFrameTickLocked()) return;
     openingFrameTick();
@@ -531,6 +535,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     );
   }
 
+  // View 1E: Core Fishing System & Data Admin Panel (6 Rods, 12 Baits, D1-D6 & 20 Fish, Minigame Physics)
+  if (adminView === 'fishing') {
+    return (
+      <div className="flex flex-col h-full w-full bg-[#091326] overflow-hidden rounded-[8px]">
+        <div className="flex-1 min-h-0 overflow-hidden">
+          <AdminFishingPanel
+            gameConfig={gameConfig}
+            onSaveConfig={onSaveConfig}
+            onGrantItem={(itemId, qty) => onAdminAction?.({ action: 'grant_item', itemId, qty })}
+            orientation={activeOrientation}
+            onBackToMenu={() => switchAdminView('selection')}
+            onClose={onClose}
+          />
+        </div>
+      </div>
+    );
+  }
+
   // View 2: Admin Tools Selection Menu (Hub — Single minimal header, zero redundant quick bars)
   if (adminView === 'selection') {
     const customTextureCount = Object.values(gameConfig.itemOverrides ?? {}).filter(
@@ -707,7 +729,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               type="button"
               data-testid="admin-select-entities-btn"
               onClick={() => switchAdminView('entities')}
-              className="w-full text-left p-3.5 bg-[#101f3d]/90 hover:bg-[#14294e] border border-[#2dd4bf]/55 hover:border-[#2dd4bf] rounded-[10px] transition-all cursor-pointer flex items-center justify-between gap-3 group md:col-span-2"
+              className="w-full text-left p-3.5 bg-[#101f3d]/90 hover:bg-[#14294e] border border-[#2dd4bf]/55 hover:border-[#2dd4bf] rounded-[10px] transition-all cursor-pointer flex items-center justify-between gap-3 group"
             >
               <div className="flex items-start gap-3">
                 <div className="w-11 h-11 rounded-[9px] bg-[#2dd4bf]/18 border border-[#2dd4bf]/55 text-[#99f6e4] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -718,11 +740,39 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     Entity Management
                   </h3>
                   <p className="text-[11px] text-[#96b7d8] mt-1 leading-relaxed">
-                    Inspect live players & world NPCs, summon or teleport by coordinates, and run player Gem / Inventory actions.
+                    Inspect live players &amp; world NPCs, summon or teleport by coordinates, and run player Gem / Inventory actions.
                   </p>
                 </div>
               </div>
               <ChevronRight size={20} className="text-[#2dd4bf] shrink-0 group-hover:translate-x-1 transition-transform" />
+            </button>
+
+            {/* TOOL 6: Fishing System & Data */}
+            <button
+              type="button"
+              data-testid="admin-select-fishing-btn"
+              onClick={() => switchAdminView('fishing')}
+              className="w-full text-left p-3.5 bg-[#101f3d]/90 hover:bg-[#14294e] border border-[#38bdf8]/60 hover:border-[#38bdf8] rounded-[10px] transition-all cursor-pointer flex items-center justify-between gap-3 group"
+            >
+              <div className="flex items-start gap-3">
+                <div className="w-11 h-11 rounded-[9px] bg-[#38bdf8]/18 border border-[#38bdf8]/55 text-[#7dd3fc] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <Fish size={22} />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="alteria-type-heading text-sm text-[#ecf6ff] group-hover:text-[#7dd3fc] transition-colors">
+                      Fishing
+                    </h3>
+                    <span className="alteria-type-numeric text-[10px] text-[#7dd3fc]">
+                      6 depths · 20 fish
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#96b7d8] mt-1 leading-relaxed">
+                    Tune all 6 Rods, 12 Baits &amp; Lures, D1–D6 species bite percentages, weights, size odds, and minigame physics.
+                  </p>
+                </div>
+              </div>
+              <ChevronRight size={20} className="text-[#38bdf8] shrink-0 group-hover:translate-x-1 transition-transform" />
             </button>
           </div>
         </div>

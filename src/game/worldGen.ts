@@ -112,6 +112,11 @@ export interface VaultboxSlot {
   maxDurability?: number;
   rodInstanceId?: string;
   rodUpgradeLevel?: 1 | 2 | 3;
+  fishInstanceId?: string;
+  fishWeightGrams?: number;
+  fishSizeTier?: 'tiny' | 'small' | 'medium' | 'large' | 'huge';
+  caughtDepth?: number;
+  fishGemValue?: number;
 }
 
 export interface VaultboxRecord {
@@ -460,8 +465,7 @@ export function generateWorld(
       nBg[(loftDeckY + 1) * nWidth + x] = ITEM_IDS.SCIFI_POWER_SPINE_BG;
     }
 
-    // Upper Loft Stations: Global Exchange Terminal (46, 23), Return Gateway Door (50, 23), 1x2 Pixobyte Digichange (54, 22..23), Loft Sign (48, 23)
-    nFg[loftFloorY * nWidth + 46] = ITEM_IDS.EXCHANGE_TERMINAL;
+    // Upper Loft Stations: Return Gateway Door (50, 23), 1x2 Pixobyte Digichange (54, 22..23), Loft Sign (48, 23)
     nBg[loftFloorY * nWidth + 46] = ITEM_IDS.SCIFI_TELEMETRY_BG;
     nFg[loftFloorY * nWidth + 48] = ITEM_IDS.WOODEN_SIGN;
     nBg[loftFloorY * nWidth + 50] = ITEM_IDS.SCIFI_AIRLOCK_DOOR;

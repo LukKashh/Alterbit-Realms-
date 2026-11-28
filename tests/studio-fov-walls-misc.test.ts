@@ -163,7 +163,7 @@ test('Universal recessed background wall classifier & 4-way seamless border join
   assert.equal(getTileJoinGroup(ITEM_IDS.GP_DOOR, 'fg'), null);
   assert.equal(getTileJoinGroup(ITEM_IDS.GP_SIGN, 'fg'), null);
   assert.equal(getTileJoinGroup(ITEM_IDS.GP_GLASS_PANE, 'fg'), null);
-  assert.equal(getTileJoinGroup(ITEM_IDS.WORLD_LOCK, 'fg'), null);
+  assert.equal(getTileJoinGroup(ITEM_IDS.WORLD_CORE, 'fg'), null);
 });
 
 test('All Misc items (950..989) are completely purged from CATALOG with zero dangling references', () => {
