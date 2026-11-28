@@ -718,6 +718,49 @@
   animation: hudRowExpand 0.12s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes fishCatchCardMorph {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--morph-dx, 0px), var(--morph-dy, 36px), 0) scale(0.22);
+  }
+  28% {
+    opacity: 1;
+  }
+  72% {
+    opacity: 1;
+    transform: translate3d(0, -4px, 0) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes fishCatchSpritePop {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.7);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.fish-catch-card-morph {
+  animation: fishCatchCardMorph 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+.fish-catch-sprite-pop {
+  animation: fishCatchSpritePop 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .alteria-window,
   .pixel-box,
@@ -726,7 +769,9 @@
   .bytomerge-terminal-box,
   .hud-window-enter,
   .hud-subview-enter,
-  .animate-hud-slide-down {
+  .animate-hud-slide-down,
+  .fish-catch-card-morph,
+  .fish-catch-sprite-pop {
     animation: none !important;
   }
 }

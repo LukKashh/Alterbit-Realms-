@@ -24,6 +24,22 @@ export type BiomeBranch = 'starter' | 'desert' | 'arctic' | 'cave' | 'tech';
 
 export type BuffType = 'move_speed' | 'break_speed' | 'luck';
 
+export type WorldSceneryTheme =
+  | 'baseline'
+  | 'deep_space_station'
+  | 'apocalyptic_asteroid_rain'
+  | 'event_horizon';
+
+export interface SceneryThemeSpec {
+  theme: WorldSceneryTheme;
+  orbItemId: number;
+  name: string;
+  shortLabel: string;
+  description: string;
+  accentHex: string;
+  secondaryHex: string;
+}
+
 export interface BuffEffect {
   buffType: BuffType;
   label: string;
@@ -386,8 +402,16 @@ export const ITEM_IDS = {
   ATM_MACHINE: 556,
   VAULTBOX: 557,
   PLOWED_DIRT_SOIL: 558,
+  SCENIC_MODULATOR: 560,
+  SHIFTER_ORB_BASELINE: 561,
+  SHIFTER_ORB_DEEP_SPACE: 562,
+  SHIFTER_ORB_ASTEROID_RAIN: 563,
+  SHIFTER_ORB_EVENT_HORIZON: 564,
+  DISPLAY_BLOCK: 565,
+  GUESTBOOK: 566,
+  FISH_ARCHIVE: 567,
 
-  // 25 Generator-Themed Fuel Cell Farmablocks (1200..1224): 5 Matteragen Tiers × 5 Volume States
+  // 25 Generator-Themed Framed Stasis Field Farmablocks (1200..1224): 5 Matteragen Tiers × 5 Volume States
   FUELCELL_T1_V1: 1200,
   FUELCELL_T1_V2: 1201,
   FUELCELL_T1_V3: 1202,
@@ -2747,8 +2771,174 @@ export const CATALOG: Record<number, ItemDefinition> = {
     placeable: false, tradeable: false, gemValue: 0, xpValue: 0,
     colorPrimary: '#64748b', colorSecondary: '#1e293b', colorAccent: '#fbbf24',
   },
+  [ITEM_IDS.SCENIC_MODULATOR]: {
+    id: ITEM_IDS.SCENIC_MODULATOR,
+    key: 'scenic_modulator',
+    name: 'Scenic Modulator',
+    description: 'Personal owned world array (max 1 placed at a time). Feed it a consumable Shifter Orb to transform the world background scenery for everyone inside.',
+    category: 'interactive',
+    rarity: 'epic',
+    stackLimit: 20,
+    collision: 'none',
+    transparent: true,
+    breakable: true,
+    hardness: 5,
+    placeable: true,
+    tradeable: true,
+    gemValue: 850,
+    xpValue: 40,
+    storePrice: 3500,
+    drops: [{ itemId: ITEM_IDS.SCENIC_MODULATOR, chance: 1.0, minQty: 1, maxQty: 1 }],
+    colorPrimary: '#38bdf8',
+    colorSecondary: '#0f172a',
+    colorAccent: '#a855f7',
+  },
+  [ITEM_IDS.SHIFTER_ORB_BASELINE]: {
+    id: ITEM_IDS.SHIFTER_ORB_BASELINE,
+    key: 'shifter_orb_baseline',
+    name: 'Shifter Orb: Baseline',
+    description: 'Consumable Shifter Orb for a Scenic Modulator. Restores the world sky & horizon scenery to its natural Baseline biome view.',
+    category: 'consumable',
+    rarity: 'uncommon',
+    stackLimit: 99,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 60,
+    xpValue: 15,
+    storePrice: 250,
+    colorPrimary: '#38bdf8',
+    colorSecondary: '#1e3a8a',
+    colorAccent: '#bae6fd',
+  },
+  [ITEM_IDS.SHIFTER_ORB_DEEP_SPACE]: {
+    id: ITEM_IDS.SHIFTER_ORB_DEEP_SPACE,
+    key: 'shifter_orb_deep_space',
+    name: 'Shifter Orb: Deep Space Station',
+    description: 'Consumable Shifter Orb for a Scenic Modulator. Places the world inside a glass-domed Mega Space Station overlooking starfields and glowing galaxies.',
+    category: 'consumable',
+    rarity: 'rare',
+    stackLimit: 99,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 180,
+    xpValue: 25,
+    storePrice: 750,
+    colorPrimary: '#818cf8',
+    colorSecondary: '#1e1b4b',
+    colorAccent: '#67e8f9',
+  },
+  [ITEM_IDS.SHIFTER_ORB_ASTEROID_RAIN]: {
+    id: ITEM_IDS.SHIFTER_ORB_ASTEROID_RAIN,
+    key: 'shifter_orb_asteroid_rain',
+    name: 'Shifter Orb: Apocalyptic Asteroid Rain',
+    description: 'Consumable Shifter Orb for a Scenic Modulator. Ignites the sky in apocalyptic flames with blazing meteors raining down across the horizon.',
+    category: 'consumable',
+    rarity: 'epic',
+    stackLimit: 99,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 220,
+    xpValue: 30,
+    storePrice: 900,
+    colorPrimary: '#f97316',
+    colorSecondary: '#450a0a',
+    colorAccent: '#fde047',
+  },
+  [ITEM_IDS.SHIFTER_ORB_EVENT_HORIZON]: {
+    id: ITEM_IDS.SHIFTER_ORB_EVENT_HORIZON,
+    key: 'shifter_orb_event_horizon',
+    name: 'Shifter Orb: Event Horizon',
+    description: 'Consumable Shifter Orb for a Scenic Modulator. Locks the world into a close orbit around a gargantuan Supermassive Black Hole and its warped accretion disk.',
+    category: 'consumable',
+    rarity: 'epic',
+    stackLimit: 99,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 320,
+    xpValue: 40,
+    storePrice: 1250,
+    colorPrimary: '#c084fc',
+    colorSecondary: '#09020f',
+    colorAccent: '#fb923c',
+  },
+  [ITEM_IDS.DISPLAY_BLOCK]: {
+    id: ITEM_IDS.DISPLAY_BLOCK,
+    key: 'display_block',
+    name: 'Display Block',
+    description: 'Solid crystalline glass showcase cube. Store any single item unit inside so everyone visiting the world can view it suspended in glass.',
+    category: 'interactive',
+    rarity: 'uncommon',
+    stackLimit: 50,
+    collision: 'solid',
+    transparent: true,
+    breakable: true,
+    hardness: 4,
+    placeable: true,
+    tradeable: true,
+    gemValue: 180,
+    xpValue: 15,
+    storePrice: 750,
+    drops: [{ itemId: ITEM_IDS.DISPLAY_BLOCK, chance: 1.0, minQty: 1, maxQty: 1 }],
+    colorPrimary: '#7dd3fc',
+    colorSecondary: '#1e293b',
+    colorAccent: '#e0f2fe',
+  },
+  [ITEM_IDS.GUESTBOOK]: {
+    id: ITEM_IDS.GUESTBOOK,
+    key: 'guestbook',
+    name: 'Guestbook',
+    description: 'Walkable background message board. Anyone can leave a personal note, while only the board owner can rename or wipe messages.',
+    category: 'background',
+    rarity: 'uncommon',
+    stackLimit: 50,
+    collision: 'none',
+    transparent: true,
+    breakable: true,
+    hardness: 3,
+    placeable: true,
+    tradeable: true,
+    gemValue: 140,
+    xpValue: 12,
+    storePrice: 600,
+    drops: [{ itemId: ITEM_IDS.GUESTBOOK, chance: 1.0, minQty: 1, maxQty: 1 }],
+    colorPrimary: '#b45309',
+    colorSecondary: '#78350f',
+    colorAccent: '#fde68a',
+  },
+  [ITEM_IDS.FISH_ARCHIVE]: {
+    id: ITEM_IDS.FISH_ARCHIVE,
+    key: 'fish_archive',
+    name: 'WorldCore Fish Archive',
+    description: 'Fused Lv.10 WorldCore aquatic stasis archive (cost: 25 Pixobytes). Endless capacity strictly for Caught Fishes with species toggles and XS–XL size sorting.',
+    category: 'background',
+    rarity: 'epic',
+    stackLimit: 1,
+    collision: 'none',
+    transparent: true,
+    breakable: false,
+    hardness: 999,
+    placeable: false,
+    tradeable: false,
+    gemValue: 0,
+    xpValue: 0,
+    colorPrimary: '#06b6d4',
+    colorSecondary: '#0f172a',
+    colorAccent: '#67e8f9',
+  },
 
-  // 25 Generator-Themed Fuel Cell Farmablocks (1200..1224) are hydrated below from FARMABLE_SPECS.
+  // 25 Generator-Themed Framed Stasis Field Farmablocks (1200..1224) are hydrated below from FARMABLE_SPECS.
   [ITEM_IDS.PIXOBYTE_DIGICHANGE]: {
     id: ITEM_IDS.PIXOBYTE_DIGICHANGE,
     key: 'pixobyte_digichange',
@@ -2823,11 +3013,11 @@ const FUEL_CELL_VOLUME_META: ReadonlyArray<{
   fillPct: number;
   keySuffix: string;
 }> = [
-  { volume: 1, label: 'Reserve Cell (20%)', fillPct: 20, keySuffix: 'v1' },
-  { volume: 2, label: 'Partial Cell (40%)', fillPct: 40, keySuffix: 'v2' },
-  { volume: 3, label: 'Half-Charge Cell (60%)', fillPct: 60, keySuffix: 'v3' },
-  { volume: 4, label: 'High-Charge Cell (80%)', fillPct: 80, keySuffix: 'v4' },
-  { volume: 5, label: 'Overcharged Cell (100%)', fillPct: 100, keySuffix: 'v5' },
+  { volume: 1, label: 'Stasis Field I (Sparse Dust)', fillPct: 20, keySuffix: 'v1' },
+  { volume: 2, label: 'Stasis Field II (Drifting Clump)', fillPct: 40, keySuffix: 'v2' },
+  { volume: 3, label: 'Stasis Field III (Core Cluster)', fillPct: 60, keySuffix: 'v3' },
+  { volume: 4, label: 'Stasis Field IV (Dense Vortex)', fillPct: 80, keySuffix: 'v4' },
+  { volume: 5, label: 'Stasis Field V (Singularity)', fillPct: 100, keySuffix: 'v5' },
 ];
 
 const FUEL_CELL_TIER_META: ReadonlyArray<{
@@ -2941,7 +3131,7 @@ export const FARMABLE_SPECS: FarmableSpec[] = FUEL_CELL_TIER_META.flatMap((tm) =
       seedDropRate: 0,
       blockDropRate: Number((tm.blockDropRate + vIdx * 0.015).toFixed(4)),
       filterWeightPct: filterWeights[vIdx],
-      description: `Tier ${tm.tier} ${tm.prefix} Matteragen Fuel Cell at ${vm.fillPct}% containment volume. Yields ${minGem}–${maxGem} Gems when harvested.`,
+      description: `Tier ${tm.tier} ${tm.prefix} Framed Stasis Field suspending a ${vm.fillPct}% density dust particle clump in containment. Yields ${minGem}–${maxGem} Gems when harvested.`,
       colorPrimary: tm.colorPrimary,
       colorSecondary: tm.colorSecondary,
       colorAccent: tm.colorAccent,
@@ -4373,6 +4563,83 @@ export const GEM_STORE_LISTINGS: GemStoreListing[] = [
     ],
   },
   {
+    id: 'store_display_block',
+    section: 'blocks',
+    name: 'Display Block',
+    description: 'Crystalline glass showcase cube. Owner stores 1 item inside for everyone in the world to view.',
+    iconItemId: ITEM_IDS.DISPLAY_BLOCK,
+    gemPrice: 750,
+    grants: [
+      { itemId: ITEM_IDS.DISPLAY_BLOCK, qty: 1 },
+    ],
+  },
+  {
+    id: 'store_guestbook',
+    section: 'blocks',
+    name: 'Guestbook',
+    description: 'Walkable background message board where visitors can leave notes and owners can edit or wipe.',
+    iconItemId: ITEM_IDS.GUESTBOOK,
+    gemPrice: 600,
+    grants: [
+      { itemId: ITEM_IDS.GUESTBOOK, qty: 1 },
+    ],
+  },
+  {
+    id: 'store_scenic_modulator',
+    section: 'blocks',
+    name: 'Scenic Modulator',
+    description: 'Unique owned-world scenery array (max 1 per world). Consumes Shifter Orbs to transform world backdrop visuals.',
+    iconItemId: ITEM_IDS.SCENIC_MODULATOR,
+    gemPrice: 3500,
+    grants: [
+      { itemId: ITEM_IDS.SCENIC_MODULATOR, qty: 1 },
+    ],
+  },
+  {
+    id: 'store_shifter_orb_baseline',
+    section: 'blocks',
+    name: 'Shifter Orb: Baseline',
+    description: 'Consumable Scenic Modulator orb. Restores the world background to the default Baseline sky & biome view.',
+    iconItemId: ITEM_IDS.SHIFTER_ORB_BASELINE,
+    gemPrice: 250,
+    grants: [
+      { itemId: ITEM_IDS.SHIFTER_ORB_BASELINE, qty: 1 },
+    ],
+  },
+  {
+    id: 'store_shifter_orb_deep_space',
+    section: 'blocks',
+    name: 'Shifter Orb: Deep Space Station',
+    description: 'Consumable Scenic Modulator orb. Frames the sky from inside a glass dome Mega Space Station with galaxies beyond.',
+    iconItemId: ITEM_IDS.SHIFTER_ORB_DEEP_SPACE,
+    gemPrice: 750,
+    grants: [
+      { itemId: ITEM_IDS.SHIFTER_ORB_DEEP_SPACE, qty: 1 },
+    ],
+  },
+  {
+    id: 'store_shifter_orb_asteroid_rain',
+    section: 'blocks',
+    name: 'Shifter Orb: Apocalyptic Asteroid Rain',
+    description: 'Consumable Scenic Modulator orb. Ignites the sky in flames with animated meteors raining across the atmosphere.',
+    iconItemId: ITEM_IDS.SHIFTER_ORB_ASTEROID_RAIN,
+    gemPrice: 900,
+    grants: [
+      { itemId: ITEM_IDS.SHIFTER_ORB_ASTEROID_RAIN, qty: 1 },
+    ],
+  },
+  {
+    id: 'store_shifter_orb_event_horizon',
+    section: 'blocks',
+    name: 'Shifter Orb: Event Horizon',
+    description: 'Consumable Scenic Modulator orb. Locks the world in tight orbit around a gargantuan Supermassive Black Hole.',
+    iconItemId: ITEM_IDS.SHIFTER_ORB_EVENT_HORIZON,
+    gemPrice: 1250,
+    grants: [
+      { itemId: ITEM_IDS.SHIFTER_ORB_EVENT_HORIZON, qty: 1 },
+    ],
+  },
+  {
     id: 'store_builders_mix',
     section: 'blocks',
     name: 'Builders Mix Pack',
@@ -4751,6 +5018,65 @@ export function isForegroundSolid(id: number): boolean {
 export function isForegroundPlatform(id: number): boolean {
   const def = CATALOG[id];
   return def ? def.collision === 'platform' : false;
+}
+
+export const SCENERY_THEME_SPECS: SceneryThemeSpec[] = [
+  {
+    theme: 'baseline',
+    orbItemId: ITEM_IDS.SHIFTER_ORB_BASELINE,
+    name: 'Baseline',
+    shortLabel: 'Baseline',
+    description: 'Default system-generated biome sky and mountain horizon.',
+    accentHex: '#38bdf8',
+    secondaryHex: '#7dd3fc',
+  },
+  {
+    theme: 'deep_space_station',
+    orbItemId: ITEM_IDS.SHIFTER_ORB_DEEP_SPACE,
+    name: 'Deep Space Observational Station',
+    shortLabel: 'Space Dome',
+    description: 'View from inside a glass-dome Mega Space Station overlooking starfields and glowing galaxies.',
+    accentHex: '#67e8f9',
+    secondaryHex: '#818cf8',
+  },
+  {
+    theme: 'apocalyptic_asteroid_rain',
+    orbItemId: ITEM_IDS.SHIFTER_ORB_ASTEROID_RAIN,
+    name: 'Apocalyptic Asteroid Rain',
+    shortLabel: 'Asteroid Rain',
+    description: 'Scorched sky in flames with animated meteors streaking downward like burning rain.',
+    accentHex: '#f97316',
+    secondaryHex: '#fde047',
+  },
+  {
+    theme: 'event_horizon',
+    orbItemId: ITEM_IDS.SHIFTER_ORB_EVENT_HORIZON,
+    name: 'Event Horizon',
+    shortLabel: 'Black Hole',
+    description: 'Close orbital lock around a gargantuan Supermassive Black Hole and its lensed accretion disk.',
+    accentHex: '#c084fc',
+    secondaryHex: '#fb923c',
+  },
+];
+
+export const SHIFTER_ORB_THEME_MAP: Record<number, WorldSceneryTheme> = {
+  [ITEM_IDS.SHIFTER_ORB_BASELINE]: 'baseline',
+  [ITEM_IDS.SHIFTER_ORB_DEEP_SPACE]: 'deep_space_station',
+  [ITEM_IDS.SHIFTER_ORB_ASTEROID_RAIN]: 'apocalyptic_asteroid_rain',
+  [ITEM_IDS.SHIFTER_ORB_EVENT_HORIZON]: 'event_horizon',
+};
+
+export function isShifterOrbItem(itemId: number): boolean {
+  return Object.prototype.hasOwnProperty.call(SHIFTER_ORB_THEME_MAP, itemId);
+}
+
+export function getSceneryThemeForOrb(itemId: number): WorldSceneryTheme | null {
+  return SHIFTER_ORB_THEME_MAP[itemId] ?? null;
+}
+
+export function getSceneryThemeSpec(theme?: WorldSceneryTheme | null): SceneryThemeSpec {
+  const normalized = theme && SCENERY_THEME_SPECS.some((s) => s.theme === theme) ? theme : 'baseline';
+  return SCENERY_THEME_SPECS.find((s) => s.theme === normalized) ?? SCENERY_THEME_SPECS[0];
 }
 
 export function validateCatalogReferences(): { valid: boolean; warnings: string[] } {

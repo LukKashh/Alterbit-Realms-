@@ -177,9 +177,9 @@ function drawRomanTierCrest(
 }
 
 /**
- * Renders a 48×48 high-detail Fuel Cell Containment Block for IDs 1200..1224.
- * Designed so all 5 volumes (20%..100%) are immediately distinguishable at both world-tile
- * and inventory-icon resolutions, while keeping the tier palette unified with its Matteragen Engine.
+ * Renders a 48×48 high-detail Framed Stasis Field Block for IDs 1200..1224.
+ * Replaces liquid level bars with a crisp armored stasis frame suspending a color-themed
+ * dust particle clump in its center across 5 distinct volumetric clump stages (V1..V5).
  */
 function drawFuelCellRaw48(
   ctx: CanvasRenderingContext2D,
@@ -192,122 +192,162 @@ function drawFuelCellRaw48(
   const volume = (((offset % 5) + 1) as 1 | 2 | 3 | 4 | 5);
   const pal = TIER_PALETTES[tier];
 
-  // 1. Armored metallic container frame (full 48x48 block footprint)
+  // 1. Armored metallic stasis containment frame (48×48 block silhouette)
   rect(ctx, 0, 0, 48, 48, pal.chassisDark);
   rect(ctx, 2, 2, 44, 44, pal.chassisMid);
-  bevel(ctx, 0, 0, 48, 48, pal.chassisLight, '#05070c', 2);
+  bevel(ctx, 0, 0, 48, 48, pal.chassisLight, '#04070d', 2);
 
-  // Corner heavy industrial anchor bolts
-  const corners: Array<[number, number]> = [
-    [3, 3],
-    [41, 3],
-    [3, 41],
-    [41, 41],
+  // Corner stasis projector clamps & glowing emitter nodes
+  const clampCorners: Array<[number, number, number, number]> = [
+    [2, 2, 7, 7],
+    [39, 2, 7, 7],
+    [2, 39, 7, 7],
+    [39, 39, 7, 7],
   ];
-  for (const [cx, cy] of corners) {
-    rect(ctx, cx, cy, 4, 4, '#090d14');
-    rect(ctx, cx + 1, cy + 1, 2, 2, pal.chassisRim);
+  for (const [cx, cy, cw, ch] of clampCorners) {
+    rect(ctx, cx, cy, cw, ch, pal.chassisLight);
+    rect(ctx, cx + 1, cy + 1, cw - 2, ch - 2, '#080e1a');
+    rect(ctx, cx + 2, cy + 2, 3, 3, volume >= 4 ? pal.liquidFoam : pal.liquidBright);
   }
 
-  // Top & Bottom pressurized bulkhead caps
-  rect(ctx, 8, 1, 32, 8, pal.chassisLight);
-  rect(ctx, 10, 2, 28, 6, pal.chassisMid);
-  rect(ctx, 8, 39, 32, 8, pal.chassisLight);
-  rect(ctx, 10, 40, 28, 6, pal.chassisMid);
-  rect(ctx, 10, 8, 28, 1, '#070a10');
-  rect(ctx, 10, 39, 28, 1, pal.chassisRim);
+  // Top Roman numeral header rail & bottom volume status rail
+  rect(ctx, 10, 1, 28, 7, pal.chassisLight);
+  rect(ctx, 11, 2, 26, 5, pal.chassisDark);
+  rect(ctx, 10, 40, 28, 7, pal.chassisLight);
+  rect(ctx, 11, 41, 26, 5, '#070b14');
 
-  // Side armored support struts with graduation notch marks
-  rect(ctx, 2, 9, 7, 30, pal.chassisMid);
-  rect(ctx, 39, 9, 7, 30, pal.chassisMid);
-  rect(ctx, 8, 9, 1, 30, pal.chassisLight);
-  rect(ctx, 39, 9, 1, 30, '#070a10');
+  // Left & right containment struts with inward stasis emitter teeth
+  rect(ctx, 2, 10, 5, 28, pal.chassisMid);
+  rect(ctx, 41, 10, 5, 28, pal.chassisMid);
+  rect(ctx, 7, 10, 1, 28, pal.chassisRim);
+  rect(ctx, 40, 10, 1, 28, '#04070d');
+  // Midpoint field projector needles pointing inward toward the suspended dust clump
+  rect(ctx, 5, 22, 4, 4, pal.liquidBright);
+  rect(ctx, 39, 22, 4, 4, pal.liquidBright);
+  rect(ctx, 8, 23, 2, 2, pal.liquidFoam);
+  rect(ctx, 38, 23, 2, 2, pal.liquidFoam);
 
-  // 2. Recessed reinforced borosilicate sight-glass chamber (x=10..37, y=10..38 -> 28×28)
-  const glassX = 10;
-  const glassY = 10;
-  const glassW = 28;
-  const glassH = 28;
-  rect(ctx, glassX, glassY, glassW, glassH, '#070c14');
-  rect(ctx, glassX + 1, glassY + 1, glassW - 2, glassH - 2, '#0d1522');
+  // 2. Deep vacuum stasis chamber cavity (x=8..39, y=8..39 -> 32×32)
+  const fX = 8;
+  const fY = 8;
+  const fW = 32;
+  const fH = 32;
+  rect(ctx, fX, fY, fW, fH, '#040812');
+  rect(ctx, fX + 1, fY + 1, fW - 2, fH - 2, '#070e1c');
 
-  // Subtle dark graduation grid lines behind chamber (5 equal bands of 5px each + 3px buffer)
-  for (let seg = 1; seg <= 4; seg++) {
-    const gy = glassY + glassH - Math.round((seg / 5) * glassH);
-    rect(ctx, glassX + 1, gy, glassW - 2, 1, '#1a2638');
-    // Outer side gauge ticks (lit if filled at or above this segment)
-    const isLit = volume >= seg;
-    rect(ctx, 4, gy - 1, 3, 2, isLit ? pal.liquidBright : '#1e293b');
-    rect(ctx, 41, gy - 1, 3, 2, isLit ? pal.liquidBright : '#1e293b');
-  }
-  // Top 100% gauge tick
-  rect(ctx, 4, glassY + 1, 3, 2, volume === 5 ? pal.liquidFoam : '#1e293b');
-  rect(ctx, 41, glassY + 1, 3, 2, volume === 5 ? pal.liquidFoam : '#1e293b');
-
-  // 3. Fuel plasma / concentrate fill level (exact 20%, 40%, 60%, 80%, 100% of sight glass)
-  const fillFraction = volume / 5;
-  const fillH = Math.max(5, Math.round((glassH - 2) * fillFraction));
-  const fillTop = glassY + glassH - 1 - fillH;
-
-  // Ambient chamber glow above the liquid surface
+  // Faint diagonal/cross stasis grid beam inside chamber
   ctx.fillStyle = pal.glowRgba;
-  ctx.fillRect(glassX + 1, Math.max(glassY + 1, fillTop - 4), glassW - 2, Math.min(fillH + 4, glassH - 2));
+  const ringOpacityRadius = 4 + volume * 2.2;
+  const center = 24;
+  ctx.fillRect(
+    Math.round(center - ringOpacityRadius),
+    Math.round(center - ringOpacityRadius),
+    Math.round(ringOpacityRadius * 2),
+    Math.round(ringOpacityRadius * 2)
+  );
+  // Subtle stasis crosshair tether hairlines
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.fillRect(center - 1, fY + 2, 2, fH - 4);
+  ctx.fillRect(fX + 2, center - 1, fW - 4, 2);
 
-  // Layered liquid body (deep bottom -> mid body -> luminous core -> bright meniscus)
-  rect(ctx, glassX + 1, fillTop, glassW - 2, fillH, pal.liquidMid);
-  const deepH = Math.max(2, Math.floor(fillH * 0.35));
-  rect(ctx, glassX + 1, glassY + glassH - 1 - deepH, glassW - 2, deepH, pal.liquidDeep);
-  // Bright inner core column for cylindrical refraction feel
-  rect(ctx, glassX + 6, fillTop + 1, glassW - 14, Math.max(1, fillH - 2), pal.liquidBright);
+  // Corner laser containment arcs
+  rect(ctx, fX + 2, fY + 2, 2, 2, pal.liquidMid);
+  rect(ctx, fX + fW - 4, fY + 2, 2, 2, pal.liquidMid);
+  rect(ctx, fX + 2, fY + fH - 4, 2, 2, pal.liquidMid);
+  rect(ctx, fX + fW - 4, fY + fH - 4, 2, 2, pal.liquidMid);
 
-  // Meniscus crest line
-  rect(ctx, glassX + 1, fillTop, glassW - 2, 2, pal.liquidFoam);
+  // 3. Center Suspended Tier-Colored Dust Particle Clump (5 unmistakably distinct volume types)
+  const mote = (ox: number, oy: number, size: number, col: string) => {
+    rect(ctx, center + ox, center + oy, size, size, col);
+  };
 
-  // Rising pressurized micro-bubbles inside the liquid
-  const bubbleCoords: Array<[number, number, number]> = [
-    [15, glassY + glassH - 4, 2],
-    [28, glassY + glassH - 6, 2],
-    [21, glassY + glassH - 10, 2],
-    [32, glassY + glassH - 14, 2],
-    [16, glassY + glassH - 18, 2],
-    [25, glassY + glassH - 22, 2],
-  ];
-  for (const [bx, by, bs] of bubbleCoords) {
-    if (by >= fillTop + 2 && by + bs <= glassY + glassH - 2) {
-      rect(ctx, bx, by, bs, bs, pal.liquidFoam);
-    }
-  }
-
-  // Overcharged (Volume 5 / 100%) energized core arc & top vent glow
-  if (volume === 5) {
-    rect(ctx, glassX + 11, glassY + 4, 6, glassH - 8, pal.liquidFoam);
-    rect(ctx, 18, 41, 12, 3, pal.liquidBright);
-    rect(ctx, 20, 42, 8, 1, '#ffffff');
+  if (volume === 1) {
+    // V1: Sparse floating stasis motes — minimal airy dust cluster at center
+    mote(-1, -1, 3, pal.liquidMid);
+    mote(0, 0, 2, pal.liquidBright);
+    mote(-6, -4, 2, pal.liquidMid);
+    mote(4, -5, 2, pal.liquidBright);
+    mote(-5, 5, 2, pal.liquidDeep);
+    mote(5, 4, 2, pal.liquidMid);
+    mote(0, -1, 1, pal.liquidFoam);
+  } else if (volume === 2) {
+    // V2: Drifting Twin Clump — medium dual dust knots with orbit flecks
+    mote(-4, -3, 4, pal.liquidDeep);
+    mote(-3, -2, 3, pal.liquidBright);
+    mote(1, 0, 4, pal.liquidMid);
+    mote(2, 1, 2, pal.liquidFoam);
+    mote(-7, 2, 2, pal.liquidMid);
+    mote(6, -5, 2, pal.liquidBright);
+    mote(0, -7, 2, pal.liquidMid);
+    mote(-1, 6, 2, pal.liquidDeep);
+    mote(7, 5, 1, pal.liquidFoam);
+  } else if (volume === 3) {
+    // V3: Coalescing Core Cluster — solid textured dust nebula cloud
+    mote(-6, -4, 12, pal.liquidDeep);
+    mote(-5, -5, 10, pal.liquidMid);
+    mote(-4, -3, 7, pal.liquidBright);
+    mote(-2, -1, 3, pal.liquidFoam);
+    mote(3, -3, 2, pal.liquidFoam);
+    // Floating satellite dust grains
+    mote(-9, -2, 2, pal.liquidBright);
+    mote(7, -6, 2, pal.liquidMid);
+    mote(8, 2, 2, pal.liquidBright);
+    mote(-7, 6, 2, pal.liquidMid);
+    mote(1, 7, 2, pal.liquidBright);
+    mote(-2, -9, 2, pal.liquidFoam);
+  } else if (volume === 4) {
+    // V4: Dense Vortex Cloud — swirling layered dust vortex + orbiting ring fragments
+    mote(-8, -7, 16, pal.liquidDeep);
+    mote(-7, -6, 14, pal.liquidMid);
+    mote(-5, -4, 10, pal.liquidBright);
+    mote(-3, -2, 5, pal.liquidFoam);
+    // Spiral arms & drifting specks
+    mote(-11, -5, 3, pal.liquidBright);
+    mote(8, -9, 3, pal.liquidBright);
+    mote(9, 4, 3, pal.liquidMid);
+    mote(-10, 6, 3, pal.liquidMid);
+    mote(0, -11, 2, pal.liquidFoam);
+    mote(-1, 10, 2, pal.liquidFoam);
+    mote(-12, 0, 2, pal.liquidFoam);
+    mote(11, -1, 2, pal.liquidFoam);
   } else {
-    // Bottom status bar showing charge pips (1..5 lit segments)
-    for (let i = 0; i < 5; i++) {
-      const px = 12 + i * 5;
-      rect(ctx, px, 41, 4, 3, i < volume ? pal.liquidBright : '#0f172a');
-      if (i < volume) {
-        rect(ctx, px + 1, 41, 2, 1, pal.liquidFoam);
-      }
+    // V5: Singularity Super-Clump — radiant mega-dense dust sphere + luminous shock-ring halo
+    mote(-10, -10, 20, pal.liquidDeep);
+    mote(-9, -8, 18, pal.liquidMid);
+    mote(-7, -6, 14, pal.liquidBright);
+    mote(-4, -4, 8, pal.liquidFoam);
+    mote(-2, -2, 4, '#ffffff');
+    // Symmetrical stasis containment halo sparks
+    mote(-13, -6, 2, pal.liquidFoam);
+    mote(11, -6, 2, pal.liquidFoam);
+    mote(-13, 5, 2, pal.liquidFoam);
+    mote(11, 5, 2, pal.liquidFoam);
+    mote(-6, -13, 3, pal.liquidBright);
+    mote(4, -13, 3, pal.liquidBright);
+    mote(-6, 11, 3, pal.liquidBright);
+    mote(4, 11, 3, pal.liquidBright);
+    mote(-1, -14, 2, '#ffffff');
+    mote(-1, 12, 2, '#ffffff');
+  }
+
+  // 4. Translucent glass containment window sheen + frame bevel
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.fillRect(fX + 2, fY + 2, 1, fH - 4);
+  ctx.fillRect(fX + 4, fY + 3, 1, 6);
+  bevel(ctx, fX, fY, fW, fH, '#03060c', pal.chassisLight, 1);
+
+  // 5. Bottom volume indicator pips (1..5 stasis nodes lit)
+  for (let i = 0; i < 5; i++) {
+    const px = 13 + i * 5;
+    rect(ctx, px, 42, 4, 3, i < volume ? pal.liquidBright : '#111827');
+    if (i < volume) {
+      rect(ctx, px + 1, 42, 2, 1, volume === 5 ? '#ffffff' : pal.liquidFoam);
     }
   }
 
-  // 4. Vertical curved glass specular reflection streak (left & right edges)
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
-  ctx.fillRect(glassX + 3, glassY + 2, 2, glassH - 4);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
-  ctx.fillRect(glassX + 6, glassY + 3, 1, glassH - 6);
-  ctx.fillRect(glassX + glassW - 4, glassY + 2, 1, glassH - 4);
+  // 6. Tier Roman numeral crest on top stasis rail
+  drawRomanTierCrest(ctx, tier, pal.crestColor, '#04070d');
 
-  // Inner chamber bevel border
-  bevel(ctx, glassX, glassY, glassW, glassH, '#04070d', pal.chassisLight, 1);
-
-  // 5. Tier Roman numeral crest on top bulkhead
-  drawRomanTierCrest(ctx, tier, pal.crestColor, '#05070c');
-
-  // Keep reference to `def` to satisfy strict unused-parameter lint if needed
   void def;
   return true;
 }

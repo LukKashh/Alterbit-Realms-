@@ -4,10 +4,10 @@ import {
   Compass,
   Crosshair,
   Eye,
+  Home,
   LogOut,
   Maximize2,
   Paintbrush,
-  Play,
   RotateCcw,
   Shield,
   Sliders,
@@ -126,6 +126,8 @@ export interface PauseMenuModalProps {
   onToggleFullscreen: () => void;
   onToggleGhostPreview?: () => void;
   onToggleReachRing?: () => void;
+  ownedWorldName?: string | null;
+  onEnterMyWorld?: () => void;
   onToggleAdminWorldEdit?: (enabled: boolean) => void;
   onReturnToHub: () => void;
   onLeaveWorld: () => void;
@@ -134,6 +136,7 @@ export interface PauseMenuModalProps {
 export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
   ({
     worldName,
+    ownedWorldName = null,
     playerId = '',
     playerName,
     worldOwner = null,
@@ -170,6 +173,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
     onEquipWearable,
     onFriendAction,
     onJoinWorld,
+    onEnterMyWorld,
     onTogglePanelView,
     onToggleTouch,
     onToggleMute,
@@ -229,9 +233,9 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
         data-testid="game-menu-view"
         className="pointer-events-auto fixed inset-0 z-30 bg-[#040814]/70 backdrop-blur-[4px] flex items-center justify-center p-2.5 sm:p-4"
       >
-        <div className="w-full max-w-lg max-h-[calc(100dvh-1.5rem)] overflow-y-auto pixel-wood-box hud-window-enter p-3.5 sm:p-4 flex flex-col gap-3 text-[#ecf6ff]">
+        <div className="w-full max-w-sm max-h-[calc(100dvh-1.5rem)] overflow-y-auto pixel-wood-box hud-window-enter p-2.5 sm:p-3 flex flex-col gap-2 text-[#ecf6ff]">
           {/* Unified Header with Back navigation + Gem Ticker + Mandatory Top-Right Red Cross Close Box */}
-          <div className="pixel-wood-header -mx-3.5 sm:-mx-4 -mt-3.5 sm:-mt-4 px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-2">
+          <div className="pixel-wood-header -mx-2.5 sm:-mx-3 -mt-2.5 sm:-mt-3 px-3 py-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               {menuSection !== 'root' && (
                 <button
@@ -275,203 +279,118 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
           </div>
 
           {menuSection === 'root' && (
-            <div key="menu-root" className="hud-subview-enter flex flex-col gap-2.5">
-              {/* 1. Resume World & Respawn to Entry Gate */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  data-testid="menu-resume-tile"
-                  onClick={onResume}
-                  className="pixel-btn pixel-btn-emerald sm:col-span-2 !py-3 !px-3.5 flex items-center justify-between gap-2.5 text-left"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-9 h-9 rounded-[9px] bg-[#052e16]/75 border border-[#6ee7b7]/60 flex items-center justify-center shrink-0">
-                      <Play className="w-4 h-4 text-[#ecfdf5] fill-current" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-pixel text-xs uppercase tracking-wider text-white">
-                        Resume World
-                      </div>
-                      <div className="text-[11px] font-sans font-medium text-[#d1fae5]/90 truncate mt-0.5">
-                        Return to {worldName} ({playerCount} online)
-                      </div>
-                    </div>
-                  </div>
-                  <span className="text-[10px] font-mono-num uppercase tracking-wider px-2 py-0.5 rounded-[6px] bg-black/25 text-[#d1fae5] shrink-0">
-                    ESC
+            <div key="menu-root" className="hud-subview-enter grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                data-testid="menu-respawn-button"
+                onClick={() => {
+                  onRespawn?.();
+                  onResume();
+                }}
+                className="pixel-btn pixel-btn-primary sm:col-span-2 min-h-[44px] !py-2 !px-3 flex items-center gap-2.5 text-left"
+                title="Respawn back to the world entry gate"
+              >
+                <RotateCcw className="w-4 h-4 text-[#e0f2fe] shrink-0" />
+                <span className="font-pixel text-[11px] uppercase tracking-wider text-white">
+                  Respawn
+                </span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="menu-category-explorer"
+                onClick={() => setMenuSection('explorer')}
+                className="pixel-slot min-h-[44px] px-3 py-2 text-left flex items-center justify-between gap-2 cursor-pointer hover:!border-[#38bdf8] hover:!bg-[#0d223d] transition-colors"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <Users className="w-4 h-4 text-[#38bdf8] shrink-0" />
+                  <span className="font-pixel text-[11px] uppercase text-[#ecf6ff] truncate">
+                    Explorer &amp; Social
                   </span>
-                </button>
-
-                <button
-                  type="button"
-                  data-testid="menu-respawn-button"
-                  onClick={() => {
-                    onRespawn?.();
-                    onResume();
-                  }}
-                  className="pixel-btn pixel-btn-primary !py-3 !px-3 flex items-center gap-2.5 text-left"
-                  title="Respawn back to the world entry gate"
-                >
-                  <div className="w-9 h-9 rounded-[9px] bg-[#071f3b]/80 border border-[#7dd3fc]/60 flex items-center justify-center shrink-0">
-                    <RotateCcw className="w-4 h-4 text-[#e0f2fe]" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="font-pixel text-[11px] uppercase tracking-wider text-white">
-                      Respawn
-                    </div>
-                    <div className="text-[10px] font-sans font-medium text-[#bae6fd]/90 truncate mt-0.5">
-                      Entry Gate
-                    </div>
-                  </div>
-                </button>
-              </div>
-
-              {/* 2–5. Large Category Selection Tiles */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  data-testid="menu-category-explorer"
-                  onClick={() => setMenuSection('explorer')}
-                  className="pixel-slot p-3.5 text-left flex items-start gap-3 cursor-pointer hover:!border-[#38bdf8] hover:!bg-[#0d223d] transition-colors relative"
-                >
-                  <div className="w-10 h-10 rounded-[9px] bg-[#0a2544] border border-[#38bdf8]/55 flex items-center justify-center shrink-0 text-[#38bdf8]">
-                    <Users className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className="font-pixel text-[11px] uppercase text-[#ecf6ff]">
-                        Explorer &amp; Social
-                      </span>
-                      {incomingRequestsCount > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-[5px] bg-[#dc2626] border border-[#fca5a5]/70 text-[9px] font-mono-num font-bold text-white shrink-0">
-                          {incomingRequestsCount}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-[#96b7d8] mt-1 leading-snug">
-                      Profile, Wallet, Masteries &amp; Friends
-                    </p>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  data-testid="menu-category-options"
-                  onClick={() => setMenuSection('options')}
-                  className="pixel-slot p-3.5 text-left flex items-start gap-3 cursor-pointer hover:!border-[#2dd4bf] hover:!bg-[#0b2638] transition-colors"
-                >
-                  <div className="w-10 h-10 rounded-[9px] bg-[#082c36] border border-[#2dd4bf]/55 flex items-center justify-center shrink-0 text-[#2dd4bf]">
-                    <Sliders className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="font-pixel text-[11px] uppercase text-[#ecf6ff]">
-                      Options
-                    </div>
-                    <p className="text-[11px] text-[#96b7d8] mt-1 leading-snug">
-                      HUD, Touch Pad, Audio, Screen &amp; Aim Guides
-                    </p>
-                  </div>
-                </button>
-
-                {role === 'admin' && (
-                  <button
-                    type="button"
-                    data-testid="menu-category-admin"
-                    onClick={() => setMenuSection('admin')}
-                    className="pixel-slot p-3.5 text-left flex items-start gap-3 cursor-pointer !border-[#f5b942]/60 hover:!border-[#fde047] hover:!bg-[#2a1a08]/85 transition-colors"
-                  >
-                    <div className="w-10 h-10 rounded-[9px] bg-[#3b2506]/85 border border-[#f5b942]/65 flex items-center justify-center shrink-0 text-[#f5b942]">
-                      <Shield className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="font-pixel text-[11px] uppercase text-[#fde68a]">
-                          Admin
-                        </span>
-                        {adminWorldEdit && (
-                          <span className="px-1.5 py-0.5 rounded-[5px] bg-[#052e16] border border-[#34d399]/65 text-[8px] font-mono-num font-bold text-[#6ee7b7]">
-                            SYSEDIT
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-[#fcd34d]/80 mt-1 leading-snug">
-                        Admin Dev Panel &amp; System Edit Mode
-                      </p>
-                    </div>
-                  </button>
+                </span>
+                {incomingRequestsCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-[4px] bg-[#dc2626] border border-[#fca5a5]/70 text-[9px] font-mono-num font-bold text-white shrink-0">
+                    {incomingRequestsCount}
+                  </span>
                 )}
+              </button>
 
+              <button
+                type="button"
+                data-testid="menu-category-options"
+                onClick={() => setMenuSection('options')}
+                className="pixel-slot min-h-[44px] px-3 py-2 text-left flex items-center gap-2 cursor-pointer hover:!border-[#2dd4bf] hover:!bg-[#0b2638] transition-colors"
+              >
+                <Sliders className="w-4 h-4 text-[#2dd4bf] shrink-0" />
+                <span className="font-pixel text-[11px] uppercase text-[#ecf6ff] truncate">
+                  Options
+                </span>
+              </button>
+
+              {role === 'admin' && (
                 <button
                   type="button"
-                  data-testid="menu-category-session"
-                  onClick={() => setMenuSection('session')}
-                  className={`pixel-slot p-3.5 text-left flex items-start gap-3 cursor-pointer hover:!border-[#f87171]/70 hover:!bg-[#26111c]/80 transition-colors ${
-                    role !== 'admin' ? 'sm:col-span-2' : ''
-                  }`}
+                  data-testid="menu-category-admin"
+                  onClick={() => setMenuSection('admin')}
+                  className="pixel-slot min-h-[44px] px-3 py-2 text-left flex items-center justify-between gap-2 cursor-pointer !border-[#f5b942]/60 hover:!border-[#fde047] hover:!bg-[#2a1a08]/85 transition-colors"
                 >
-                  <div className="w-10 h-10 rounded-[9px] bg-[#36111a] border border-[#f87171]/55 flex items-center justify-center shrink-0 text-[#fca5a5]">
-                    <LogOut className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="font-pixel text-[11px] uppercase text-[#ecf6ff]">
-                      Session
-                    </div>
-                    <p className="text-[11px] text-[#96b7d8] mt-1 leading-snug">
-                      Return to World Hub or Sign Out
-                    </p>
-                  </div>
+                  <span className="flex items-center gap-2 min-w-0">
+                    <Shield className="w-4 h-4 text-[#f5b942] shrink-0" />
+                    <span className="font-pixel text-[11px] uppercase text-[#fde68a] truncate">
+                      Admin
+                    </span>
+                  </span>
+                  {adminWorldEdit && (
+                    <span className="px-1.5 py-0.5 rounded-[4px] bg-[#052e16] border border-[#34d399]/65 text-[8px] font-mono-num font-bold text-[#6ee7b7] shrink-0">
+                      SYSEDIT
+                    </span>
+                  )}
                 </button>
-              </div>
+              )}
+
+              <button
+                type="button"
+                data-testid="menu-category-session"
+                onClick={() => setMenuSection('session')}
+                className={`pixel-slot min-h-[44px] px-3 py-2 text-left flex items-center gap-2 cursor-pointer hover:!border-[#f87171]/70 hover:!bg-[#26111c]/80 transition-colors ${
+                  role !== 'admin' ? 'sm:col-span-2' : ''
+                }`}
+              >
+                <LogOut className="w-4 h-4 text-[#fca5a5] shrink-0" />
+                <span className="font-pixel text-[11px] uppercase text-[#ecf6ff] truncate">
+                  Session
+                </span>
+              </button>
             </div>
           )}
 
           {menuSection === 'explorer' && (
-            <div key="menu-explorer" className="hud-subview-enter flex flex-col gap-2">
+            <div key="menu-explorer" className="hud-subview-enter flex flex-col gap-1.5">
               <button
                 type="button"
                 data-testid="menu-profile-button"
                 onClick={() => setMenuSection('explorer_profile')}
-                className="pixel-slot p-3 flex items-center justify-between gap-3 cursor-pointer hover:!border-[#38bdf8] text-left"
+                className="pixel-slot min-h-[44px] px-3 py-2 flex items-center gap-2.5 cursor-pointer hover:!border-[#38bdf8] text-left"
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-[8px] bg-[#0a2544] border border-[#38bdf8]/50 flex items-center justify-center text-[#38bdf8] shrink-0">
-                    <Wallet className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="font-pixel text-[11px] text-[#ecf6ff]">Profile &amp; Wallet</div>
-                    <div className="text-[11px] text-[#96b7d8]">
-                      Currencies, Masteries, Achievements &amp; Gear
-                    </div>
-                  </div>
-                </div>
-                <span className="text-xs font-mono-num text-[#7dd3fc] font-bold shrink-0">Open →</span>
+                <Wallet className="w-4 h-4 text-[#38bdf8] shrink-0" />
+                <span className="font-pixel text-[11px] text-[#ecf6ff]">Profile &amp; Wallet</span>
               </button>
 
               <button
                 type="button"
                 data-testid="menu-friends-button"
                 onClick={() => setMenuSection('explorer_friends')}
-                className="pixel-slot p-3 flex items-center justify-between gap-3 cursor-pointer hover:!border-[#38bdf8] text-left"
+                className="pixel-slot min-h-[44px] px-3 py-2 flex items-center justify-between gap-2.5 cursor-pointer hover:!border-[#38bdf8] text-left"
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-[8px] bg-[#0a2544] border border-[#38bdf8]/50 flex items-center justify-center text-[#38bdf8] shrink-0">
-                    <Users className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-pixel text-[11px] text-[#ecf6ff]">Friends</span>
-                      {incomingRequestsCount > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-[5px] bg-[#dc2626] text-[9px] font-mono-num font-bold text-white">
-                          {incomingRequestsCount} Pending
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-[#96b7d8]">
-                      {friendsCount} friends · Join online realms
-                    </div>
-                  </div>
-                </div>
-                <span className="text-xs font-mono-num text-[#7dd3fc] font-bold shrink-0">Open →</span>
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <Users className="w-4 h-4 text-[#38bdf8] shrink-0" />
+                  <span className="font-pixel text-[11px] text-[#ecf6ff]">Friends</span>
+                </span>
+                {incomingRequestsCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-[4px] bg-[#dc2626] text-[9px] font-mono-num font-bold text-white shrink-0">
+                    {incomingRequestsCount}
+                  </span>
+                )}
               </button>
             </div>
           )}
@@ -943,7 +862,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
           )}
 
           {menuSection === 'admin' && role === 'admin' && (
-            <div key="menu-admin" className="hud-subview-enter flex flex-col gap-2.5">
+            <div key="menu-admin" className="hud-subview-enter flex flex-col gap-1.5">
               <button
                 type="button"
                 data-testid="menu-admin-panel-button"
@@ -952,13 +871,10 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
                   onResume();
                   onOpenPanel('admin');
                 }}
-                className="pixel-btn pixel-btn-gold w-full !py-3 !px-3.5 flex items-center justify-between gap-3"
+                className="pixel-btn pixel-btn-gold w-full min-h-[44px] !py-2 !px-3 flex items-center gap-2.5 text-left"
               >
-                <span className="flex items-center gap-2.5">
-                  <Shield className="w-5 h-5 shrink-0" />
-                  <span className="font-pixel text-xs uppercase">Open Admin Panel</span>
-                </span>
-                <span className="text-[10px] font-mono-num">Worlds · Items · Entities</span>
+                <Shield className="w-4 h-4 shrink-0" />
+                <span className="font-pixel text-[11px] uppercase">Open Admin Panel</span>
               </button>
 
               <button
@@ -968,13 +884,13 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
                   onToggleAdminWorldEdit?.(!adminWorldEdit);
                   onResume();
                 }}
-                className={`pixel-btn w-full !py-3 !px-3.5 flex items-center justify-between gap-3 ${
+                className={`pixel-btn w-full min-h-[44px] !py-2 !px-3 flex items-center justify-between gap-2.5 ${
                   adminWorldEdit ? 'pixel-btn-emerald' : 'pixel-btn-wood'
                 }`}
               >
                 <span className="flex items-center gap-2.5">
-                  <Paintbrush className="w-5 h-5 shrink-0" />
-                  <span className="font-pixel text-xs uppercase">SysEdit Mode</span>
+                  <Paintbrush className="w-4 h-4 shrink-0" />
+                  <span className="font-pixel text-[11px] uppercase">SysEdit Mode</span>
                 </span>
                 <span className="text-[10px] font-mono-num uppercase">
                   {adminWorldEdit ? 'ACTIVE' : 'OFF'}
@@ -984,34 +900,46 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
           )}
 
           {menuSection === 'session' && (
-            <div key="menu-session" className="hud-subview-enter flex flex-col gap-2.5">
-              <div className="hud-subpanel p-3 flex items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Compass className="w-4 h-4 text-[#38bdf8] shrink-0" />
-                  <div className="min-w-0">
-                    <div className="font-bold text-[#ecf6ff] truncate">Current Realm: {worldName}</div>
-                    <div className="text-[11px] text-[#96b7d8] font-mono-num">
-                      {playerName} · {playerCount} Explorer{playerCount === 1 ? '' : 's'}
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div key="menu-session" className="hud-subview-enter flex flex-col gap-1.5">
+              <button
+                type="button"
+                data-testid="menu-my-world-button"
+                onClick={() => {
+                  if (onEnterMyWorld) onEnterMyWorld();
+                  else onJoinWorld?.(ownedWorldName || 'NEXUS');
+                  onResume();
+                }}
+                className="pixel-btn pixel-btn-emerald w-full min-h-[44px] !py-2 !px-3 flex items-center justify-between gap-2"
+              >
+                <span className="flex items-center gap-2">
+                  <Home className="w-4 h-4 shrink-0" />
+                  <span className="font-pixel text-[11px] uppercase">My World</span>
+                </span>
+                {ownedWorldName && (
+                  <span className="text-[10px] font-mono-num text-[#d1fae5] truncate max-w-[120px]">
+                    {ownedWorldName}
+                  </span>
+                )}
+              </button>
+
+              <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
                   data-testid="menu-return-hub-button"
                   onClick={onReturnToHub}
-                  className="pixel-btn pixel-btn-primary !py-2.5 !text-xs"
+                  className="pixel-btn pixel-btn-primary min-h-[44px] !py-2 !px-2.5 flex items-center justify-center gap-1.5 !text-[11px]"
                 >
-                  Return to World Hub
+                  <Compass className="w-4 h-4 shrink-0" />
+                  <span>World Hub</span>
                 </button>
                 <button
                   type="button"
                   data-testid="menu-sign-out-button"
                   onClick={onLeaveWorld}
-                  className="pixel-btn pixel-btn-danger !py-2.5 !text-xs"
+                  className="pixel-btn pixel-btn-danger min-h-[44px] !py-2 !px-2.5 flex items-center justify-center gap-1.5 !text-[11px]"
                 >
-                  Sign Out
+                  <LogOut className="w-4 h-4 shrink-0" />
+                  <span>Sign Out</span>
                 </button>
               </div>
             </div>

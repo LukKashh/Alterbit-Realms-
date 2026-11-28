@@ -23,7 +23,11 @@ import {
   computeSpeciesSizeDifficultyMultiplier,
   formatFishCatchTitle,
   formatFishWeight,
+  formatFishWeightPrecise,
   getDepthWaitLimits,
+  getFishSizeBadgeSpec,
+  getFishSizeCode,
+  getFishSizeRank,
   getFishSizeTierForWeight,
   getFishSpeciesProfile,
   getFishVisualScale,
@@ -886,8 +890,348 @@ test('Floating item collection disables magnetic pull and strictly requires dire
   assert.equal(live.drops.has(dropId), false);
 });
 
+test('Smooth inertia and momentum reeling physics avoid choppy velocity snaps on press, reversal, and higher depths', () => {
+  const rod = DEFAULT_FISHING_RODS[2];
+  const bait = DEFAULT_FISHING_BAITS[0];
+  const species = getFishSpeciesProfile(ITEM_IDS.FISH_SWORDFISH) ?? getFishSpeciesProfile(ITEM_IDS.FISH_BLUEGILL)!;
+  const modsD1 = buildFishingModifiers({
+    rod,
+    rodHandlingQuality: 3,
+    bait,
+    effectiveDepth: 1,
+    connectedArea: 12,
+    species,
+    sizeTier: 'medium',
+  });
+  const modsD6 = buildFishingModifiers({
+    rod,
+    rodHandlingQuality: 3,
+    bait,
+    effectiveDepth: 6,
+    connectedArea: 28,
+    species,
+    sizeTier: 'large',
+  });
 
+  // 1. Reticle builds momentum smoothly (accelerates gradually rather than snapping instantly) and reverses smoothly
+  const ctrl = new FishingMinigameController({ modifiers: modsD1, rng: () => 0.45 });
+  ctrl.startCast({ bobberTx: 10, bobberTy: 10, effectiveDepth: 1, facing: 1, waitDurationSec: 0.4 });
+  ctrl.triggerBite({
+    kind: 'fish',
+    itemId: species.itemId,
+    name: species.name,
+    depth: 1,
+    weightGrams: 500,
+    sizeTier: 'medium',
+    difficulty: species.difficulty,
+    fishRunBias: species.fishRunBias,
+  });
+  ctrl.pressActionButton();
 
+  ctrl.setTrackInput(false, true);
+  const velSamples: number[] = [];
+  for (let i = 0; i < 12; i++) {
+    ctrl.step(1 / 60);
+    velSamples.push(ctrl.getSnapshot().reticleVel);
+  }
+  // Smooth S-curve build-up: first frame velocity is positive yet much smaller than 12th frame velocity
+  assert.ok(velSamples[0] > 0 && velSamples[0] < velSamples[11] * 0.3, 'Tracking zone should ramp smoothly with inertia');
+  assert.ok(velSamples[11] > velSamples[5], 'Tracking zone velocity should accumulate momentum under sustained hold');
 
+  // Releasing input allows glide carry-over via momentum instead of dead-stopping in 1 frame
+  const peakVel = velSamples[11];
+  ctrl.setTrackInput(false, false);
+  ctrl.step(1 / 60);
+  const glideVel1 = ctrl.getSnapshot().reticleVel;
+  assert.ok(glideVel1 > peakVel * 0.55 && glideVel1 < peakVel, 'Releasing input must preserve smooth glide momentum');
 
+  // Pressing opposite direction counter-steers smoothly through zero rather than teleporting sign
+  ctrl.setTrackInput(true, false);
+  ctrl.step(1 / 60);
+  const counterVel = ctrl.getSnapshot().reticleVel;
+  assert.ok(counterVel < glideVel1, 'Counter-steering must smoothly brake positive momentum');
+  for (let i = 0; i < 16; i++) {
+    ctrl.step(1 / 60);
+  }
+  assert.ok(ctrl.getSnapshot().reticleVel < 0, 'Sustained opposite input must smoothly invert tracking zone momentum');
+
+  // 2. Fish velocity transitions are smooth (bounded step-to-step acceleration delta) while still agile at Depth 6
+  const measureMaxJerkAndSpeed = (mods: typeof modsD1, depth: 1 | 6) => {
+    let seed = 1337;
+    const detRng = () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+    const fCtrl = new FishingMinigameController({ modifiers: mods, rng: detRng });
+    fCtrl.startCast({ bobberTx: 10, bobberTy: 10, effectiveDepth: depth, facing: 1, waitDurationSec: 0.4 });
+    fCtrl.triggerBite({
+      kind: 'fish',
+      itemId: species.itemId,
+      name: species.name,
+      depth,
+      weightGrams: 600,
+      sizeTier: 'medium',
+      difficulty: species.difficulty,
+      fishRunBias: species.fishRunBias,
+    });
+    fCtrl.pressActionButton();
+
+    let prevVel = fCtrl.getSnapshot().fishVel;
+    let maxStepDelta = 0;
+    let totalAbsVel = 0;
+    const frames = 180;
+    for (let i = 0; i < frames; i++) {
+      fCtrl.step(1 / 60);
+      if (fCtrl.getPhase() !== 'REELING') break;
+      const snap = fCtrl.getSnapshot();
+      assert.ok(snap.fishPos >= 0.03 && snap.fishPos <= 0.97, 'Fish position must remain cleanly inside bar bounds');
+      const dv = Math.abs(snap.fishVel - prevVel);
+      if (dv > maxStepDelta) maxStepDelta = dv;
+      prevVel = snap.fishVel;
+      totalAbsVel += Math.abs(snap.fishVel);
+    }
+    return { maxStepDelta, avgSpeed: totalAbsVel / frames };
+  };
+
+  const d1Metrics = measureMaxJerkAndSpeed(modsD1, 1);
+  const d6Metrics = measureMaxJerkAndSpeed(modsD6, 6);
+  assert.ok(d1Metrics.maxStepDelta < 0.14, `D1 fish velocity must change smoothly per frame (got ${d1Metrics.maxStepDelta})`);
+  assert.ok(d6Metrics.maxStepDelta < 0.35, `D6 fish velocity must remain smooth per frame without harsh snaps (got ${d6Metrics.maxStepDelta})`);
+  assert.ok(d6Metrics.avgSpeed > d1Metrics.avgSpeed * 1.2, 'D6 fish must challenge players with noticeably faster agile swimming than D1');
+});
+
+test('Fish size category codes (XS..XL), color-coded badge specs, and Framed Stasis Field farmablocks', () => {
+  const tiers = ['tiny', 'small', 'medium', 'large', 'huge'] as const;
+  const expectedCodes = ['XS', 'S', 'M', 'L', 'XL'] as const;
+  tiers.forEach((tier, idx) => {
+    assert.equal(getFishSizeCode(tier), expectedCodes[idx]);
+    assert.equal(getFishSizeRank(tier), idx + 1);
+    const badge = getFishSizeBadgeSpec(tier);
+    assert.equal(badge.code, expectedCodes[idx]);
+    assert.ok(badge.badgeClass.length > 0 && badge.textColor.length > 0 && badge.borderColor.length > 0 && badge.bgColor.length > 0);
+  });
+  assert.equal(getFishSizeCode(undefined), 'M');
+
+  // All 25 farmablocks (1200..1224) represent Framed Stasis Fields suspending tier-colored dust clumps
+  const stasisFields = Object.values(CATALOG).filter((d) => d.id >= 1200 && d.id <= 1224);
+  assert.equal(stasisFields.length, 25);
+  for (const field of stasisFields) {
+    assert.ok(
+      field.name.includes('Stasis Field'),
+      `Farmablock #${field.id} (${field.name}) should use Framed Stasis Field naming`
+    );
+  }
+});
+
+test('Precise 3-decimal kilogram Catch Card weight formatting and proportional analog sideways joystick steering', () => {
+  assert.equal(formatFishWeightPrecise(420), '0.420kg');
+  assert.equal(formatFishWeightPrecise(857), '0.857kg');
+  assert.equal(formatFishWeightPrecise(14650), '14.650kg');
+
+  const species = DEFAULT_FISHING_DEPTHS[0].species[0];
+  const mods = buildFishingModifiers({
+    rod: DEFAULT_FISHING_RODS[2],
+    rodHandlingQuality: 3,
+    bait: DEFAULT_FISHING_BAITS[0],
+    effectiveDepth: 1,
+    connectedArea: 8,
+    species,
+    sizeTier: 'medium',
+  });
+
+  const makeCtrl = () => {
+    const c = new FishingMinigameController({ modifiers: mods, rng: () => 0.5 });
+    c.startCast({ bobberTx: 10, bobberTy: 10, effectiveDepth: 1, facing: 1, waitDurationSec: 0.4 });
+    c.triggerBite({
+      kind: 'fish',
+      itemId: species.itemId,
+      name: species.name,
+      depth: 1,
+      weightGrams: 500,
+      sizeTier: 'medium',
+      difficulty: species.difficulty,
+      fishRunBias: species.fishRunBias,
+    });
+    c.pressActionButton();
+    return c;
+  };
+
+  const gentle = makeCtrl();
+  const full = makeCtrl();
+  gentle.setAnalogInput(0.35);
+  full.setAnalogInput(1.0);
+  for (let i = 0; i < 10; i++) {
+    gentle.step(1 / 60);
+    full.step(1 / 60);
+  }
+  const vGentle = gentle.getSnapshot().reticleVel;
+  const vFull = full.getSnapshot().reticleVel;
+  assert.ok(vGentle > 0 && vFull > vGentle * 1.8, 'Proportional joystick deflection should scale steering speed smoothly');
+
+  gentle.setAnalogInput(-0.8);
+  for (let i = 0; i < 20; i++) {
+    gentle.step(1 / 60);
+  }
+  assert.ok(gentle.getSnapshot().reticleVel < 0, 'Negative analog deflection must steer reticle left');
+
+  gentle.setAnalogInput(null);
+  gentle.setTrackInput(false, false);
+  for (let i = 0; i < 40; i++) {
+    gentle.step(1 / 60);
+  }
+  assert.ok(Math.abs(gentle.getSnapshot().reticleVel) < 0.05, 'Releasing analog joystick must allow reticle to settle cleanly');
+});
+
+test('High-difficulty Depth 6 fish movement stays bounded and reactable without sharp turn snaps', () => {
+  const rod = DEFAULT_FISHING_RODS[5];
+  const bait = DEFAULT_FISHING_BAITS[11];
+  const hardestSpecies =
+    DEFAULT_FISHING_DEPTHS[5].species.reduce((best, s) =>
+      s.difficulty > best.difficulty ? s : best
+    ) ?? DEFAULT_FISHING_DEPTHS[5].species[0];
+
+  const modsD6 = buildFishingModifiers({
+    rod,
+    rodHandlingQuality: 1,
+    bait,
+    effectiveDepth: 6,
+    connectedArea: 40,
+    species: hardestSpecies,
+    sizeTier: 'huge',
+  });
+
+  assert.ok(
+    modsD6.fish_move_speed <= 2.35,
+    `High-difficulty fish_move_speed should stay capped for reactability (got ${modsD6.fish_move_speed})`
+  );
+
+  let seed = 9001;
+  const detRng = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  const ctrl = new FishingMinigameController({ modifiers: modsD6, rng: detRng });
+  ctrl.startCast({ bobberTx: 10, bobberTy: 10, effectiveDepth: 6, facing: 1, waitDurationSec: 0.4 });
+  ctrl.triggerBite({
+    kind: 'fish',
+    itemId: hardestSpecies.itemId,
+    name: hardestSpecies.name,
+    depth: 6,
+    weightGrams: hardestSpecies.maxWeightGrams,
+    sizeTier: 'huge',
+    difficulty: hardestSpecies.difficulty,
+    fishRunBias: hardestSpecies.fishRunBias,
+  });
+  ctrl.pressActionButton();
+
+  let peakAbsVel = 0;
+  let maxSingleFrameTurnDelta = 0;
+  let prevVel = ctrl.getSnapshot().fishVel;
+  for (let i = 0; i < 360; i++) {
+    ctrl.step(1 / 60);
+    if (ctrl.getPhase() !== 'REELING') break;
+    const snap = ctrl.getSnapshot();
+    const absV = Math.abs(snap.fishVel);
+    if (absV > peakAbsVel) peakAbsVel = absV;
+    const dv = Math.abs(snap.fishVel - prevVel);
+    if (dv > maxSingleFrameTurnDelta) maxSingleFrameTurnDelta = dv;
+    prevVel = snap.fishVel;
+  }
+
+  assert.ok(
+    peakAbsVel <= 0.98,
+    `Even max-difficulty D6 huge fish peak velocity must remain reactable <= 0.98 bar/s (got ${peakAbsVel.toFixed(3)})`
+  );
+  assert.ok(
+    maxSingleFrameTurnDelta < 0.25,
+    `D6 fish direction turns must sweep smoothly without harsh single-frame snaps (got ${maxSingleFrameTurnDelta.toFixed(4)})`
+  );
+});
+
+test('Admin Fishcore grant_item acquires exact rodHandlingQuality (1..5), honors config default, and set_rod_quality modifies owned rods', async () => {
+  const { AuthoritativeWorldStore } = await import('../../server/worldStore.ts');
+  const store = new AuthoritativeWorldStore();
+  const suffix = Date.now().toString(36).slice(-5).toUpperCase();
+  const reg = store.registerAccount({
+    email: `rodadmin_${suffix.toLowerCase()}@alteria.test`,
+    username: `RA${suffix}`,
+    password: 'StrongPass123!',
+  });
+  assert.equal(reg.ok, true);
+  if (!reg.ok) return;
+  const account = reg.account;
+  account.role = 'admin';
+
+  // 1. Grant rod with explicit Lv 5 (Master) exact quality
+  const rodItemId = DEFAULT_FISHING_RODS[2].itemId;
+  const grantLv5 = store.handleAdminAction(account, null, {
+    action: 'grant_item',
+    itemId: rodItemId,
+    qty: 1,
+    rodHandlingQuality: 5,
+  });
+  assert.equal(grantLv5.ok, true);
+  const ownedMaster = account.inventory.find(
+    (s) => s.itemId === rodItemId && s.rodHandlingQuality === 5
+  );
+  assert.ok(ownedMaster, 'Admin grant_item must create rod slot with exact Lv 5 rodHandlingQuality');
+  assert.ok(ownedMaster.rodInstanceId, 'Granted rod must receive unique rodInstanceId');
+
+  // 2. Grant same rod with explicit Lv 2 (Average) exact quality -> creates separate rod instance at Lv 2
+  const grantLv2 = store.handleAdminAction(account, null, {
+    action: 'grant_item',
+    itemId: rodItemId,
+    qty: 1,
+    rodHandlingQuality: 2,
+  });
+  assert.equal(grantLv2.ok, true);
+  const ownedAverage = account.inventory.find(
+    (s) => s.itemId === rodItemId && s.rodHandlingQuality === 2
+  );
+  assert.ok(ownedAverage, 'Admin grant_item must create separate rod slot with exact Lv 2 rodHandlingQuality');
+
+  // 3. Modify existing rod instance exact quality via set_rod_quality
+  const modifyRes = store.handleAdminAction(account, null, {
+    action: 'set_rod_quality',
+    itemId: rodItemId,
+    rodInstanceId: ownedAverage.rodInstanceId,
+    rodHandlingQuality: 4,
+  });
+  assert.equal(modifyRes.ok, true);
+  assert.equal(
+    ownedAverage.rodHandlingQuality,
+    4,
+    'set_rod_quality must update target owned rod instance to exact Lv 4'
+  );
+  assert.equal(
+    ownedMaster.rodHandlingQuality,
+    5,
+    'set_rod_quality targeting specific rodInstanceId must not overwrite other rod instances'
+  );
+
+  // 4. Default spawn quality honors gameConfig.fishing.system rod handlingTier when omitted
+  const prevCfg = JSON.parse(JSON.stringify(store.getGameConfig()));
+  const cfg = JSON.parse(JSON.stringify(prevCfg));
+  const cfgRod = cfg.fishing.system.rods.find((r: { itemId: number }) => r.itemId === DEFAULT_FISHING_RODS[0].itemId);
+  assert.ok(cfgRod);
+  cfgRod.handlingTier = 'good'; // Lv 3
+  store.updateGameConfig(account, cfg);
+
+  try {
+    const grantDefault = store.handleAdminAction(account, null, {
+      action: 'grant_item',
+      itemId: DEFAULT_FISHING_RODS[0].itemId,
+      qty: 1,
+    });
+    assert.equal(grantDefault.ok, true);
+    const spawnedDefault = account.inventory.find((s) => s.itemId === DEFAULT_FISHING_RODS[0].itemId);
+    assert.equal(
+      spawnedDefault?.rodHandlingQuality,
+      3,
+      'Granting rod without explicit override must honor configured default Spawn Handling Quality (Lv 3 good)'
+    );
+  } finally {
+    store.updateGameConfig(account, prevCfg);
+  }
+});
 

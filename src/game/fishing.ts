@@ -1522,6 +1522,85 @@ export function isWithinFishingCastRange(
   return Math.abs(tx - anchorTx) <= maxRangeTiles && Math.abs(ty - anchorTy) <= maxRangeTiles;
 }
 
+export type FishSizeCode = 'XS' | 'S' | 'M' | 'L' | 'XL';
+
+export interface FishSizeBadgeSpec {
+  code: FishSizeCode;
+  tier: FishSizeTier;
+  rank: number;
+  textColor: string;
+  bgColor: string;
+  borderColor: string;
+  badgeClass: string;
+}
+
+const FISH_SIZE_BADGE_MAP: Record<FishSizeTier, FishSizeBadgeSpec> = {
+  tiny: {
+    code: 'XS',
+    tier: 'tiny',
+    rank: 1,
+    textColor: '#cbd5e1',
+    bgColor: '#1e293b',
+    borderColor: '#64748b',
+    badgeClass: 'bg-[#1e293b]/95 border-[#64748b]/80 text-[#cbd5e1]',
+  },
+  small: {
+    code: 'S',
+    tier: 'small',
+    rank: 2,
+    textColor: '#7dd3fc',
+    bgColor: '#0c2748',
+    borderColor: '#38bdf8',
+    badgeClass: 'bg-[#0c2748]/95 border-[#38bdf8]/80 text-[#7dd3fc]',
+  },
+  medium: {
+    code: 'M',
+    tier: 'medium',
+    rank: 3,
+    textColor: '#6ee7b7',
+    bgColor: '#062c22',
+    borderColor: '#34d399',
+    badgeClass: 'bg-[#062c22]/95 border-[#34d399]/80 text-[#6ee7b7]',
+  },
+  large: {
+    code: 'L',
+    tier: 'large',
+    rank: 4,
+    textColor: '#fde047',
+    bgColor: '#3b2506',
+    borderColor: '#f5b942',
+    badgeClass: 'bg-[#3b2506]/95 border-[#f5b942]/85 text-[#fde047]',
+  },
+  huge: {
+    code: 'XL',
+    tier: 'huge',
+    rank: 5,
+    textColor: '#f9a8d4',
+    bgColor: '#3b0724',
+    borderColor: '#f472b6',
+    badgeClass: 'bg-[#3b0724]/95 border-[#f472b6]/85 text-[#f9a8d4]',
+  },
+};
+
+export function normalizeFishSizeTier(sizeTier?: FishSizeTier | null): FishSizeTier {
+  if (sizeTier === 'tiny' || sizeTier === 'small' || sizeTier === 'medium' || sizeTier === 'large' || sizeTier === 'huge') {
+    return sizeTier;
+  }
+  return 'medium';
+}
+
+export function getFishSizeCode(sizeTier?: FishSizeTier | null): FishSizeCode {
+  return FISH_SIZE_BADGE_MAP[normalizeFishSizeTier(sizeTier)].code;
+}
+
+export function getFishSizeRank(sizeTier?: FishSizeTier | null): number {
+  return FISH_SIZE_BADGE_MAP[normalizeFishSizeTier(sizeTier)].rank;
+}
+
+export function getFishSizeBadgeSpec(sizeTier?: FishSizeTier | null): FishSizeBadgeSpec {
+  return FISH_SIZE_BADGE_MAP[normalizeFishSizeTier(sizeTier)];
+}
+
 /**
  * Formats a fish weight strictly in kilograms with 2 decimal places (e.g., 0.42kg, 14.65kg).
  * Never displays grams directly.
@@ -1530,6 +1609,16 @@ export function formatFishWeight(grams: number | undefined | null): string {
   const g = Math.max(1, Math.round(Number(grams) || 0));
   const kg = g / 1000;
   return `${kg.toFixed(2)}kg`;
+}
+
+/**
+ * Formats a fish weight precisely in kilograms with 3 decimal places (X.xxxkg, e.g., 0.420kg, 14.650kg)
+ * for high-precision Catch Card display.
+ */
+export function formatFishWeightPrecise(grams: number | undefined | null): string {
+  const g = Math.max(1, Math.round(Number(grams) || 0));
+  const kg = g / 1000;
+  return `${kg.toFixed(3)}kg`;
 }
 
 /**
@@ -1623,8 +1712,8 @@ export function buildFishingModifiers(params: {
   );
 
   const depthChallengeStep = Math.max(0, Math.min(5, Math.round(params.effectiveDepth || 1) - 1));
-  const depthSpeedScale = 1 + depthChallengeStep * 0.16;
-  const depthRunScale = 1 + depthChallengeStep * 0.18;
+  const depthSpeedScale = 1 + depthChallengeStep * 0.11;
+  const depthRunScale = 1 + depthChallengeStep * 0.14;
   const baseFishSpeed = Math.max(0.45, speciesDiff * reflexDampen * sizeDiff.moveSpeedMult);
   const baseRunProb = Math.max(
     0.4,
@@ -1638,8 +1727,8 @@ export function buildFishingModifiers(params: {
       Math.max(0.55, Math.min(2.6, effectiveDrag * sizeDiff.dampingPenalty)).toFixed(3)
     ),
     progress_fill_rate: Number(progressFillRate.toFixed(3)),
-    fish_move_speed: Number(Math.min(3.6, baseFishSpeed * depthSpeedScale).toFixed(3)),
-    fish_run_probability: Number(Math.min(3.4, baseRunProb * depthRunScale).toFixed(3)),
+    fish_move_speed: Number(Math.min(2.35, baseFishSpeed * depthSpeedScale).toFixed(3)),
+    fish_run_probability: Number(Math.min(2.8, baseRunProb * depthRunScale).toFixed(3)),
     strike_window_duration: Number(
       Math.max(1.2, cfg.base_strike_window_sec + (params.rod.reelerReflex - 0.45) * 0.35).toFixed(2)
     ),
@@ -1779,11 +1868,15 @@ export class FishingMinigameController {
   private fishThrashPhase = 0;
   private fishFeintTimer = 0;
   private fishBehaviorMode: 'cruise' | 'dash' | 'feint' | 'thrash' = 'cruise';
+  private fishDesiredVel = 0;
+  private fishAccel = 0;
 
   private reticlePos = 0.5;
   private reticleVel = 0;
+  private reticleAccel = 0;
   private inputLeft = false;
   private inputRight = false;
+  private analogAxis: number | null = null;
 
   private catchProgress = 0;
   private overlapping = true;
@@ -1887,6 +1980,14 @@ export class FishingMinigameController {
     this.inputRight = right;
   }
 
+  public setAnalogInput(axis: number | null): void {
+    if (axis === null || !Number.isFinite(axis)) {
+      this.analogAxis = null;
+      return;
+    }
+    this.analogAxis = Math.max(-1, Math.min(1, axis));
+  }
+
   public getSnapshot(): FishingMinigameSnapshot {
     return {
       phase: this.phase,
@@ -1939,6 +2040,7 @@ export class FishingMinigameController {
     this.bitePayload = opts.bitePayload ?? null;
     this.inputLeft = false;
     this.inputRight = false;
+    this.analogAxis = null;
     this.fishRunActive = false;
     this.fishRunRemainingSec = 0;
     this.fishRunStressSec = 0;
@@ -2074,16 +2176,19 @@ export class FishingMinigameController {
       this.catchProgress = Math.max(0.05, Math.min(0.95, this.config.initial_progress_ratio));
       this.fishPos = 0.5;
       const hookDepthStep = Math.max(0, Math.min(5, (this.effectiveDepth || 1) - 1));
-      this.fishVel = (this.rng() < 0.5 ? -1 : 1) * (0.34 + hookDepthStep * 0.08);
+      this.fishVel = (this.rng() < 0.5 ? -1 : 1) * (0.28 + hookDepthStep * 0.06);
+      this.fishDesiredVel = this.fishVel;
+      this.fishAccel = 0;
       this.fishFacing = this.fishVel >= 0 ? 1 : -1;
-      this.fishTargetPos = Math.max(0.1, Math.min(0.9, this.fishPos + this.fishFacing * (0.24 + hookDepthStep * 0.04)));
-      this.fishAiDecisionTimer = Math.max(0.24, 0.45 - hookDepthStep * 0.04);
+      this.fishTargetPos = Math.max(0.12, Math.min(0.88, this.fishPos + this.fishFacing * (0.24 + hookDepthStep * 0.04)));
+      this.fishAiDecisionTimer = Math.max(0.28, 0.50 - hookDepthStep * 0.04);
       this.fishPauseTimer = 0;
       this.fishThrashPhase = this.rng() * Math.PI * 2;
       this.fishFeintTimer = 0;
       this.fishBehaviorMode = hookDepthStep >= 2 ? 'dash' : 'cruise';
       this.reticlePos = 0.5;
       this.reticleVel = 0;
+      this.reticleAccel = 0;
       this.overlapping = true;
       this.fishRunActive = false;
       this.fishRunRemainingSec = 0;
@@ -2168,187 +2273,260 @@ export class FishingMinigameController {
     // PHASE 4 (REELING) & PHASE 5 (LAND_READY — fish AI & tracking stay live!)
     if (this.phase === 'REELING' || this.phase === 'LAND_READY') {
       const depthStep = Math.max(0, Math.min(5, (this.effectiveDepth || 1) - 1)); // 0 (D1) .. 5 (D6)
-      const depthSpeedMult = 1 + depthStep * 0.20; // 1.0x (D1) -> 2.0x (D6)
-      const depthAgilityMult = 1 + depthStep * 0.18; // sharper smooth counter-steering at deeper depths
-      const depthDecisionScale = Math.max(0.46, 1 - depthStep * 0.10);
+      // Gentle residual depth curve (buildFishingModifiers already applies depthSpeedScale — avoid harsh double multiplication)
+      const depthSpeedMult = 1 + depthStep * 0.03; // 1.00x (D1) -> 1.15x (D6)
+      const depthDecisionScale = Math.max(0.76, 1 - depthStep * 0.045);
       const depthDrainMult = 1 + depthStep * 0.12; // 1.0x (D1) -> 1.6x (D6)
 
-      // 1. Update Fish Run surges (more frequent & aggressive at deeper depths)
+      // 1. Update Fish Run surges (smooth sweeping runs with clear reaction time)
       if (this.fishRunActive) {
         this.fishRunRemainingSec -= dt;
         if (this.fishRunRemainingSec <= 0) {
           this.fishRunActive = false;
           this.fishRunRemainingSec = 0;
           this.fishRunStressSec = 0;
-          this.fishRunCooldownSec = Math.max(0.95, 2.3 - depthStep * 0.22 + this.rng() * 1.4);
+          this.fishRunCooldownSec = Math.max(1.35, 2.5 - depthStep * 0.18 + this.rng() * 1.35);
           this.hooks.onFishRunEnd?.();
         }
       } else {
         this.fishRunCooldownSec -= dt;
         if (this.fishRunCooldownSec <= 0) {
           const runChance = Math.min(
-            0.88,
-            (0.28 + depthStep * 0.06) * Math.max(0.25, this.modifiers.fish_run_probability)
+            0.84,
+            (0.26 + depthStep * 0.055) * Math.max(0.25, this.modifiers.fish_run_probability)
           );
           if (this.rng() < runChance) {
             this.fishRunActive = true;
             this.fishRunRemainingSec = Math.max(
-              0.65,
-              this.config.fish_run_duration_sec * (1 + depthStep * 0.08)
+              0.95,
+              this.config.fish_run_duration_sec * (1 + depthStep * 0.06)
             );
             this.fishRunStressSec = 0;
             this.fishBehaviorMode = 'dash';
-            // Launch rapid cross-bar surge toward the far side away from the player reticle
+            // Launch smooth cross-bar sweep away from player reticle
             const fleeRight = this.reticlePos <= 0.5 ? this.rng() < 0.72 : this.rng() < 0.28;
             this.fishTargetPos = fleeRight
-              ? 0.80 + this.rng() * 0.15
-              : 0.05 + this.rng() * 0.15;
+              ? 0.76 + this.rng() * 0.16
+              : 0.08 + this.rng() * 0.16;
             this.fishPauseTimer = 0;
-            this.fishFeintTimer = depthStep >= 2 && this.rng() < 0.45 ? this.fishRunRemainingSec * 0.48 : 0;
-            this.fishAiDecisionTimer = this.fishRunRemainingSec * 0.55;
+            this.fishFeintTimer =
+              depthStep >= 3 && this.rng() < 0.24 ? Math.max(0.58, this.fishRunRemainingSec * 0.58) : 0;
+            this.fishAiDecisionTimer = Math.max(0.62, this.fishRunRemainingSec * 0.65);
             this.hooks.onFishRunStart?.();
           } else {
-            this.fishRunCooldownSec = Math.max(0.8, 1.35 - depthStep * 0.12 + this.rng() * 0.9);
+            this.fishRunCooldownSec = Math.max(1.0, 1.5 - depthStep * 0.09 + this.rng() * 0.85);
           }
         }
       }
 
-      // 2. Update Dynamic, Depth-Scaled Horizontal Fish AI on Top Bar [0..1]
-      const damping = Math.max(0.5, this.modifiers.fish_resistance_damping);
-      const baseSpeed =
-        (0.52 * Math.max(0.38, this.modifiers.fish_move_speed) * depthSpeedMult) /
-        Math.pow(damping, 0.34);
-      const runBoost = this.config.fish_run_speed_multiplier + depthStep * 0.06;
-      const speedMult = this.fishRunActive
-        ? runBoost
-        : this.fishBehaviorMode === 'dash'
-          ? 1.18
-          : this.fishBehaviorMode === 'thrash'
-            ? 1.12
-            : 1.0;
-      const maxFishSpeed = Math.max(0.28, Math.min(1.85, baseSpeed * speedMult));
-
-      this.fishThrashPhase += dt * (6.8 + depthStep * 1.35);
-
+      // 2. Choose smooth AI steering targets (readable sweeping paths without abrupt whiplash turns)
       if (this.fishPauseTimer > 0 && !this.fishRunActive) {
         this.fishPauseTimer -= dt;
-        this.fishVel *= Math.exp(-6.5 * dt);
       } else {
-        // Mid-swim feint reversal (fakes one direction then whips back smoothly!)
         if (this.fishFeintTimer > 0) {
           this.fishFeintTimer -= dt;
           if (this.fishFeintTimer <= 0) {
-            const reverseSpan = 0.28 + depthStep * 0.06 + this.rng() * 0.24;
+            const reverseSpan = 0.22 + depthStep * 0.03 + this.rng() * 0.18;
             const revDir = this.fishVel >= 0 ? -1 : 1;
-            this.fishTargetPos = Math.max(0.05, Math.min(0.95, this.fishPos + revDir * reverseSpan));
+            this.fishTargetPos = Math.max(
+              0.08,
+              Math.min(0.92, this.fishPos + revDir * reverseSpan)
+            );
             this.fishBehaviorMode = 'dash';
           }
         }
 
         this.fishAiDecisionTimer -= dt;
         const distToTarget = this.fishTargetPos - this.fishPos;
-        if (this.fishAiDecisionTimer <= 0 || Math.abs(distToTarget) < 0.04) {
+        if (this.fishAiDecisionTimer <= 0 || Math.abs(distToTarget) < 0.045) {
           const roll = this.rng();
-          const pauseChance = Math.max(0.04, 0.15 - depthStep * 0.022);
-          const feintChance = 0.18 + depthStep * 0.06;
-          const thrashChance = 0.14 + depthStep * 0.05;
+          const pauseChance = Math.max(0.08, 0.18 - depthStep * 0.015);
+          const feintChance = 0.08 + depthStep * 0.025;
+          const thrashChance = 0.14 + depthStep * 0.03;
 
           if (!this.fishRunActive && roll < pauseChance) {
-            // Brief deceptive glide pause before sudden burst
-            this.fishPauseTimer = (0.16 + this.rng() * 0.24) * depthDecisionScale;
+            this.fishPauseTimer = (0.24 + this.rng() * 0.26) * depthDecisionScale;
             this.fishBehaviorMode = 'cruise';
-            this.fishAiDecisionTimer = this.fishPauseTimer + 0.28 * depthDecisionScale;
+            this.fishAiDecisionTimer = this.fishPauseTimer + 0.45 * depthDecisionScale;
           } else if (roll < pauseChance + feintChance) {
-            // Feint & snap reversal: dart away then reverse midway
             this.fishBehaviorMode = 'feint';
-            const goRight = this.fishPos < 0.5 ? this.rng() < 0.7 : this.rng() < 0.3;
-            this.fishTargetPos = goRight ? 0.68 + this.rng() * 0.26 : 0.06 + this.rng() * 0.26;
-            const dur = (0.48 + this.rng() * 0.42) * depthDecisionScale;
-            this.fishFeintTimer = dur * 0.46;
+            const goRight = this.fishPos < 0.5 ? this.rng() < 0.72 : this.rng() < 0.28;
+            this.fishTargetPos = goRight ? 0.66 + this.rng() * 0.25 : 0.09 + this.rng() * 0.25;
+            const dur = (0.76 + this.rng() * 0.42) * depthDecisionScale;
+            this.fishFeintTimer = Math.max(0.45, dur * 0.54);
             this.fishAiDecisionTimer = dur;
           } else if (roll < pauseChance + feintChance + thrashChance) {
-            // Oscillating thrash / juke weave
             this.fishBehaviorMode = 'thrash';
             const awayFromReticle = this.fishPos >= this.reticlePos ? 1 : -1;
-            const span = 0.24 + this.rng() * 0.34;
+            const span = 0.24 + this.rng() * 0.28;
             this.fishTargetPos = Math.max(
-              0.06,
-              Math.min(0.94, this.fishPos + awayFromReticle * span)
+              0.08,
+              Math.min(0.92, this.fishPos + awayFromReticle * span)
             );
-            this.fishAiDecisionTimer = (0.42 + this.rng() * 0.45) * depthDecisionScale;
+            this.fishAiDecisionTimer = (0.68 + this.rng() * 0.48) * depthDecisionScale;
           } else {
-            // Long aggressive cross-bar dash
             this.fishBehaviorMode = 'dash';
             this.fishTargetPos =
-              this.fishPos < 0.5 ? 0.58 + this.rng() * 0.36 : 0.06 + this.rng() * 0.36;
-            this.fishAiDecisionTimer = (0.46 + this.rng() * 0.52) * depthDecisionScale;
+              this.fishPos < 0.5 ? 0.58 + this.rng() * 0.32 : 0.10 + this.rng() * 0.32;
+            this.fishAiDecisionTimer = (0.72 + this.rng() * 0.50) * depthDecisionScale;
+          }
+        }
+      }
+
+      // 3. Sub-stepped Second-Order Inertia & Momentum Physics (smooth U-turns & reactable peak speed)
+      const damping = Math.max(0.5, this.modifiers.fish_resistance_damping);
+      const baseSpeed =
+        (0.39 * Math.max(0.36, Math.min(2.35, this.modifiers.fish_move_speed)) * depthSpeedMult) /
+        Math.pow(damping, 0.30);
+      const runBoost = Math.max(1.12, Math.min(1.42, this.config.fish_run_speed_multiplier * 0.88 + depthStep * 0.025));
+      const speedMult = this.fishRunActive
+        ? runBoost
+        : this.fishBehaviorMode === 'dash'
+          ? 1.08
+          : this.fishBehaviorMode === 'thrash'
+            ? 1.04
+            : 0.96;
+      const maxFishSpeedCap = this.fishRunActive ? 0.96 : 0.78;
+      const maxFishSpeed = Math.max(0.24, Math.min(maxFishSpeedCap, baseSpeed * speedMult));
+
+      const reticleSpeedMult = Math.max(0.35, this.modifiers.reticle_speed_multiplier ?? 1.0);
+      const effectiveAccel = this.config.reticle_accel * reticleSpeedMult;
+      const maxR = Math.max(0.1, this.config.reticle_max_speed * reticleSpeedMult);
+      const halfZone = Math.max(0.04, Math.min(0.45, this.modifiers.target_zone_width * 0.5));
+      const dir =
+        this.analogAxis !== null
+          ? Math.max(-1, Math.min(1, this.analogAxis))
+          : (this.inputRight ? 1 : 0) - (this.inputLeft ? 1 : 0);
+
+      const subSteps = Math.max(1, Math.min(8, Math.ceil(dt / 0.0125)));
+      const subDt = dt / subSteps;
+
+      const fishInertiaMass = Math.max(1.05, (1.28 + depthStep * 0.05) * Math.pow(damping, 0.38));
+      const fishSteeringStiffness = Math.min(
+        4.2,
+        ((this.fishRunActive ? 3.5 : 2.7) *
+          (1 + depthStep * 0.05) *
+          Math.min(1.75, Math.max(0.65, this.modifiers.fish_move_speed * 0.75))) /
+          fishInertiaMass
+      );
+      const intentSlewRate = (this.fishRunActive ? 3.3 : 2.35) + depthStep * 0.16;
+      const waveFreq = 1.65 + depthStep * 0.24;
+
+      for (let s = 0; s < subSteps; s++) {
+        // --- 3A. Fish fluid momentum integration ---
+        this.fishThrashPhase += subDt * waveFreq;
+
+        let targetDesiredVel = 0;
+        if (this.fishPauseTimer > 0 && !this.fishRunActive) {
+          targetDesiredVel = 0;
+        } else {
+          const steerError = this.fishTargetPos - this.fishPos;
+          const smoothSteer = Math.tanh(steerError * (2.6 + depthStep * 0.22));
+          targetDesiredVel = smoothSteer * maxFishSpeed;
+
+          // Gentle low-frequency swim cadence (smooth fluid weaves, zero choppy zig-zags)
+          const waveWeight =
+            this.fishBehaviorMode === 'thrash'
+              ? 0.12
+              : this.fishRunActive && depthStep >= 2
+                ? 0.09
+                : 0.05;
+          const swimWave =
+            (Math.sin(this.fishThrashPhase) + 0.4 * Math.sin(this.fishThrashPhase * 1.618)) * 0.65;
+          targetDesiredVel += swimWave * waveWeight * maxFishSpeed;
+
+          // Soft natural boundary turn-away buffer near bar ends [0.03..0.15] and [0.85..0.97]
+          if (this.fishPos < 0.15) {
+            const wallProx = (0.15 - this.fishPos) / 0.12;
+            targetDesiredVel += wallProx * wallProx * maxFishSpeed * 1.05;
+            if (this.fishVel < 0) {
+              this.fishVel *= Math.exp(-12.0 * wallProx * subDt);
+            }
+          } else if (this.fishPos > 0.85) {
+            const wallProx = (this.fishPos - 0.85) / 0.12;
+            targetDesiredVel -= wallProx * wallProx * maxFishSpeed * 1.05;
+            if (this.fishVel > 0) {
+              this.fishVel *= Math.exp(-12.0 * wallProx * subDt);
+            }
+          }
+
+          const velCap = maxFishSpeed * 1.06;
+          targetDesiredVel = Math.max(-velCap, Math.min(velCap, targetDesiredVel));
+        }
+
+        // Smooth C1 intent ramp -> second-order inertial acceleration -> velocity with water drag
+        this.fishDesiredVel +=
+          (targetDesiredVel - this.fishDesiredVel) * (1 - Math.exp(-intentSlewRate * subDt));
+        const rawFishForce = (this.fishDesiredVel - this.fishVel) * fishSteeringStiffness;
+        this.fishAccel += (rawFishForce - this.fishAccel) * (1 - Math.exp(-7.5 * subDt));
+        this.fishVel += this.fishAccel * subDt;
+        this.fishVel *= Math.exp(-0.55 * subDt);
+        this.fishPos += this.fishVel * subDt;
+
+        // Gentle cushioned boundary stop without harsh velocity reflection spikes
+        if (this.fishPos <= 0.03) {
+          this.fishPos = 0.03;
+          if (this.fishVel < 0) {
+            this.fishVel = 0;
+            this.fishAccel = Math.max(0, this.fishAccel * 0.4);
+          }
+          if (this.fishTargetPos < 0.25) {
+            this.fishTargetPos = 0.34 + this.rng() * 0.52;
+          }
+        } else if (this.fishPos >= 0.97) {
+          this.fishPos = 0.97;
+          if (this.fishVel > 0) {
+            this.fishVel = 0;
+            this.fishAccel = Math.min(0, this.fishAccel * 0.4);
+          }
+          if (this.fishTargetPos > 0.75) {
+            this.fishTargetPos = 0.14 + this.rng() * 0.52;
           }
         }
 
-        const delta = this.fishTargetPos - this.fishPos;
-        let desiredVel =
-          Math.sign(delta) *
-          Math.min(maxFishSpeed, Math.abs(delta) * (3.2 + depthStep * 0.35) + maxFishSpeed * 0.36);
-
-        // Layer smooth oscillating thrash resistance when thrashing or in deeper waters
-        if (this.fishBehaviorMode === 'thrash' || (this.fishRunActive && depthStep >= 2)) {
-          const thrashAmp = (0.14 + depthStep * 0.045) * maxFishSpeed;
-          desiredVel += Math.sin(this.fishThrashPhase) * thrashAmp;
-          desiredVel = Math.max(-maxFishSpeed * 1.12, Math.min(maxFishSpeed * 1.12, desiredVel));
-        }
-
-        const accelResponsiveness =
-          (this.fishRunActive ? 8.2 : 5.6) *
-          depthAgilityMult *
-          Math.max(0.6, this.modifiers.fish_move_speed / Math.pow(damping, 0.7));
-        this.fishVel += (desiredVel - this.fishVel) * Math.min(1, accelResponsiveness * dt);
-      }
-
-      this.fishPos += this.fishVel * dt;
-      if (this.fishPos <= 0.03) {
-        this.fishPos = 0.03;
-        this.fishVel = Math.max(0.22, Math.abs(this.fishVel) * 0.55);
-        this.fishTargetPos = 0.35 + this.rng() * 0.55;
-      } else if (this.fishPos >= 0.97) {
-        this.fishPos = 0.97;
-        this.fishVel = -Math.max(0.22, Math.abs(this.fishVel) * 0.55);
-        this.fishTargetPos = 0.10 + this.rng() * 0.55;
-      }
-      if (Math.abs(this.fishVel) > 0.015) {
-        this.fishFacing = this.fishVel >= 0 ? 1 : -1;
-      }
-
-      // 3. Update Player Green Target Zone via Momentum Physics (Left/Right accel + smooth drag)
-      // Sideways maneuvering speed scales directly with Rod Handling Quality (reticle_speed_multiplier).
-      const reticleSpeedMult = Math.max(0.35, this.modifiers.reticle_speed_multiplier ?? 1.0);
-      const effectiveAccel = this.config.reticle_accel * reticleSpeedMult;
-      const dir = (this.inputRight ? 1 : 0) - (this.inputLeft ? 1 : 0);
-      if (dir !== 0) {
-        // Quick counter-steering boost when reversing direction so player reticle feels ultra-responsive
-        if (dir * this.reticleVel < 0) {
-          this.reticleVel += dir * effectiveAccel * 1.65 * dt;
+        // --- 3B. Green tracking zone smooth torque & momentum integration ---
+        const isSteering = Math.abs(dir) > 0.001;
+        if (isSteering) {
+          const opposing = dir * this.reticleVel < 0;
+          const speedRatio = Math.min(1, Math.abs(this.reticleVel) / maxR);
+          const counterTorque = opposing ? 1.48 + speedRatio * 0.44 : 1.0;
+          const targetReticleAccel = dir * effectiveAccel * counterTorque;
+          this.reticleAccel +=
+            (targetReticleAccel - this.reticleAccel) * (1 - Math.exp(-24 * subDt));
+          this.reticleVel += this.reticleAccel * subDt;
         } else {
-          this.reticleVel += dir * effectiveAccel * dt;
+          // Releasing controls cuts motor torque immediately so paddle coasts cleanly on fluid drag
+          this.reticleAccel = 0;
         }
-      } else {
-        // Smooth velocity damping — NEVER instantaneous stop
-        this.reticleVel *= Math.exp(-this.config.reticle_drag * dt);
-        if (Math.abs(this.reticleVel) < 0.0005) {
+
+        const dragRate = isSteering
+          ? this.config.reticle_drag * (0.22 + (1 - Math.abs(dir)) * 0.45)
+          : this.config.reticle_drag;
+        this.reticleVel *= Math.exp(-dragRate * subDt);
+        if (!isSteering && Math.abs(this.reticleVel) < 0.0004) {
           this.reticleVel = 0;
         }
-      }
-      const maxR = Math.max(0.1, this.config.reticle_max_speed * reticleSpeedMult);
-      this.reticleVel = Math.max(-maxR, Math.min(maxR, this.reticleVel));
+        this.reticleVel = Math.max(-maxR, Math.min(maxR, this.reticleVel));
+        this.reticlePos += this.reticleVel * subDt;
 
-      const halfZone = Math.max(0.04, Math.min(0.45, this.modifiers.target_zone_width * 0.5));
-      this.reticlePos += this.reticleVel * dt;
-      // Clean halt on wall contact at [halfZone, 1 - halfZone] (bar boundaries 0.0 and 1.0)
-      if (this.reticlePos <= halfZone) {
-        this.reticlePos = halfZone;
-        if (this.reticleVel < 0) this.reticleVel = 0;
-      } else if (this.reticlePos >= 1 - halfZone) {
-        this.reticlePos = 1 - halfZone;
-        if (this.reticleVel > 0) this.reticleVel = 0;
+        // Soft damped wall cushion at [halfZone, 1 - halfZone]
+        if (this.reticlePos <= halfZone) {
+          this.reticlePos = halfZone;
+          if (this.reticleVel < 0) {
+            this.reticleVel = -this.reticleVel * 0.14;
+            this.reticleAccel = Math.max(0, this.reticleAccel);
+          }
+        } else if (this.reticlePos >= 1 - halfZone) {
+          this.reticlePos = 1 - halfZone;
+          if (this.reticleVel > 0) {
+            this.reticleVel = -this.reticleVel * 0.14;
+            this.reticleAccel = Math.min(0, this.reticleAccel);
+          }
+        }
+      }
+
+      if (Math.abs(this.fishVel) > 0.015) {
+        this.fishFacing = this.fishVel >= 0 ? 1 : -1;
       }
 
       // 4. Overlap check & Catch Progress update (depth-scaled drain resistance when off-target)
@@ -2437,7 +2615,11 @@ export class FishingMinigameController {
     this.fishRunStressSec = 0;
     this.inputLeft = false;
     this.inputRight = false;
+    this.analogAxis = null;
+    this.fishDesiredVel = 0;
+    this.fishAccel = 0;
     this.reticleVel = 0;
+    this.reticleAccel = 0;
     this.catchProgress = 0;
     this.bitePayload = null;
     this.lureConsumedThisCast = false;

@@ -835,47 +835,48 @@ function drawFishArt32(ctx: CanvasRenderingContext2D, itemId: number): boolean {
 export function drawMysteryFishArt32(ctx: CanvasRenderingContext2D): void {
   ctx.clearRect(0, 0, 32, 32);
 
-  // Forked abyssal-cyan tail with sonar ray highlights
-  drawForkedTailRays32(ctx, 2, 10, 12, '#0284c7', '#7dd3fc', '#0c4a6e');
-  r(ctx, 6, 13, 3, 6, '#0f2942');
+  // Forked abyssal-cyan tail with high-contrast sonar ray highlights
+  drawForkedTailRays32(ctx, 2, 10, 12, '#0284c7', '#bae6fd', '#082f49');
+  r(ctx, 6, 13, 3, 6, '#081b30');
 
   // Spiny dorsal & ventral sonar fins
   r(ctx, 10, 5, 9, 4, '#0369a1');
   for (let fx = 11; fx <= 17; fx += 2) {
-    r(ctx, fx, 5, 1, 3, '#38bdf8');
+    r(ctx, fx, 5, 1, 3, '#7dd3fc');
   }
   r(ctx, 12, 22, 6, 3, '#0369a1');
-  r(ctx, 13, 23, 4, 1, '#38bdf8');
+  r(ctx, 13, 23, 4, 1, '#7dd3fc');
 
-  // Deep shadowy aquatic mystery body
-  r(ctx, 7, 9, 19, 13, '#0f2942');
-  r(ctx, 9, 8, 15, 3, '#081a2e');
-  r(ctx, 9, 20, 15, 2, '#153e63');
+  // Deep shadowy aquatic mystery body with crisp upper rim
+  r(ctx, 7, 9, 19, 13, '#0a1f38');
+  r(ctx, 9, 8, 15, 3, '#061526');
+  r(ctx, 9, 20, 15, 2, '#164670');
 
   // Glowing cyan sonar scale lattice
-  drawScaleLattice32(ctx, 8, 10, 15, 10, '#1e5b8a', '#081a2e');
+  drawScaleLattice32(ctx, 8, 10, 15, 10, '#1d6699', '#061526');
 
   // Specular dorsal sonar rim & gill plate
-  r(ctx, 10, 8, 11, 1, '#38bdf8');
-  r(ctx, 12, 9, 7, 1, '#bae6fd');
-  r(ctx, 20, 11, 1, 9, '#081a2e');
+  r(ctx, 10, 8, 11, 1, '#7dd3fc');
+  r(ctx, 12, 9, 7, 1, '#e0f2fe');
+  r(ctx, 20, 11, 1, 9, '#061526');
   r(ctx, 21, 12, 1, 7, '#38bdf8');
 
-  // Glowing "?" mystery emblem on flank
-  r(ctx, 13, 11, 3, 1, '#fde047');
+  // High-contrast golden "?" mystery emblem on flank
+  r(ctx, 12, 11, 4, 1, '#fef08a');
   r(ctx, 15, 12, 1, 2, '#fde047');
-  r(ctx, 14, 14, 1, 2, '#fde047');
-  r(ctx, 14, 17, 1, 1, '#ffffff');
+  r(ctx, 13, 14, 2, 1, '#fde047');
+  r(ctx, 13, 15, 1, 1, '#facc15');
+  r(ctx, 13, 17, 1, 1, '#ffffff');
 
   // Glowing golden-cyan mystery eye
   r(ctx, 22, 11, 3, 3, '#38bdf8');
-  r(ctx, 23, 12, 2, 2, '#fde047');
+  r(ctx, 23, 12, 2, 2, '#fef08a');
   r(ctx, 23, 11, 1, 1, '#ffffff');
 
   applyCrispOutline32(ctx, [6, 14, 26]);
 
   // Trailing bioluminescent wake bubbles behind tail
-  r(ctx, 1, 8, 2, 2, '#7dd3fc');
+  r(ctx, 1, 8, 2, 2, '#bae6fd');
   r(ctx, 1, 8, 1, 1, '#ffffff');
   r(ctx, 0, 21, 2, 2, '#38bdf8');
 }
@@ -883,6 +884,7 @@ export function drawMysteryFishArt32(ctx: CanvasRenderingContext2D): void {
 const fishing32TextureCache = new Map<number, HTMLCanvasElement>();
 let mysteryFishDataUrlCache: string | null = null;
 const waterTrackBgCache = new Map<number, string>();
+let progressTrackBgCache: string | null = null;
 let reelIconDataUrlCache: string | null = null;
 let trophyCrestDataUrlCache: string | null = null;
 
@@ -901,8 +903,8 @@ export function getMysteryFishDataUrl(): string {
 }
 
 /**
- * Generates a custom 160x36 pixel-art Aquatic Sonar Track backdrop tailored to effectiveDepth (1..6),
- * complete with water wave crests, caustic light beams, abyssal gradient, and sonar ruler ticks.
+ * Generates a custom 240x48 pixel-art Aquatic Sonar Track backdrop tailored to effectiveDepth (1..6),
+ * complete with water wave crests, caustic light beams, seabed coral/kelp silhouettes, abyssal gradient, and sonar ruler ticks.
  */
 export function getMinigameWaterTrackBgDataUrl(depth = 1): string {
   if (typeof document === 'undefined') return '';
@@ -910,54 +912,79 @@ export function getMinigameWaterTrackBgDataUrl(depth = 1): string {
   const cached = waterTrackBgCache.get(clampedDepth);
   if (cached) return cached;
 
+  const W = 240;
+  const H = 48;
   const c = document.createElement('canvas');
-  c.width = 160;
-  c.height = 36;
+  c.width = W;
+  c.height = H;
   const ctx = c.getContext('2d');
   if (!ctx) return '';
   ctx.imageSmoothingEnabled = false;
 
-  const palettes: Record<number, { top: string; mid: string; bot: string; foam: string; ray: string }> = {
-    1: { top: '#0c3b5e', mid: '#092c4a', bot: '#061d33', foam: '#38bdf8', ray: '#0ea5e9' },
-    2: { top: '#0a3356', mid: '#072440', bot: '#05172b', foam: '#22d3ee', ray: '#0284c7' },
-    3: { top: '#092a4c', mid: '#061d38', bot: '#041226', foam: '#38bdf8', ray: '#1d4ed8' },
-    4: { top: '#112248', mid: '#0b1736', bot: '#060d24', foam: '#818cf8', ray: '#4338ca' },
-    5: { top: '#1a163e', mid: '#110e2e', bot: '#08061c', foam: '#c084fc', ray: '#6d28d9' },
-    6: { top: '#211033', mid: '#140924', bot: '#090414', foam: '#f472b6', ray: '#9d174d' },
+  const palettes: Record<
+    number,
+    { top: string; mid: string; bot: string; floor: string; foam: string; ray: string; kelp: string }
+  > = {
+    1: { top: '#0c3f66', mid: '#082e4d', bot: '#051d34', floor: '#041425', foam: '#7dd3fc', ray: '#0ea5e9', kelp: '#0d5c75' },
+    2: { top: '#09385c', mid: '#062845', bot: '#04182d', floor: '#031020', foam: '#38bdf8', ray: '#0284c7', kelp: '#0f5266' },
+    3: { top: '#092c54', mid: '#061e3d', bot: '#041329', floor: '#030c1c', foam: '#60a5fa', ray: '#2563eb', kelp: '#1e3a6e' },
+    4: { top: '#11224d', mid: '#0b1738', bot: '#060e26', floor: '#04091a', foam: '#818cf8', ray: '#4f46e5', kelp: '#2e2b6b' },
+    5: { top: '#1c1644', mid: '#120e31', bot: '#09071f', floor: '#050414', foam: '#c084fc', ray: '#7c3aed', kelp: '#432070' },
+    6: { top: '#261038', mid: '#170926', bot: '#0b0416', floor: '#06020d', foam: '#f472b6', ray: '#be185d', kelp: '#591642' },
   };
   const pal = palettes[clampedDepth] ?? palettes[1];
 
   // Layered pixel water column bands
-  r(ctx, 0, 0, 160, 11, pal.top);
-  r(ctx, 0, 11, 160, 14, pal.mid);
-  r(ctx, 0, 25, 160, 11, pal.bot);
+  r(ctx, 0, 0, W, 13, pal.top);
+  r(ctx, 0, 13, W, 17, pal.mid);
+  r(ctx, 0, 30, W, 13, pal.bot);
+  r(ctx, 0, 43, W, 5, pal.floor);
 
   // Diagonal pixel caustic light shafts
-  for (let bx = 12; bx < 150; bx += 28) {
-    for (let y = 2; y < 30; y += 2) {
-      r(ctx, bx + Math.floor(y * 0.35), y, 3, 2, pal.ray);
+  for (let bx = 14; bx < W - 12; bx += 36) {
+    for (let y = 3; y < 38; y += 2) {
+      r(ctx, bx + Math.floor(y * 0.35), y, 4, 2, pal.ray);
     }
   }
 
-  // Pixel wave crest along top surface
-  for (let x = 0; x < 160; x += 4) {
-    const waveY = (x / 4) % 2 === 0 ? 1 : 2;
-    r(ctx, x, waveY, 3, 1, pal.foam);
+  // Horizontal subtle sonar scanline shimmer
+  for (let y = 8; y < 40; y += 8) {
+    r(ctx, 0, y, W, 1, pal.mid);
   }
 
-  // Subtle seabed sediment & sonar grid ticks along bottom
-  for (let x = 8; x < 160; x += 8) {
-    const tickH = x % 40 === 0 ? 5 : 3;
-    r(ctx, x, 36 - tickH, 1, tickH, pal.foam);
+  // Silhouetted seabed kelp fronds & rocks along floor
+  const kelpClusters = [16, 52, 92, 138, 178, 218];
+  for (const kx of kelpClusters) {
+    r(ctx, kx, 36, 2, 8, pal.kelp);
+    r(ctx, kx + 1, 33, 2, 4, pal.kelp);
+    r(ctx, kx - 2, 40, 2, 4, pal.kelp);
   }
 
-  // Ambient floating micro-bubbles
+  // Pixel wave crest along top water surface
+  for (let x = 0; x < W; x += 6) {
+    const waveY = (x / 6) % 2 === 0 ? 1 : 2;
+    r(ctx, x, waveY, 4, 1, pal.foam);
+    r(ctx, x + 1, waveY + 1, 2, 1, pal.ray);
+  }
+
+  // Crisp sonar ruler graduations along bottom rail (10% minor, 25%/50%/75% major)
+  for (let pct = 10; pct < 100; pct += 5) {
+    const x = Math.round((pct / 100) * W);
+    const isQuarter = pct === 25 || pct === 50 || pct === 75;
+    const isTen = pct % 10 === 0;
+    const tickH = isQuarter ? 7 : isTen ? 4 : 2;
+    r(ctx, x, H - tickH, isQuarter ? 2 : 1, tickH, isQuarter ? '#fde047' : pal.foam);
+  }
+
+  // Ambient floating bioluminescent micro-bubbles
   const bubbles = [
-    [18, 22],
-    [46, 14],
-    [74, 26],
-    [108, 12],
-    [136, 20],
+    [22, 26],
+    [58, 16],
+    [88, 31],
+    [122, 19],
+    [158, 28],
+    [194, 15],
+    [224, 24],
   ];
   for (const [bx, by] of bubbles) {
     r(ctx, bx, by, 2, 2, pal.foam);
@@ -967,6 +994,47 @@ export function getMinigameWaterTrackBgDataUrl(depth = 1): string {
   const url = c.toDataURL('image/png');
   waterTrackBgCache.set(clampedDepth, url);
   return url;
+}
+
+/**
+ * Generates a custom 240x24 pixel-art Hydro-Reel Pressure Gauge housing backdrop
+ * with 10 recessed calibration chambers and riveted brass quarter-marks.
+ */
+export function getMinigameProgressTrackBgDataUrl(): string {
+  if (typeof document === 'undefined') return '';
+  if (progressTrackBgCache) return progressTrackBgCache;
+
+  const W = 240;
+  const H = 24;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d');
+  if (!ctx) return '';
+  ctx.imageSmoothingEnabled = false;
+
+  // Deep recessed pressure tube interior
+  r(ctx, 0, 0, W, H, '#050d1b');
+  r(ctx, 0, 2, W, 3, '#0a192e');
+  r(ctx, 0, H - 3, W, 3, '#030812');
+
+  // 10 recessed chamber cells separated by vertical calibration ribs
+  for (let i = 1; i < 10; i++) {
+    const x = Math.round((i / 10) * W);
+    const isHalf = i === 5;
+    r(ctx, x - 1, 2, 2, H - 4, '#0c223d');
+    r(ctx, x, 3, 1, H - 6, isHalf ? '#38bdf8' : '#1b3b63');
+  }
+
+  // Brass quarter pins (25% / 75%)
+  for (const q of [0.25, 0.75]) {
+    const qx = Math.round(q * W);
+    r(ctx, qx - 1, 1, 2, 3, '#f59e0b');
+    r(ctx, qx - 1, H - 4, 2, 3, '#f59e0b');
+  }
+
+  progressTrackBgCache = c.toDataURL('image/png');
+  return progressTrackBgCache;
 }
 
 /**

@@ -16,7 +16,8 @@ import {
   type GameConfig,
   type ItemConfigOverride,
 } from '../game/config.ts';
-import { getItemIconUrl } from '../game/pixelArt.ts';
+import { getItemIconUrl, type EquippedWearables } from '../game/pixelArt.ts';
+import type { RodHandlingQualityLevel } from '../game/fishing.ts';
 import { useViewportOrientation, type DeviceOrientation } from '../game/orientation.ts';
 import { AdminWorldsBrowser } from './AdminWorldsBrowser.tsx';
 import { AdminDatasetPanel } from './AdminDatasetPanel.tsx';
@@ -26,7 +27,7 @@ import { AdminFishingPanel } from './AdminFishingPanel.tsx';
 import { RedGemIcon } from './RedGemIcon.tsx';
 import { WindowCloseButton } from './WindowCloseButton.tsx';
 import { isOpeningFrameTickLocked, openingFrameTick } from '../game/openingFrameTick.ts';
-import type { WorldSummary } from '../game/network.ts';
+import type { InventorySlot, WorldSummary } from '../game/network.ts';
 import {
   Shield,
   Search,
@@ -53,6 +54,7 @@ export interface AdminActionPayload {
     | 'grant_gems'
     | 'clear_inventory'
     | 'delete_inventory_slot'
+    | 'set_rod_quality'
     | 'grow_all_trees'
     | 'reset_config'
     | 'rebuild_nexus'
@@ -66,6 +68,7 @@ export interface AdminActionPayload {
   gems?: number;
   slotIndex?: number;
   rodInstanceId?: string;
+  rodHandlingQuality?: RodHandlingQualityLevel;
   fishInstanceId?: string;
   tx?: number;
   ty?: number;
@@ -82,6 +85,8 @@ export interface AdminPanelProps {
   inWorld?: boolean;
   worldName?: string;
   coords?: { tx: number; ty: number };
+  inventory?: InventorySlot[];
+  equipped?: EquippedWearables;
   adminWorldEdit?: boolean;
   adminBrushItemId?: number | null;
   onToggleAdminWorldEdit?: (enabled: boolean, brushItemId?: number | null) => void;
@@ -127,6 +132,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   onAdminAction,
   worldName,
   coords,
+  inventory = [],
+  equipped,
   adminWorldEdit = false,
   adminBrushItemId = null,
   onToggleAdminWorldEdit,
@@ -542,8 +549,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         <div className="flex-1 min-h-0 overflow-hidden">
           <AdminFishingPanel
             gameConfig={gameConfig}
+            inventory={inventory}
+            equipped={equipped}
             onSaveConfig={onSaveConfig}
-            onGrantItem={(itemId, qty) => onAdminAction?.({ action: 'grant_item', itemId, qty })}
+            onGrantItem={(itemId, qty, rodHandlingQuality) =>
+              onAdminAction?.({ action: 'grant_item', itemId, qty, rodHandlingQuality })
+            }
+            onSetRodQuality={(rodInstanceId, itemId, rodHandlingQuality) =>
+              onAdminAction?.({ action: 'set_rod_quality', rodInstanceId, itemId, rodHandlingQuality })
+            }
             orientation={activeOrientation}
             onBackToMenu={() => switchAdminView('selection')}
             onClose={onClose}

@@ -13,6 +13,7 @@ import {
 } from '../game/worldGen.ts';
 import {
   formatFishWeight,
+  getFishSizeBadgeSpec,
   getFishVisualScale,
   getIndividualFishGemValue,
   isFishItem,
@@ -401,6 +402,7 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
               const def = getItemDef(slot.itemId);
               const hasDur = typeof slot.maxDurability === 'number' && slot.maxDurability > 0;
               const isFish = Boolean(isFishItem(slot.itemId) || slot.fishInstanceId);
+              const fishBadge = isFish ? getFishSizeBadgeSpec(slot.fishSizeTier) : null;
               const fishWt = isFish ? formatFishWeight(slot.fishWeightGrams ?? 500) : null;
               const fishVal = isFish
                 ? getIndividualFishGemValue(slot.itemId, slot.fishWeightGrams, slot.fishGemValue)
@@ -413,7 +415,7 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
                   data-testid={`vaultbox-inv-item-${slot.itemId}`}
                   title={
                     isFish
-                      ? `${def?.name ?? 'Fish'} · ${fishWt} · Value: ${fishVal} Gems (Unstackable)`
+                      ? `${def?.name ?? 'Fish'} · ${fishBadge?.code ?? 'M'} ${fishWt} · Value: ${fishVal} Gems (Unstackable)`
                       : `${def?.name ?? `#${slot.itemId}`} ×${formatHudNumber(slot.qty)}`
                   }
                   onClick={() => {
@@ -444,9 +446,18 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
                       D{slot.caughtDepth ?? 1}
                     </span>
                   )}
-                  {!hasDur && (
+                  {!hasDur && isFish && fishBadge && fishWt && (
+                    <span
+                      data-testid={`vaultbox-inv-fish-readout-${slot.fishInstanceId ?? slot.itemId}`}
+                      className="absolute bottom-0.5 inset-x-0.5 flex items-center justify-center gap-0.5 px-0.5 rounded-[2px] bg-[#040c18]/85 text-[7px] font-mono-num font-bold leading-none"
+                    >
+                      <span style={{ color: fishBadge.textColor }}>{fishBadge.code}</span>
+                      <span className="text-[#6ee7b7] truncate">{fishWt}</span>
+                    </span>
+                  )}
+                  {!hasDur && !isFish && (
                     <span className="absolute bottom-0.5 right-1 text-[8px] font-mono-num font-bold text-[#ecf6ff] leading-none">
-                      {isFish ? fishWt : formatHudNumber(slot.qty)}
+                      {formatHudNumber(slot.qty)}
                     </span>
                   )}
                 </button>
@@ -480,11 +491,21 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
                 <span className="font-bold text-[#ecf6ff] truncate">
                   {getItemDef(selectedDepositEntry.slot.itemId)?.name ?? 'Item'}
                 </span>
-                {isFish ? (
-                  <span className="font-mono-num font-bold text-[#6ee7b7] shrink-0">
-                    {formatFishWeight(selectedDepositEntry.slot.fishWeightGrams ?? 500)} · {fishVal} Gems
-                  </span>
-                ) : (
+                {isFish ? (() => {
+                  const badge = getFishSizeBadgeSpec(selectedDepositEntry.slot.fishSizeTier);
+                  return (
+                    <span className="font-mono-num font-bold text-[#6ee7b7] shrink-0 inline-flex items-center gap-1">
+                      <span
+                        className={`px-1 rounded-[2px] border text-[8px] font-bold leading-tight ${badge.badgeClass}`}
+                      >
+                        {badge.code}
+                      </span>
+                      <span>
+                        {formatFishWeight(selectedDepositEntry.slot.fishWeightGrams ?? 500)} · {fishVal} Gems
+                      </span>
+                    </span>
+                  );
+                })() : (
                   <span className="font-mono-num font-bold text-[#38bdf8]">
                     Owned: ×{formatHudNumber(selectedDepositEntry.slot.qty)}
                   </span>
@@ -590,6 +611,7 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
           const def = getItemDef(slot.itemId);
           const hasDur = typeof slot.maxDurability === 'number' && slot.maxDurability > 0;
           const isFish = Boolean(isFishItem(slot.itemId) || slot.fishInstanceId);
+          const fishBadge = isFish ? getFishSizeBadgeSpec(slot.fishSizeTier) : null;
           const fishWt = isFish ? formatFishWeight(slot.fishWeightGrams ?? 500) : null;
           const fishVal = isFish
             ? getIndividualFishGemValue(slot.itemId, slot.fishWeightGrams, slot.fishGemValue)
@@ -603,7 +625,7 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
               disabled={!isOwner}
               title={
                 isFish
-                  ? `${def?.name ?? 'Fish'} · ${fishWt} · Value: ${fishVal} Gems${
+                  ? `${def?.name ?? 'Fish'} · ${fishBadge?.code ?? 'M'} ${fishWt} · Value: ${fishVal} Gems${
                       isOwner ? ' (Tap to withdraw)' : ''
                     }`
                   : `${def?.name ?? 'Item'} ×${formatHudNumber(slot.qty)}${
@@ -639,9 +661,18 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
                   D{slot.caughtDepth ?? 1}
                 </span>
               )}
-              {!hasDur && (
+              {!hasDur && isFish && fishBadge && fishWt && (
+                <span
+                  data-testid={`vaultbox-tile-fish-readout-${idx}`}
+                  className="absolute bottom-0.5 inset-x-0.5 flex items-center justify-center gap-0.5 px-0.5 rounded-[2px] bg-[#040c18]/85 text-[7px] font-mono-num font-bold leading-none"
+                >
+                  <span style={{ color: fishBadge.textColor }}>{fishBadge.code}</span>
+                  <span className="text-[#fde68a] truncate">{fishWt}</span>
+                </span>
+              )}
+              {!hasDur && !isFish && (
                 <span className="absolute bottom-0.5 right-1 text-[8px] font-mono-num font-bold text-[#fde68a] leading-none">
-                  {isFish ? fishWt : formatHudNumber(slot.qty)}
+                  {formatHudNumber(slot.qty)}
                 </span>
               )}
               {hasDur && (
@@ -705,11 +736,21 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
               <span className="font-bold text-[#ecf6ff] truncate">
                 {getItemDef(selectedWithdrawSlot.itemId)?.name ?? 'Stored Item'}
               </span>
-              {isFish ? (
-                <span className="font-mono-num font-bold text-[#6ee7b7] shrink-0">
-                  {formatFishWeight(selectedWithdrawSlot.fishWeightGrams ?? 500)} · {fishVal} Gems
-                </span>
-              ) : (
+              {isFish ? (() => {
+                const badge = getFishSizeBadgeSpec(selectedWithdrawSlot.fishSizeTier);
+                return (
+                  <span className="font-mono-num font-bold text-[#6ee7b7] shrink-0 inline-flex items-center gap-1">
+                    <span
+                      className={`px-1 rounded-[2px] border text-[8px] font-bold leading-tight ${badge.badgeClass}`}
+                    >
+                      {badge.code}
+                    </span>
+                    <span>
+                      {formatFishWeight(selectedWithdrawSlot.fishWeightGrams ?? 500)} · {fishVal} Gems
+                    </span>
+                  </span>
+                );
+              })() : (
                 <span className="font-mono-num font-bold text-[#fde68a]">
                   Stored: ×{formatHudNumber(selectedWithdrawSlot.qty)}
                 </span>

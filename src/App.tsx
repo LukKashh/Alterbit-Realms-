@@ -15,7 +15,7 @@ import {
   type UserRole,
   type WorldSummary,
 } from './game/network.ts';
-import { getItemDef, ITEM_IDS, type PlayerStatKey } from './game/catalog.ts';
+import { getItemDef, getSceneryThemeSpec, ITEM_IDS, type PlayerStatKey } from './game/catalog.ts';
 import { clampMaxInventorySlots, MAX_INVENTORY_SLOTS, TILE_SIZE } from './game/constants.ts';
 import {
   clampZoomMultiplier,
@@ -123,6 +123,7 @@ export default function App() {
   const [email, setEmail] = useState<string>('');
   const [role, setRole] = useState<UserRole>('player');
   const [worldName, setWorldName] = useState<string>('NEXUS');
+  const [ownedWorldName, setOwnedWorldName] = useState<string | null>(null);
   const [worldOwner, setWorldOwner] = useState<string | null>(null);
   const [worldOwnerId, setWorldOwnerId] = useState<string | null>(null);
   const [worldKind, setWorldKind] = useState<'standard' | 'mine_shaft'>('standard');
@@ -141,7 +142,9 @@ export default function App() {
   const [worldCoreTokens, setWorldCoreTokens] = useState<number>(0);
   const [worldHasFurnaceExpansion, setWorldHasFurnaceExpansion] = useState<boolean>(false);
   const [worldHasVaultboxExpansion, setWorldHasVaultboxExpansion] = useState<boolean>(false);
+  const [worldHasFishArchiveExpansion, setWorldHasFishArchiveExpansion] = useState<boolean>(false);
   const [vaultboxPlacementActive, setVaultboxPlacementActive] = useState<boolean>(false);
+  const [fishArchivePlacementActive, setFishArchivePlacementActive] = useState<boolean>(false);
   const [cropMasteryXp, setCropMasteryXp] = useState<number>(0);
   const [cropMasteryLevel, setCropMasteryLevel] = useState<number>(1);
   const [farmablockMasteryXp, setFarmablockMasteryXp] = useState<number>(0);
@@ -358,6 +361,7 @@ export default function App() {
       setPlayerName(user.playerName);
       setEmail(user.email);
       setRole(user.role);
+      setOwnedWorldName(user.ownedWorldName ?? null);
       setGems(user.gems);
       setAlterbits(user.alterbits ?? 0);
       setPixobytes(user.pixobytes ?? 0);
@@ -436,6 +440,10 @@ export default function App() {
   }, [vaultboxPlacementActive]);
 
   useEffect(() => {
+    engineRef.current?.setFishArchivePlacementMode(fishArchivePlacementActive);
+  }, [fishArchivePlacementActive]);
+
+  useEffect(() => {
     if (appState !== 'playing' && appState !== 'paused') return;
     const engine = engineRef.current;
     const socket = socketRef.current;
@@ -504,11 +512,16 @@ export default function App() {
     );
   }, []);
 
+  const handleFishingSteerAxis = useCallback((axis: number | null) => {
+    fishingControllerRef.current?.setAnalogInput(axis);
+  }, []);
+
   const handleFishingCancelWaiting = useCallback(() => {
     const ctrl = fishingControllerRef.current;
     if (!ctrl || ctrl.getPhase() !== 'WAITING') return;
     const res = ctrl.cancelEarly();
     fishingInputRef.current = { left: false, right: false };
+    ctrl.setAnalogInput(null);
     setFishingSnapshot(res.snapshot);
     engineRef.current?.setLocalFishingPhase('IDLE_READY', false);
     socketRef.current?.send({ type: 'fishing_complete', outcome: 'cancelled' });
@@ -689,6 +702,10 @@ export default function App() {
         setVaultboxPlacementActive(false);
         socket.send({ type: 'unlock_worldcore_vaultbox', tx, ty });
       },
+      onPlaceWorldCoreFishArchive: (tx, ty) => {
+        setFishArchivePlacementActive(false);
+        socket.send({ type: 'place_worldcore_fish_archive', tx, ty });
+      },
       onHazardHit: (hazard) =>
         engineRef.current?.queuePlayerAnnouncement(
           hazard === 'acid' ? 'Burned by Acid!' : 'Hit Spikes!',
@@ -727,6 +744,7 @@ export default function App() {
             playerName: msg.playerName,
             email: msg.email,
             role: msg.role,
+            ownedWorldName: msg.ownedWorldName ?? null,
             gems: msg.gems,
             alterbits: msg.alterbits ?? 0,
             pixobytes: msg.pixobytes ?? 0,
@@ -820,7 +838,11 @@ export default function App() {
           setWorldCoreTokens(msg.world.coreTokens ?? 0);
           setWorldHasFurnaceExpansion(Boolean(msg.world.hasFurnaceExpansion));
           setWorldHasVaultboxExpansion(Boolean(msg.world.hasVaultboxExpansion));
-          if (!isReconnectSameWorld) setVaultboxPlacementActive(false);
+          setWorldHasFishArchiveExpansion(Boolean(msg.world.hasFishArchiveExpansion));
+          if (!isReconnectSameWorld) {
+            setVaultboxPlacementActive(false);
+            setFishArchivePlacementActive(false);
+          }
           setWorldKind(msg.world.worldKind ?? 'standard');
           setMineExpiresAt(msg.world.expiresAt ?? null);
           if (fishingControllerRef.current) {
@@ -895,7 +917,10 @@ export default function App() {
             msg.atmMachine,
             msg.vaultbox,
             msg.doorLink,
-            msg.revision
+            msg.revision,
+            msg.displayBlock,
+            msg.guestbook,
+            msg.fishArchive
           );
           if (typeof msg.revision === 'number') {
             setServerRevision((prev) => Math.max(prev, msg.revision));
@@ -935,6 +960,9 @@ export default function App() {
           setFarmablockMasteryLevel(msg.farmablockMasteryLevel ?? 1);
           setRole(msg.role);
           setEmail(msg.email);
+          if (msg.ownedWorldName !== undefined) {
+            setOwnedWorldName(msg.ownedWorldName ?? null);
+          }
           const cleanInv = sortInventorySlots(
             (msg.inventory ?? []).filter((s) => Boolean(getItemDef(s.itemId)))
           );
@@ -964,7 +992,8 @@ export default function App() {
               msg.worldXp,
               msg.worldLevel,
               msg.coreTokens,
-              msg.hasVaultboxExpansion
+              msg.hasVaultboxExpansion,
+              msg.hasFishArchiveExpansion
             );
             setWorldXp(msg.worldXp);
             setWorldLevel(msg.worldLevel);
@@ -978,6 +1007,21 @@ export default function App() {
               setWorldHasVaultboxExpansion(msg.hasVaultboxExpansion);
               if (msg.hasVaultboxExpansion) setVaultboxPlacementActive(false);
             }
+            if (typeof msg.hasFishArchiveExpansion === 'boolean') {
+              setWorldHasFishArchiveExpansion(msg.hasFishArchiveExpansion);
+              if (msg.hasFishArchiveExpansion) setFishArchivePlacementActive(false);
+            }
+          }
+          break;
+        case 'world_scenery_updated':
+          if (engine.getWorldState().name === msg.worldName) {
+            engine.setWorldSceneryTheme(msg.sceneryTheme);
+            setInspectInfo((cur) =>
+              cur && cur.isScenicModulator ? { ...cur, sceneryTheme: msg.sceneryTheme } : cur
+            );
+            const spec = getSceneryThemeSpec(msg.sceneryTheme);
+            const who = msg.appliedByName ? `${msg.appliedByName} shifted` : 'World scenery shifted';
+            engine.queuePlayerAnnouncement(`${who} to ${spec.name}!`, 'gold');
           }
           break;
         case 'player_profile':
@@ -1057,33 +1101,72 @@ export default function App() {
             }
           }
           break;
-        case 'fishing_ended':
-          engine.removeFishingCast(msg.playerId);
-          if (msg.playerId === playerIdRef.current && fishingControllerRef.current) {
+        case 'fishing_ended': {
+          const isLocalCatcher = msg.playerId === playerIdRef.current;
+          const hasCatch = Boolean(msg.caughtName && typeof msg.caughtItemId === 'number');
+          const prefersReducedMotion =
+            typeof window !== 'undefined' &&
+            Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+          if (isLocalCatcher && fishingControllerRef.current) {
             fishingControllerRef.current.forceReset();
             fishingInputRef.current = { left: false, right: false };
             setFishingSnapshot(fishingControllerRef.current.getSnapshot());
             engine.setLocalFishingPhase('IDLE_READY', false);
-            if (msg.caughtName && typeof msg.caughtItemId === 'number') {
+          }
+
+          if (hasCatch && typeof msg.caughtItemId === 'number' && msg.caughtName) {
+            const caughtItemId = msg.caughtItemId;
+            const caughtName = msg.caughtName;
+            const caughtWeightGrams = msg.weightGrams;
+            const caughtSizeTier = msg.sizeTier;
+            const caughtDepth = msg.caughtDepth ?? 1;
+            const caughtGemValue = msg.gemValue;
+            const caughtInstant = msg.isInstantCatch;
+
+            const showCaughtModalAndAnnounce = (originX?: number, originY?: number) => {
               setCaughtFishSummary({
-                itemId: msg.caughtItemId,
-                name: msg.caughtName,
-                weightGrams: msg.weightGrams,
-                sizeTier: msg.sizeTier,
-                caughtDepth: msg.caughtDepth ?? 1,
-                gemValue: msg.gemValue,
-                isInstantCatch: msg.isInstantCatch,
+                itemId: caughtItemId,
+                name: caughtName,
+                weightGrams: caughtWeightGrams,
+                sizeTier: caughtSizeTier,
+                caughtDepth,
+                gemValue: caughtGemValue,
+                isInstantCatch: caughtInstant,
+                morphOrigin:
+                  typeof originX === 'number' && typeof originY === 'number'
+                    ? { x: originX, y: originY }
+                    : null,
               });
               const weightLabel =
-                typeof msg.weightGrams === 'number' && msg.weightGrams > 0
-                  ? ` (${formatFishWeight(msg.weightGrams)}${msg.sizeTier ? ` · ${msg.sizeTier}` : ''})`
+                typeof caughtWeightGrams === 'number' && caughtWeightGrams > 0
+                  ? ` (${formatFishWeight(caughtWeightGrams)}${caughtSizeTier ? ` · ${caughtSizeTier}` : ''})`
                   : '';
-              engine.queuePlayerAnnouncement(`Caught ${msg.caughtName}${weightLabel}!`, 'emerald');
-            } else if (msg.reason && msg.reason !== 'Cancelled') {
+              engine.queuePlayerAnnouncement(`Caught ${caughtName}${weightLabel}!`, 'emerald');
+            };
+
+            if (isLocalCatcher && prefersReducedMotion) {
+              engine.removeFishingCast(msg.playerId);
+              showCaughtModalAndAnnounce();
+            } else {
+              engine.triggerFishingCatchReveal({
+                playerId: msg.playerId,
+                itemId: caughtItemId,
+                sizeTier: caughtSizeTier,
+                isInstantCatch: caughtInstant,
+                onHandoff: isLocalCatcher
+                  ? (screenX, screenY) => showCaughtModalAndAnnounce(screenX, screenY)
+                  : undefined,
+              });
+            }
+          } else {
+            engine.removeFishingCast(msg.playerId);
+            if (isLocalCatcher && msg.reason && msg.reason !== 'Cancelled') {
               engine.queuePlayerAnnouncement(msg.reason, 'info');
             }
           }
           break;
+        }
         case 'exchange_updated':
           setExchangeSnapshot(msg.exchange);
           break;
@@ -1382,6 +1465,7 @@ export default function App() {
     setAdminBrushItemId(null);
     engineRef.current?.setAdminWorldEdit(false, null);
     setRole('player');
+    setOwnedWorldName(null);
     setAppState('auth');
   }, []);
 
@@ -1533,6 +1617,7 @@ export default function App() {
           role={role}
           level={level}
           gems={gems}
+          ownedWorldName={ownedWorldName}
           connected={connected}
           announcements={announcements}
           toastMessage={toastMessage}
@@ -1558,6 +1643,7 @@ export default function App() {
           adminBrushItemId={adminBrushItemId}
           onToggleAdminWorldEdit={handleToggleAdminWorldEdit}
           worldName={worldName}
+          ownedWorldName={ownedWorldName}
           worldOwner={worldOwner}
           worldOwnerId={worldOwnerId}
           worldXp={worldXp}
@@ -1565,7 +1651,9 @@ export default function App() {
           worldCoreTokens={worldCoreTokens}
           worldHasFurnaceExpansion={worldHasFurnaceExpansion}
           worldHasVaultboxExpansion={worldHasVaultboxExpansion}
+          worldHasFishArchiveExpansion={worldHasFishArchiveExpansion}
           vaultboxPlacementActive={vaultboxPlacementActive}
+          fishArchivePlacementActive={fishArchivePlacementActive}
           playerCount={playerCount}
           coords={coords}
           gems={gems}
@@ -1682,6 +1770,7 @@ export default function App() {
           onSelectBait={(baitId) => setSelectedBaitId(baitId)}
           onFishingInputLeft={handleFishingInputLeft}
           onFishingInputRight={handleFishingInputRight}
+          onFishingSteerAxis={handleFishingSteerAxis}
           onFishingActionPress={handleFishingActionPress}
           onFishingCancelWaiting={handleFishingCancelWaiting}
           onSubscribeFishingFrame={handleSubscribeFishingFrame}
@@ -1713,13 +1802,25 @@ export default function App() {
           onUnlockWorldCoreFurnace={() =>
             socketRef.current?.send({ type: 'unlock_worldcore_furnace' })
           }
-          onStartWorldCoreVaultboxPlacement={() => setVaultboxPlacementActive(true)}
+          onStartWorldCoreVaultboxPlacement={() => {
+            setFishArchivePlacementActive(false);
+            setVaultboxPlacementActive(true);
+          }}
           onCancelWorldCoreVaultboxPlacement={() => setVaultboxPlacementActive(false)}
+          onStartWorldCoreFishArchivePlacement={() => {
+            setVaultboxPlacementActive(false);
+            setFishArchivePlacementActive(true);
+          }}
+          onCancelWorldCoreFishArchivePlacement={() => setFishArchivePlacementActive(false)}
+          onEnterMyWorld={() => handleEnterWorld(ownedWorldName || 'NEXUS')}
           onTrashInventoryItem={(opts) =>
             socketRef.current?.send({ type: 'trash_inventory_item', ...opts })
           }
           onDropInventoryItem={(opts) =>
             socketRef.current?.send({ type: 'drop_inventory_item', ...opts })
+          }
+          onApplyShifterOrb={(tx, ty, orbItemId) =>
+            socketRef.current?.send({ type: 'apply_shifter_orb', tx, ty, orbItemId })
           }
           maxInventorySlots={maxInventorySlots}
           onUpgradeInventorySlots={() =>
@@ -1727,6 +1828,15 @@ export default function App() {
           }
           onConfigureVaultbox={(tx, ty, opts) =>
             socketRef.current?.send({ type: 'configure_vaultbox', tx, ty, ...opts })
+          }
+          onConfigureDisplayBlock={(tx, ty, opts) =>
+            socketRef.current?.send({ type: 'configure_display_block', tx, ty, ...opts })
+          }
+          onConfigureGuestbook={(tx, ty, opts) =>
+            socketRef.current?.send({ type: 'configure_guestbook', tx, ty, ...opts })
+          }
+          onConfigureFishArchive={(tx, ty, opts) =>
+            socketRef.current?.send({ type: 'configure_fish_archive', tx, ty, ...opts })
           }
           hasClaimedStarterLootbox={hasClaimedStarterLootbox}
           onVendorAction={(opts) =>

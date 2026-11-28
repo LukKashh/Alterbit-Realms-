@@ -49,6 +49,7 @@ export interface WorldInteractionOverlayParams {
   reach: number;
   adminWorldEdit: boolean;
   vaultboxPlacementMode: boolean;
+  fishArchivePlacementMode?: boolean;
   reachRingAlpha: number;
   showGhostPreview: boolean;
   activeItemId: number;
@@ -80,6 +81,7 @@ export function renderWorldInteractionOverlay(params: WorldInteractionOverlayPar
     reach,
     adminWorldEdit,
     vaultboxPlacementMode,
+    fishArchivePlacementMode = false,
     reachRingAlpha,
     showGhostPreview,
     activeItemId,
@@ -89,9 +91,10 @@ export function renderWorldInteractionOverlay(params: WorldInteractionOverlayPar
     aimTarget,
     cracks,
   } = params;
+  const isPlacementOverlayActive = vaultboxPlacementMode || fishArchivePlacementMode;
 
   // 1. Subtle Aether Reach Ring centered on player torso
-  if (reachRingAlpha > 0.02 && !vaultboxPlacementMode) {
+  if (reachRingAlpha > 0.02 && !isPlacementOverlayActive) {
     const ringCx = bodyX + PLAYER_WIDTH * 0.5 - cx;
     const ringCy = bodyY + PLAYER_HEIGHT * 0.5 - cy;
     const ringRadius = reach * TILE_SIZE;
@@ -136,7 +139,7 @@ export function renderWorldInteractionOverlay(params: WorldInteractionOverlayPar
   }
 
   // 3. Smart Interactable Rim Highlight on active context target
-  if (currentContextAction && !vaultboxPlacementMode && activeItemId !== ITEM_IDS.WRENCH) {
+  if (currentContextAction && !isPlacementOverlayActive && activeItemId !== ITEM_IDS.WRENCH) {
     const ca = currentContextAction;
     const pulse = 0.65 + Math.sin(nowMs * 0.007) * 0.25;
     const highlightCol =
@@ -159,7 +162,7 @@ export function renderWorldInteractionOverlay(params: WorldInteractionOverlayPar
   }
 
   // 4. Hover Target Reticle & Ghost Block Placement Preview
-  if (aimTarget && !vaultboxPlacementMode && inBoundsWorld(world, aimTarget.tx, aimTarget.ty)) {
+  if (aimTarget && !isPlacementOverlayActive && inBoundsWorld(world, aimTarget.tx, aimTarget.ty)) {
     const rx = aimTarget.tx * TILE_SIZE - cx;
     const ry = aimTarget.ty * TILE_SIZE - cy;
     const inReach = adminWorldEdit || isWithinReach(playerCtx, aimTarget.tx, aimTarget.ty, reach);

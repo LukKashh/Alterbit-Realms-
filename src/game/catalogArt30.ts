@@ -2231,6 +2231,94 @@ export function drawCatalogItemRaw30(
       return true;
     }
 
+    case 560: {
+      // Scenic Modulator — Sleek Astral-Slate Projector Pedestal with Suspended Prism Chamber
+      // Weighted base & metallic side stabilizer fins
+      bevel30(ctx, 4, 22, 22, 7, '#1e293b', '#64748b', '#090d16', out);
+      bevel30(ctx, 7, 17, 16, 6, '#334155', '#94a3b8', '#0f172a', out);
+      rect(ctx, 9, 24, 12, 2, '#0ea5e9');
+      rect(ctx, 11, 24, 8, 1, '#bae6fd');
+      // Twin focusing projector prongs
+      bevel30(ctx, 4, 8, 4, 11, '#334155', '#94a3b8', '#0f172a', out);
+      bevel30(ctx, 22, 8, 4, 11, '#334155', '#94a3b8', '#0f172a', out);
+      rect(ctx, 8, 11, 2, 2, '#38bdf8');
+      rect(ctx, 20, 11, 2, 2, '#a855f7');
+      // Levitating Scenic Core Orb inside brass/titanium containment ring
+      drawDisc30(ctx, 15, 10, 6.2, '#4f46e5', '#67e8f9', '#1e1b4b', out);
+      drawDisc30(ctx, 15, 10, 3.3, '#c084fc', '#f5d0fe', '#6b21a8', '#312e81');
+      rect(ctx, 14, 1, 2, 2, '#fde047');
+      px(ctx, 13, 8, '#ffffff');
+      px(ctx, 14, 8, '#e0f2fe');
+      return true;
+    }
+
+    case 561: {
+      // Shifter Orb: Baseline — Crystal Sky & Verdant Horizon Containment Sphere
+      drawDisc30(ctx, 15, 15, 10.5, '#0284c7', '#bae6fd', '#0c4a6e', out);
+      // Equatorial sky-meadow horizon inside the orb
+      rect(ctx, 7, 14, 16, 4, '#22c55e');
+      rect(ctx, 9, 13, 12, 2, '#4ade80');
+      rect(ctx, 8, 18, 14, 4, '#15803d');
+      // Radiant sun & cloud wisp above
+      rect(ctx, 17, 9, 3, 3, '#fef08a');
+      rect(ctx, 10, 10, 4, 2, '#f8fafc');
+      // Brass astral bezel ring arcs
+      rect(ctx, 11, 4, 8, 2, '#f59e0b');
+      rect(ctx, 11, 24, 8, 2, '#b45309');
+      px(ctx, 10, 9, '#ffffff');
+      return true;
+    }
+
+    case 562: {
+      // Shifter Orb: Deep Space Observational Station — Nebula & Geodesic Glass Dome Sphere
+      drawDisc30(ctx, 15, 15, 10.5, '#1e1b4b', '#67e8f9', '#09071a', out);
+      // Swirling galactic core & diagonal nebula ribbon
+      drawLine30(ctx, 8, 18, 21, 10, '#818cf8', 3);
+      drawLine30(ctx, 10, 17, 19, 11, '#c084fc', 2);
+      rect(ctx, 14, 13, 3, 3, '#fef9c3');
+      // Crisp dome rib frame across glass orb
+      drawLine30(ctx, 6, 15, 23, 15, '#475569', 1);
+      drawLine30(ctx, 15, 6, 15, 23, '#64748b', 1);
+      // Twinkling stars
+      px(ctx, 10, 9, '#ffffff');
+      px(ctx, 20, 18, '#67e8f9');
+      px(ctx, 11, 20, '#f0abfc');
+      px(ctx, 19, 8, '#ffffff');
+      return true;
+    }
+
+    case 563: {
+      // Shifter Orb: Apocalyptic Asteroid Rain — Smoldering Ember & Falling Meteor Sphere
+      drawDisc30(ctx, 15, 15, 10.5, '#991b1b', '#fb923c', '#2b0505', out);
+      // Blazing magma horizon
+      rect(ctx, 7, 18, 16, 4, '#ea580c');
+      rect(ctx, 9, 19, 12, 3, '#fbbf24');
+      // 3 diagonal fiery asteroid streaks with golden cores
+      drawLine30(ctx, 8, 8, 14, 14, '#fb923c', 2);
+      rect(ctx, 13, 13, 3, 3, '#fef08a');
+      drawLine30(ctx, 15, 7, 21, 13, '#f97316', 2);
+      rect(ctx, 20, 12, 2, 2, '#ffffff');
+      drawLine30(ctx, 9, 13, 13, 17, '#ef4444', 1);
+      px(ctx, 10, 8, '#ffffff');
+      return true;
+    }
+
+    case 564: {
+      // Shifter Orb: Event Horizon — Relativistic Black Hole Singularity & Lensed Accretion Sphere
+      drawDisc30(ctx, 15, 15, 10.5, '#3b0764', '#a855f7', '#05010a', out);
+      // Tilted glowing orange/gold/violet accretion disk wrapping around singularity
+      drawLine30(ctx, 6, 17, 23, 13, '#c084fc', 3);
+      drawLine30(ctx, 6, 16, 23, 14, '#fb923c', 2);
+      // Upper/lower gravitational lensing photon halo
+      rect(ctx, 11, 8, 8, 2, '#f59e0b');
+      rect(ctx, 11, 20, 8, 2, '#d97706');
+      // Pitch-black singularity event horizon core
+      drawDisc30(ctx, 15, 15, 4.2, '#000000', '#030306', '#000000', '#fde68a');
+      // Front bright accretion band crossing over core
+      drawLine30(ctx, 8, 16, 22, 14, '#fef08a', 1);
+      return true;
+    }
+
     // =========================================================================
     // 8. BUILDERS MIX PLATFORMS (600..609) & BIOME BLOCKS (700..748)
     // =========================================================================
@@ -3017,6 +3105,89 @@ export function drawCatalogItemRaw30(
       // Amber sector number readout dots on right
       rect(ctx, 21, 9, 3, 2, '#f59e0b');
       rect(ctx, 21, 13, 3, 2, '#38bdf8');
+      return true;
+    }
+
+    case 565: {
+      // Display Block — Empty Crystalline Glass Showcase Cube with steel/obsidian corner frame
+      bevel30(ctx, 1, 1, 28, 28, '#1e293b', '#64748b', '#0f172a', out);
+      // Translucent crystal glass interior
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.24)';
+      ctx.fillRect(3, 3, 24, 24);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+      ctx.fillRect(5, 5, 20, 20);
+      // Inner showcase pedestal lip & top rim
+      rect(ctx, 3, 25, 24, 2, '#475569');
+      rect(ctx, 4, 25, 22, 1, '#94a3b8');
+      rect(ctx, 3, 3, 24, 1, '#bae6fd');
+      // Corner brass/alloy showcase rivets
+      rect(ctx, 2, 2, 3, 3, '#94a3b8');
+      rect(ctx, 25, 2, 3, 3, '#94a3b8');
+      rect(ctx, 2, 25, 3, 3, '#94a3b8');
+      rect(ctx, 25, 25, 3, 3, '#94a3b8');
+      px(ctx, 3, 3, '#e0f2fe');
+      px(ctx, 26, 3, '#e0f2fe');
+      // Glass diagonal specular glint streaks
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      drawLine30(ctx, 5, 11, 11, 5, 'rgba(255, 255, 255, 0.55)', 1);
+      drawLine30(ctx, 6, 15, 15, 6, 'rgba(224, 242, 254, 0.35)', 1);
+      return true;
+    }
+
+    case 566: {
+      // Guestbook — Walkthroughable framed cork/bulletin Message Board with pinned public notes
+      bevel30(ctx, 2, 3, 26, 24, '#78350f', '#b45309', '#451a03', out);
+      // Cork surface
+      rect(ctx, 4, 5, 22, 20, '#92400e');
+      rect(ctx, 5, 6, 20, 18, '#a16207');
+      // Top header nameplate bar
+      rect(ctx, 8, 2, 14, 4, '#1e293b');
+      rect(ctx, 9, 3, 12, 2, '#fde68a');
+      // Pinned visitor note cards (yellow, cyan, rose, emerald)
+      rect(ctx, 6, 8, 8, 7, '#fef08a');
+      rect(ctx, 7, 10, 5, 1, '#78350f');
+      rect(ctx, 7, 12, 6, 1, '#92400e');
+      px(ctx, 10, 8, '#ef4444'); // pin
+
+      rect(ctx, 16, 7, 8, 7, '#bae6fd');
+      rect(ctx, 17, 9, 6, 1, '#0369a1');
+      rect(ctx, 17, 11, 4, 1, '#0c4a6e');
+      px(ctx, 20, 7, '#22c55e'); // pin
+
+      rect(ctx, 7, 17, 9, 6, '#fbcfe8');
+      rect(ctx, 8, 19, 6, 1, '#9d174d');
+      rect(ctx, 8, 21, 5, 1, '#be185d');
+      px(ctx, 11, 17, '#38bdf8'); // pin
+
+      rect(ctx, 18, 16, 6, 7, '#bbf7d0');
+      rect(ctx, 19, 18, 4, 1, '#166534');
+      px(ctx, 21, 16, '#f59e0b'); // pin
+      return true;
+    }
+
+    case 567: {
+      // WorldCore Fish Archive — Walkable aqua stasis specimen tank linked to WorldCore Lv.10
+      bevel30(ctx, 2, 1, 26, 28, '#1e293b', '#475569', '#090d16', out);
+      // Top & bottom WorldCore gold/cyan trim caps
+      rect(ctx, 4, 2, 22, 4, '#0f172a');
+      rect(ctx, 6, 3, 18, 2, '#f5b942');
+      rect(ctx, 4, 24, 22, 4, '#0f172a');
+      rect(ctx, 6, 25, 18, 2, '#38bdf8');
+      // Deep aqua specimen glass tank window
+      rect(ctx, 4, 6, 22, 18, '#042f4b');
+      rect(ctx, 5, 7, 20, 16, '#084c6b');
+      rect(ctx, 5, 7, 20, 3, '#0ea5e9');
+      // Specimen fish silhouette inside tank
+      rect(ctx, 11, 13, 8, 4, '#fde047');
+      rect(ctx, 12, 14, 6, 2, '#fb923c');
+      rect(ctx, 9, 14, 2, 2, '#f59e0b');
+      rect(ctx, 19, 12, 2, 6, '#fb923c');
+      px(ctx, 11, 14, '#090d16'); // eye
+      // Stasis bubbles & glass reflection
+      px(ctx, 8, 11, '#bae6fd');
+      px(ctx, 16, 10, '#e0f2fe');
+      px(ctx, 21, 18, '#bae6fd');
+      rect(ctx, 6, 8, 1, 14, 'rgba(224, 242, 254, 0.5)');
       return true;
     }
 

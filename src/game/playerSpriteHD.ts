@@ -902,7 +902,8 @@ export interface CharacterAnimParams {
   aimX?: number;
   aimY?: number;
   landing?: boolean;
-  fishingState?: 'none' | 'hold' | 'reel';
+  fishingState?: 'none' | 'hold' | 'reel' | 'yank';
+  fishingYankProgress?: number;
   equipped?: EquippedWearables;
 }
 
@@ -1512,6 +1513,7 @@ export function computeModularPlayerRig(
     aimY,
     landing = false,
     fishingState = 'none',
+    fishingYankProgress = 0.35,
   } = params;
 
   const isWalking = grounded && Math.abs(vx) > 15 && !punching && !placing;
@@ -1522,8 +1524,9 @@ export function computeModularPlayerRig(
   const isBlinking = !punching && !placing && grounded && !isWalking && blinkMod > 3450;
 
   let faceExpr: FaceExpression = 'neutral';
-  if (punching || fishingState === 'reel') faceExpr = 'effort';
-  else if (placing || fishingState === 'hold') faceExpr = 'focus';
+  if (punching || fishingState === 'reel' || (fishingState === 'yank' && fishingYankProgress < 0.45)) {
+    faceExpr = 'effort';
+  } else if (placing || fishingState === 'hold' || fishingState === 'yank') faceExpr = 'focus';
   else if (!grounded) faceExpr = vy < 0 ? 'jump' : 'fall';
   else if (landing) faceExpr = 'land';
   else if (isWalking) faceExpr = 'walk';
@@ -1766,6 +1769,22 @@ export function computeModularPlayerRig(
     frontHandX = -10;
     frontHandY = -44 + torsoBobY;
     frontHandAngle = -1.25 - Math.sin(nowMs * 0.025) * 0.16;
+  } else if (fishingState === 'yank') {
+    const yp = Math.max(0, Math.min(1, fishingYankProgress));
+    const archCurve =
+      yp < 0.28
+        ? Math.sin((yp / 0.28) * Math.PI * 0.5)
+        : Math.cos(((yp - 0.28) / 0.72) * Math.PI * 0.48);
+    torsoVariant = 'twist';
+    frontHandVariant = 'raise';
+    backHandVariant = 'swing_back';
+    torsoAngle = -0.26 * archCurve;
+    headAngle = -0.14 * archCurve;
+    headBobY = -2.6 * archCurve;
+    frontHandX = -10;
+    frontHandY = -44 + torsoBobY - 2 * archCurve;
+    frontHandAngle = -1.68 - 0.44 * archCurve;
+    backHandAngle = 0.42 * archCurve;
   }
 
   let activeProp: ModularPlayerRigState['activeProp'] = 'none';
@@ -2865,7 +2884,13 @@ export function renderHighDefPlayerSprite(
     actionKind: isMine ? 'mine' : 'punch',
     landing: pose === 'land',
     fishingState:
-      pose === 'fish_reel' ? 'reel' : pose === 'fish_hold' || pose === 'fish_cast' ? 'hold' : 'none',
+      pose === 'fish_yank'
+        ? 'yank'
+        : pose === 'fish_reel'
+          ? 'reel'
+          : pose === 'fish_hold' || pose === 'fish_cast'
+            ? 'hold'
+            : 'none',
     equipped,
   });
   return c;

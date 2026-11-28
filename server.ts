@@ -553,6 +553,7 @@ async function startServer() {
       unclaimedWl: account.unclaimedWl ?? 0,
       hasClaimedStarterLootbox: Boolean(account.hasClaimedStarterLootbox),
       maxInventorySlots: store.getMaxBackpackSlots(account),
+      ownedWorldName: account.ownedWorldName ?? store.getUserPersonalWorld(account.id) ?? null,
       notice,
     });
     if (isCloudSqlConfigured()) {
@@ -608,6 +609,9 @@ async function startServer() {
       matteragenEngine: live.state.matteragenEngines?.[key] ?? null,
       atmMachine: live.state.atmMachines?.[key] ?? null,
       vaultbox: live.state.vaultboxes?.[key] ?? null,
+      displayBlock: live.state.displayBlocks?.[key] ?? null,
+      guestbook: live.state.guestbooks?.[key] ?? null,
+      fishArchive: live.state.fishArchives?.[key] ?? null,
       signText: live.state.signs?.[key] ?? null,
       doorLink: live.state.doorLinks?.[key] ?? null,
       revision: live.state.revision,
@@ -951,6 +955,7 @@ async function startServer() {
         gems: msg.gems,
         slotIndex: msg.slotIndex,
         rodInstanceId: msg.rodInstanceId,
+        rodHandlingQuality: msg.rodHandlingQuality,
         fishInstanceId: msg.fishInstanceId,
         tx: msg.tx,
         ty: msg.ty,
@@ -1452,6 +1457,23 @@ async function startServer() {
       return { ok: true };
     }
 
+    if (msg.type === 'apply_shifter_orb') {
+      const res = store.handleApplyShifterOrb(live, account, msg.tx, msg.ty, msg.orbItemId);
+      if (!res.ok) {
+        sendTo(ws, { type: 'world_error', message: res.message });
+        return { ok: false, errorMessage: res.message };
+      }
+      broadcastWorld(live.state.name, {
+        type: 'world_scenery_updated',
+        worldName: live.state.name,
+        sceneryTheme: res.sceneryTheme,
+        orbItemId: res.orbItemId,
+        appliedByName: account.name,
+      });
+      sendProfileUpdate(ws, account, res.notice);
+      return { ok: true };
+    }
+
     if (msg.type === 'configure_door') {
       const res = store.handleConfigureDoor(
         live,
@@ -1522,6 +1544,74 @@ async function startServer() {
         slotIndex: msg.slotIndex,
         invIndex: msg.invIndex,
         rodInstanceId: msg.rodInstanceId,
+        fishInstanceId: msg.fishInstanceId,
+      });
+      if (!res.ok) {
+        sendTo(ws, { type: 'world_error', message: res.message });
+        return { ok: false, errorMessage: res.message };
+      }
+      broadcastTileSnapshot(live, msg.tx, msg.ty);
+      sendProfileUpdate(ws, account, res.notice);
+      return { ok: true };
+    }
+
+    if (msg.type === 'place_worldcore_fish_archive') {
+      const res = store.unlockWorldCoreFishArchive(account, live.state.name, msg.tx, msg.ty);
+      if (!res.ok) {
+        sendTo(ws, { type: 'world_error', message: res.message });
+        return { ok: false, errorMessage: res.message };
+      }
+      broadcastTileSnapshot(live, res.tx, res.ty);
+      broadcastWorld(live.state.name, {
+        type: 'world_xp_updated',
+        worldName: live.state.name,
+        worldXp: live.state.worldXp ?? 0,
+        worldLevel: live.state.worldLevel ?? 1,
+        coreTokens: live.state.coreTokens ?? 0,
+        hasFishArchiveExpansion: true,
+      });
+      sendProfileUpdate(ws, account, res.notice);
+      return { ok: true };
+    }
+
+    if (msg.type === 'configure_display_block') {
+      const res = store.handleConfigureDisplayBlock(live, account, msg.tx, msg.ty, {
+        action: msg.action,
+        itemId: msg.itemId,
+        invIndex: msg.invIndex,
+        rodInstanceId: msg.rodInstanceId,
+        fishInstanceId: msg.fishInstanceId,
+      });
+      if (!res.ok) {
+        sendTo(ws, { type: 'world_error', message: res.message });
+        return { ok: false, errorMessage: res.message };
+      }
+      broadcastTileSnapshot(live, msg.tx, msg.ty);
+      sendProfileUpdate(ws, account, res.notice);
+      return { ok: true };
+    }
+
+    if (msg.type === 'configure_guestbook') {
+      const res = store.handleConfigureGuestbook(live, account, msg.tx, msg.ty, {
+        action: msg.action,
+        message: msg.message ?? msg.text,
+        title: msg.title,
+        entryId: msg.entryId,
+      });
+      if (!res.ok) {
+        sendTo(ws, { type: 'world_error', message: res.message });
+        return { ok: false, errorMessage: res.message };
+      }
+      broadcastTileSnapshot(live, msg.tx, msg.ty);
+      sendProfileUpdate(ws, account, res.notice);
+      return { ok: true };
+    }
+
+    if (msg.type === 'configure_fish_archive') {
+      const res = store.handleConfigureFishArchive(live, account, msg.tx, msg.ty, {
+        action: msg.action,
+        itemId: msg.itemId,
+        invIndex: msg.invIndex,
         fishInstanceId: msg.fishInstanceId,
       });
       if (!res.ok) {
@@ -1775,6 +1865,7 @@ async function startServer() {
           unclaimedWl: account.unclaimedWl ?? 0,
           hasClaimedStarterLootbox: Boolean(account.hasClaimedStarterLootbox),
           maxInventorySlots: store.getMaxBackpackSlots(account),
+          ownedWorldName: account.ownedWorldName ?? store.getUserPersonalWorld(account.id) ?? null,
           gameConfig: store.getGameConfig(),
           exchange: store.getExchangeSnapshot(),
           announcements: store.getAnnouncements(),

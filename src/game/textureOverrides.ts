@@ -10,6 +10,8 @@ const INTERACTIVE_BACKGROUND_IDS = new Set<number>([
   ITEM_IDS.GP_DOOR,             // 505
   ITEM_IDS.GP_DUNGEON_DOOR,     // 531
   557,                          // Vaultbox
+  ITEM_IDS.GUESTBOOK,           // 566
+  ITEM_IDS.FISH_ARCHIVE,        // 567
   1112,                         // Airlock Bulkhead Door
   ITEM_IDS.STONE_FURNACE,       // 120 (if ever placed in bg)
 ]);
@@ -31,6 +33,8 @@ const NON_JOINING_SOLID_IDS = new Set<number>([
   ITEM_IDS.MATTERAGEN_ARCANE,      // 554
   ITEM_IDS.MATTERAGEN_COSMIC,      // 555
   ITEM_IDS.ATM_MACHINE,            // 556
+  ITEM_IDS.SCENIC_MODULATOR,       // 560
+  ITEM_IDS.DISPLAY_BLOCK,          // 565
   ITEM_IDS.ENTRANCE_PORTAL,
 ]);
 

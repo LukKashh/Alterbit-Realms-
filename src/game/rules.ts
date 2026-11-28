@@ -1,6 +1,9 @@
 import {
   BEDROCK_ROWS,
   DROP_TOUCH_HALF_EXTENT,
+  FISH_ARCHIVE_PLACEMENT_RADIUS,
+  FISH_ARCHIVE_UPGRADE_MIN_LEVEL,
+  FISH_ARCHIVE_UPGRADE_PIXOBYTES_COST,
   MAX_REACH_TILES,
   PLANT_DEFAULT_GROWTH_MS,
   PLAYER_HEIGHT,
@@ -328,6 +331,52 @@ export function canPlaceWorldCoreVaultbox(
   return { ok: true };
 }
 
+export {
+  FISH_ARCHIVE_PLACEMENT_RADIUS,
+  FISH_ARCHIVE_UPGRADE_MIN_LEVEL,
+  FISH_ARCHIVE_UPGRADE_PIXOBYTES_COST,
+};
+
+export function canPlaceWorldCoreFishArchive(
+  world: WorldState,
+  tx: number,
+  ty: number
+): { ok: boolean; reason?: string } {
+  if (!inBoundsWorld(world, tx, ty)) {
+    return { ok: false, reason: 'Target tile is out of world bounds.' };
+  }
+  if (isBedrockRowWorld(world, ty)) {
+    return { ok: false, reason: 'Cannot place Fish Archive on bedrock.' };
+  }
+  const core = world.worldLock;
+  if (!core || core.lockItemId !== ITEM_IDS.WORLD_CORE) {
+    return { ok: false, reason: 'WorldCore is required in this world.' };
+  }
+  if (tx === core.x && ty === core.y) {
+    return { ok: false, reason: 'Cannot place Fish Archive directly on top of the WorldCore.' };
+  }
+  if (!isWithinWorldCoreRadius(world, tx, ty, FISH_ARCHIVE_PLACEMENT_RADIUS)) {
+    return {
+      ok: false,
+      reason: `Fish Archive must be placed within a ${FISH_ARCHIVE_PLACEMENT_RADIUS}-tile radius of the WorldCore.`,
+    };
+  }
+  if (getEntrancePortalAt(world, tx, ty) || getMarketStandAt(world, tx, ty) || getPixobyteDigichangeAt(world, tx, ty)) {
+    return { ok: false, reason: 'Cannot place Fish Archive over a Portal or special world structure.' };
+  }
+  if (isIndestructiblePregenTile(world, tx, ty)) {
+    return { ok: false, reason: 'Pregenerated foundation space is protected.' };
+  }
+  const idx = tileIndexIn(world, tx, ty);
+  if (world.fg[idx] !== ITEM_IDS.AIR || world.plants[`${tx},${ty}`]) {
+    return { ok: false, reason: 'Choose an open tile with no foreground block or plant.' };
+  }
+  if (world.bg[idx] !== ITEM_IDS.BG_SKY) {
+    return { ok: false, reason: 'Choose a free tile with an empty background slot.' };
+  }
+  return { ok: true };
+}
+
 export function isIndestructiblePregenTile(world: WorldState, tx: number, ty: number): boolean {
   if (!world.isPersonalRealm) return false;
   const sx = world.spawnX;
@@ -456,6 +505,15 @@ export function canBreakTile(
           return { ok: false, reason: 'Empty all Vaultbox storage slots with Wrench before breaking.' };
         }
       }
+      if (fgId === ITEM_IDS.DISPLAY_BLOCK) {
+        const db = world.displayBlocks?.[key];
+        if (db && db.ownerId !== player.id && world.worldLock?.ownerId !== player.id) {
+          return { ok: false, reason: 'Only the Display Block owner can break it.' };
+        }
+        if (db && db.item && db.item.qty > 0) {
+          return { ok: false, reason: 'Withdraw the showcased item from Display Block before breaking.' };
+        }
+      }
     }
     return { ok: true, layer: 'fg' };
   }
@@ -472,6 +530,15 @@ export function canBreakTile(
     }
     if (!adminEdit && bgId === ITEM_IDS.VAULTBOX) {
       return { ok: false, reason: 'WorldCore Vaultbox is permanently fused and indestructible.' };
+    }
+    if (!adminEdit && bgId === ITEM_IDS.FISH_ARCHIVE) {
+      return { ok: false, reason: 'WorldCore Fish Archive is permanently fused and indestructible.' };
+    }
+    if (!adminEdit && bgId === ITEM_IDS.GUESTBOOK) {
+      const gb = world.guestbooks?.[key];
+      if (gb && gb.ownerId !== player.id && world.worldLock?.ownerId !== player.id) {
+        return { ok: false, reason: 'Only the Guestbook owner or World Owner can break it.' };
+      }
     }
     const bgDef = getItemDef(bgId);
     if (!adminEdit && (!bgDef || !bgDef.breakable)) {
@@ -630,6 +697,9 @@ export function canPlaceTile(
   if (!adminEdit && world.bg[idx] === ITEM_IDS.VAULTBOX) {
     return { ok: false, reason: 'Space in front of WorldCore Vaultbox must remain clear.' };
   }
+  if (!adminEdit && world.bg[idx] === ITEM_IDS.FISH_ARCHIVE) {
+    return { ok: false, reason: 'Space in front of WorldCore Fish Archive must remain clear.' };
+  }
 
   if (!adminEdit && def.collision === 'solid' && playerOverlapsTile(player, tx, ty)) {
     return { ok: false, reason: 'Cannot place solid block on yourself.' };
@@ -637,6 +707,21 @@ export function canPlaceTile(
 
   if (isMine && (def.category === 'lock' || def.category === 'interactive')) {
     return { ok: false, reason: 'Locks and machines cannot be placed inside Mining Shafts.' };
+  }
+
+  if (itemId === ITEM_IDS.SCENIC_MODULATOR) {
+    if (isMine || isSystemWorld(world.name) || !world.worldLock || world.worldLock.ownerId !== player.id) {
+      return {
+        ok: false,
+        reason: 'Scenic Modulator can only be placed inside your personal owned world.',
+      };
+    }
+    if (world.fg.includes(ITEM_IDS.SCENIC_MODULATOR)) {
+      return {
+        ok: false,
+        reason: 'Only one Scenic Modulator can be placed in a world at a time.',
+      };
+    }
   }
 
   const isMatteragen = itemId >= ITEM_IDS.MATTERAGEN_BOTANICAL && itemId <= ITEM_IDS.MATTERAGEN_COSMIC;

@@ -1,25 +1,44 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, Fish, RotateCcw, Save, Plus, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { getItemDef } from '../game/catalog.ts';
 import { cloneGameConfig, type GameConfig } from '../game/config.ts';
 import {
+  clampRodHandlingQuality,
   cloneDefaultFishingSystem,
   formatFishWeight,
+  handlingQualityLevelToTier,
+  handlingTierToQualityLevel,
   normalizeSpeciesPercentages,
   ROD_HANDLING_TIER_LABELS,
   ROD_HANDLING_TIER_ORDER,
   type FishingDepthConfig,
   type FishingFishSpecies,
   type FishingSystemConfig,
+  type RodHandlingQualityLevel,
   type RodHandlingTier,
 } from '../game/fishing.ts';
-import { getItemIconUrl } from '../game/pixelArt.ts';
+import { getItemIconUrl, type EquippedWearables } from '../game/pixelArt.ts';
+import type { InventorySlot } from '../game/network.ts';
 import type { DeviceOrientation } from '../game/orientation.ts';
 import { WindowCloseButton } from './WindowCloseButton.tsx';
 
+const ROD_QUALITY_LEVELS: readonly RodHandlingQualityLevel[] = [1, 2, 3, 4, 5];
+
 interface AdminFishingPanelProps {
   gameConfig: GameConfig;
+  inventory?: InventorySlot[];
+  equipped?: EquippedWearables;
   onSaveConfig: (next: GameConfig) => void;
-  onGrantItem?: (itemId: number, qty: number) => void;
+  onGrantItem?: (
+    itemId: number,
+    qty: number,
+    rodHandlingQuality?: RodHandlingQualityLevel
+  ) => void;
+  onSetRodQuality?: (
+    rodInstanceId: string,
+    itemId: number,
+    rodHandlingQuality: RodHandlingQualityLevel
+  ) => void;
   onBackToMenu: () => void;
   orientation?: DeviceOrientation;
   onClose: () => void;
@@ -29,8 +48,11 @@ type FishingAdminTab = 'rods' | 'baits' | 'depths' | 'minigame';
 
 export const AdminFishingPanel: React.FC<AdminFishingPanelProps> = ({
   gameConfig,
+  inventory = [],
+  equipped,
   onSaveConfig,
   onGrantItem,
+  onSetRodQuality,
   onBackToMenu,
   orientation = 'landscape',
   onClose,
@@ -42,7 +64,19 @@ export const AdminFishingPanel: React.FC<AdminFishingPanelProps> = ({
       ? (JSON.parse(JSON.stringify(gameConfig.fishing.system)) as FishingSystemConfig)
       : cloneDefaultFishingSystem()
   );
+  const [acquireQualityByRod, setAcquireQualityByRod] = useState<
+    Record<number, RodHandlingQualityLevel>
+  >({});
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const ownedRodSlots = useMemo(
+    () =>
+      inventory.filter((slot) => {
+        const def = getItemDef(slot.itemId);
+        return def?.toolKind === 'rod' && slot.qty > 0;
+      }),
+    [inventory]
+  );
 
   const activeDepthCfg: FishingDepthConfig = useMemo(() => {
     return draft.depths.find((d) => d.depth === selectedDepth) ?? draft.depths[0];
@@ -78,7 +112,21 @@ export const AdminFishingPanel: React.FC<AdminFishingPanelProps> = ({
       })),
       minigame: {
         ...draft.minigame,
+        depth_wait_limits_sec: {
+          1: { ...draft.minigame.depth_wait_limits_sec[1] },
+          2: { ...draft.minigame.depth_wait_limits_sec[2] },
+          3: { ...draft.minigame.depth_wait_limits_sec[3] },
+          4: { ...draft.minigame.depth_wait_limits_sec[4] },
+          5: { ...draft.minigame.depth_wait_limits_sec[5] },
+          6: { ...draft.minigame.depth_wait_limits_sec[6] },
+        },
         handling_tier_zone_widths: { ...draft.minigame.handling_tier_zone_widths },
+        handling_tier_reticle_speed_multipliers: {
+          ...draft.minigame.handling_tier_reticle_speed_multipliers,
+        },
+        handling_tier_reeling_speed_multipliers: {
+          ...draft.minigame.handling_tier_reeling_speed_multipliers,
+        },
       },
     };
     setDraft(JSON.parse(JSON.stringify(next.fishing.system)) as FishingSystemConfig);
@@ -256,111 +304,257 @@ export const AdminFishingPanel: React.FC<AdminFishingPanelProps> = ({
 
       {/* Body */}
       <div className="flex-1 overflow-y-auto p-3 sm:p-4 flex flex-col gap-3">
-        {/* TAB 1: 6 PRE-EXISTING RODS */}
+        {/* TAB 1: OWNED ROD QUALITIES + 6 PRE-EXISTING RODS */}
         {tab === 'rods' && (
-          <div data-testid="admin-fishing-rods-list" className="flex flex-col gap-2.5">
-            <div className="text-xs text-[#94a3b8]">
-              Edit max reachable depth (D1–D6), Reeler Reflex (higher = smoother fish movement), Drag Strength (faster catch progression), and Handling Tier (green target zone width).
-            </div>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
-              {draft.rods.map((rod, idx) => (
-                <div
-                  key={rod.itemId}
-                  data-testid={`admin-rod-card-${rod.itemId}`}
-                  className="p-3 rounded-[8px] bg-[#0e1e3a] border border-[#24446b] flex flex-col gap-2.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <img
-                        src={getItemIconUrl(rod.itemId)}
-                        alt={rod.name}
-                        className="w-9 h-9 rounded-[6px] bg-[#081326] border border-[#24446b] p-0.5 shrink-0"
-                        style={{ imageRendering: 'pixelated' }}
-                      />
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-[#ecf6ff] truncate">{rod.name}</div>
-                        <div className="text-[11px] font-mono tabular-nums text-[#7dd3fc]">
-                          ID {rod.itemId} · Tier {rod.rodType}
+          <div data-testid="admin-fishing-rods-list" className="flex flex-col gap-3">
+            {/* Owned Inventory Rods Exact Quality Editor */}
+            <div
+              data-testid="admin-owned-rods-section"
+              className="p-3 rounded-[8px] bg-[#0b1830] border border-[#24446b] flex flex-col gap-2"
+            >
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <h3 className="text-xs font-bold text-[#7dd3fc]">
+                    Your Wardrobe Rods — Modify Exact Handling Quality (Lv 1–5)
+                  </h3>
+                  <p className="text-[11px] text-[#94a3b8]">
+                    Select Lv 1–5 on any owned rod instance to apply its exact Handling Quality immediately.
+                  </p>
+                </div>
+                <span className="text-[11px] font-mono tabular-nums text-[#94a3b8]">
+                  Owned: {ownedRodSlots.length}
+                </span>
+              </div>
+
+              {ownedRodSlots.length === 0 ? (
+                <div className="px-2.5 py-2 rounded-[6px] bg-[#071122] border border-[#1d3657] text-[11px] text-[#94a3b8]">
+                  No fishing rods in your Wardrobe yet. Acquire any rod with an exact Lv 1–5 quality below.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                  {ownedRodSlots.map((slot, slotIdx) => {
+                    const def = getItemDef(slot.itemId);
+                    const currentQuality = clampRodHandlingQuality(slot.rodHandlingQuality ?? 1);
+                    const tier = handlingQualityLevelToTier(currentQuality);
+                    const tierLabel = ROD_HANDLING_TIER_LABELS[tier];
+                    const isEquipped = equipped?.hand === slot.itemId;
+                    const instanceKey = slot.rodInstanceId ?? `${slot.itemId}-${slotIdx}`;
+                    return (
+                      <div
+                        key={instanceKey}
+                        data-testid={`admin-owned-rod-${instanceKey}`}
+                        className="px-2.5 py-2 rounded-[6px] bg-[#071122] border border-[#24446b] flex items-center justify-between gap-2 flex-wrap"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <img
+                            src={getItemIconUrl(slot.itemId)}
+                            alt={def?.name ?? `Rod #${slot.itemId}`}
+                            className="w-8 h-8 rounded-[5px] bg-[#091529] border border-[#24446b] p-0.5 shrink-0"
+                            style={{ imageRendering: 'pixelated' }}
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-semibold text-[#ecf6ff] truncate">
+                                {def?.name ?? `Rod #${slot.itemId}`}
+                              </span>
+                              {isEquipped && (
+                                <span className="text-[10px] font-mono font-semibold text-[#34d399]">
+                                  · Equipped
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] font-mono tabular-nums text-[#7dd3fc]">
+                              {tierLabel}
+                              {slot.rodInstanceId ? ` · #${slot.rodInstanceId.slice(0, 6)}` : ''}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          {ROD_QUALITY_LEVELS.map((q) => {
+                            const active = currentQuality === q;
+                            return (
+                              <button
+                                key={q}
+                                type="button"
+                                data-testid={`admin-owned-rod-quality-${instanceKey}-lv${q}`}
+                                disabled={!onSetRodQuality}
+                                onClick={() => {
+                                  if (!onSetRodQuality) return;
+                                  onSetRodQuality(slot.rodInstanceId ?? '', slot.itemId, q);
+                                  const nextLabel =
+                                    ROD_HANDLING_TIER_LABELS[handlingQualityLevelToTier(q)];
+                                  setStatusMsg(
+                                    `Set ${def?.name ?? `Rod #${slot.itemId}`} quality to ${nextLabel}.`
+                                  );
+                                }}
+                                className={`px-1.5 py-1 rounded-[5px] text-[10px] font-mono tabular-nums font-semibold cursor-pointer transition-colors ${
+                                  active
+                                    ? 'bg-[#173a61] text-[#7dd3fc] border border-[#38bdf8]'
+                                    : 'bg-[#0e1e3a] text-[#94a3b8] border border-[#24446b] hover:text-[#ecf6ff]'
+                                }`}
+                              >
+                                Lv{q}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
-                    </div>
-                    {onGrantItem && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onGrantItem(rod.itemId, 1);
-                          setStatusMsg(`Granted ${rod.name} to your Wardrobe.`);
-                        }}
-                        className="px-2 py-1 rounded-[5px] bg-[#133252] hover:bg-[#1a436d] border border-[#38bdf8]/50 text-[#7dd3fc] text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                      >
-                        <Plus size={11} />
-                        <span>Grant</span>
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
-                    <label className="flex flex-col gap-1">
-                      <span className="text-[#94a3b8]">Max Depth</span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={6}
-                        step={1}
-                        value={rod.maxDepth}
-                        onChange={(e) =>
-                          updateRod(idx, {
-                            maxDepth: Math.max(1, Math.min(6, Number(e.target.value) || 1)) as 1 | 2 | 3 | 4 | 5 | 6,
-                          })
-                        }
-                        className="px-2 py-1 rounded bg-[#071122] border border-[#284a70] font-mono tabular-nums text-[#ecf6ff]"
-                      />
-                    </label>
-                    <label className="flex flex-col gap-1">
-                      <span className="text-[#94a3b8]">Reeler Reflex</span>
-                      <input
-                        type="number"
-                        min={0.1}
-                        max={3}
-                        step={0.05}
-                        value={rod.reelerReflex}
-                        onChange={(e) =>
-                          updateRod(idx, { reelerReflex: Math.max(0.1, Number(e.target.value) || 0.1) })
-                        }
-                        className="px-2 py-1 rounded bg-[#071122] border border-[#284a70] font-mono tabular-nums text-[#ecf6ff]"
-                      />
-                    </label>
-                    <label className="flex flex-col gap-1">
-                      <span className="text-[#94a3b8]">Drag Strength</span>
-                      <input
-                        type="number"
-                        min={0.2}
-                        max={4}
-                        step={0.05}
-                        value={rod.dragStrength}
-                        onChange={(e) =>
-                          updateRod(idx, { dragStrength: Math.max(0.2, Number(e.target.value) || 0.2) })
-                        }
-                        className="px-2 py-1 rounded bg-[#071122] border border-[#284a70] font-mono tabular-nums text-[#ecf6ff]"
-                      />
-                    </label>
-                    <label className="flex flex-col gap-1">
-                      <span className="text-[#94a3b8]">Handling Quality (Lv 1–5)</span>
-                      <select
-                        value={rod.handlingTier}
-                        onChange={(e) => updateRod(idx, { handlingTier: e.target.value as RodHandlingTier })}
-                        className="px-2 py-1 rounded bg-[#071122] border border-[#284a70] text-[#ecf6ff]"
-                      >
-                        {ROD_HANDLING_TIER_ORDER.map((tier) => (
-                          <option key={tier} value={tier}>
-                            {ROD_HANDLING_TIER_LABELS[tier]}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
+                    );
+                  })}
                 </div>
-              ))}
+              )}
+            </div>
+
+            <div className="text-xs text-[#94a3b8]">
+              Configure rod depth (D1–D6), Reeler Reflex, Drag Strength, and Default Spawn Quality, or acquire any rod directly at an exact Lv 1–5 quality.
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+              {draft.rods.map((rod, idx) => {
+                const defaultSpawnQuality = handlingTierToQualityLevel(rod.handlingTier);
+                const acquireQuality = acquireQualityByRod[rod.itemId] ?? defaultSpawnQuality;
+                return (
+                  <div
+                    key={rod.itemId}
+                    data-testid={`admin-rod-card-${rod.itemId}`}
+                    className="p-3 rounded-[8px] bg-[#0e1e3a] border border-[#24446b] flex flex-col gap-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <img
+                          src={getItemIconUrl(rod.itemId)}
+                          alt={rod.name}
+                          className="w-9 h-9 rounded-[6px] bg-[#081326] border border-[#24446b] p-0.5 shrink-0"
+                          style={{ imageRendering: 'pixelated' }}
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#ecf6ff] truncate">{rod.name}</div>
+                          <div className="text-[11px] font-mono tabular-nums text-[#7dd3fc]">
+                            ID {rod.itemId} · Tier {rod.rodType}
+                          </div>
+                        </div>
+                      </div>
+                      {onGrantItem && (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <select
+                            aria-label={`Acquire exact quality for ${rod.name}`}
+                            data-testid={`admin-rod-acquire-quality-${rod.itemId}`}
+                            value={acquireQuality}
+                            onChange={(e) =>
+                              setAcquireQualityByRod((prev) => ({
+                                ...prev,
+                                [rod.itemId]: clampRodHandlingQuality(Number(e.target.value)),
+                              }))
+                            }
+                            className="px-2 py-1 rounded-[5px] bg-[#071122] border border-[#284a70] text-[11px] font-mono tabular-nums text-[#ecf6ff]"
+                          >
+                            {ROD_QUALITY_LEVELS.map((q) => {
+                              const tierLabel =
+                                ROD_HANDLING_TIER_LABELS[handlingQualityLevelToTier(q)];
+                              return (
+                                <option key={q} value={q}>
+                                  {tierLabel}
+                                </option>
+                              );
+                            })}
+                          </select>
+                          <button
+                            type="button"
+                            data-testid={`admin-rod-acquire-btn-${rod.itemId}`}
+                            onClick={() => {
+                              onGrantItem(rod.itemId, 1, acquireQuality);
+                              const chosenLabel =
+                                ROD_HANDLING_TIER_LABELS[
+                                  handlingQualityLevelToTier(acquireQuality)
+                                ];
+                              setStatusMsg(
+                                `Acquired ${rod.name} (${chosenLabel}) into your Wardrobe.`
+                              );
+                            }}
+                            className="px-2 py-1 rounded-[5px] bg-[#133252] hover:bg-[#1a436d] border border-[#38bdf8]/50 text-[#7dd3fc] text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                          >
+                            <Plus size={11} />
+                            <span>Acquire</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                      <label className="flex flex-col gap-1">
+                        <span className="text-[#94a3b8]">Max Depth</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={6}
+                          step={1}
+                          value={rod.maxDepth}
+                          onChange={(e) =>
+                            updateRod(idx, {
+                              maxDepth: Math.max(1, Math.min(6, Number(e.target.value) || 1)) as
+                                | 1
+                                | 2
+                                | 3
+                                | 4
+                                | 5
+                                | 6,
+                            })
+                          }
+                          className="px-2 py-1 rounded bg-[#071122] border border-[#284a70] font-mono tabular-nums text-[#ecf6ff]"
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="text-[#94a3b8]">Reeler Reflex</span>
+                        <input
+                          type="number"
+                          min={0.1}
+                          max={3}
+                          step={0.05}
+                          value={rod.reelerReflex}
+                          onChange={(e) =>
+                            updateRod(idx, {
+                              reelerReflex: Math.max(0.1, Number(e.target.value) || 0.1),
+                            })
+                          }
+                          className="px-2 py-1 rounded bg-[#071122] border border-[#284a70] font-mono tabular-nums text-[#ecf6ff]"
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="text-[#94a3b8]">Drag Strength</span>
+                        <input
+                          type="number"
+                          min={0.2}
+                          max={4}
+                          step={0.05}
+                          value={rod.dragStrength}
+                          onChange={(e) =>
+                            updateRod(idx, {
+                              dragStrength: Math.max(0.2, Number(e.target.value) || 0.2),
+                            })
+                          }
+                          className="px-2 py-1 rounded bg-[#071122] border border-[#284a70] font-mono tabular-nums text-[#ecf6ff]"
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="text-[#94a3b8]">Default Spawn Quality</span>
+                        <select
+                          value={rod.handlingTier}
+                          onChange={(e) =>
+                            updateRod(idx, { handlingTier: e.target.value as RodHandlingTier })
+                          }
+                          className="px-2 py-1 rounded bg-[#071122] border border-[#284a70] text-[#ecf6ff]"
+                        >
+                          {ROD_HANDLING_TIER_ORDER.map((tier) => (
+                            <option key={tier} value={tier}>
+                              {ROD_HANDLING_TIER_LABELS[tier]}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

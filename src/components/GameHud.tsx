@@ -22,6 +22,7 @@ import {
   getMatteragenBranch,
   getEffectiveMatteragenIntervalMs,
   isCropItem,
+  isShifterOrbItem,
   ITEM_IDS,
   MATTERAGEN_UPGRADE_COSTS,
   type PlayerStatKey,
@@ -49,6 +50,8 @@ import { subscribeTextureUpdates } from '../game/textureOverrides.ts';
 import {
   countStandardBackpackSlots,
   countWardrobeSlots,
+  FISH_ARCHIVE_UPGRADE_MIN_LEVEL,
+  FISH_ARCHIVE_UPGRADE_PIXOBYTES_COST,
   getWardrobeSlotForItem,
   isFishingRodItem,
   isStandardBackpackItem,
@@ -65,6 +68,7 @@ import {
   clampRodHandlingQuality,
   formatFishWeight,
   getBaitProfile,
+  getFishSizeBadgeSpec,
   getFishSpeciesProfile,
   getFishVisualScale,
   getIndividualFishGemValue,
@@ -102,7 +106,11 @@ import { RedGemIcon } from './RedGemIcon.tsx';
 import { AnimatedCurrencyValue } from './AnimatedCurrencyValue.tsx';
 import { WindowCloseButton } from './WindowCloseButton.tsx';
 import { ChatDrawer } from './hud/ChatDrawer.tsx';
+import { DisplayBlockModal } from './hud/DisplayBlockModal.tsx';
+import { FishArchiveModal } from './hud/FishArchiveModal.tsx';
+import { GuestbookModal } from './hud/GuestbookModal.tsx';
 import { PauseMenuModal } from './hud/PauseMenuModal.tsx';
+import { ScenicModulatorModal } from './hud/ScenicModulatorModal.tsx';
 import { WardrobeWornSetView } from './hud/WardrobeWornSetView.tsx';
 import type { SystemLogEntry } from '../App.tsx';
 
@@ -146,6 +154,7 @@ interface GameHudProps {
   adminBrushItemId?: number | null;
   onToggleAdminWorldEdit?: (enabled: boolean, brushItemId?: number | null) => void;
   worldName: string;
+  ownedWorldName?: string | null;
   worldOwner: string | null;
   worldOwnerId?: string | null;
   worldXp?: number;
@@ -153,7 +162,9 @@ interface GameHudProps {
   worldCoreTokens?: number;
   worldHasFurnaceExpansion?: boolean;
   worldHasVaultboxExpansion?: boolean;
+  worldHasFishArchiveExpansion?: boolean;
   vaultboxPlacementActive?: boolean;
+  fishArchivePlacementActive?: boolean;
   playerCount: number;
   coords: { tx: number; ty: number };
   gems: number;
@@ -249,6 +260,7 @@ interface GameHudProps {
   onSelectBait: (baitItemId: number) => void;
   onFishingInputLeft: (pressed: boolean) => void;
   onFishingInputRight: (pressed: boolean) => void;
+  onFishingSteerAxis?: (axis: number | null) => void;
   onFishingActionPress: () => void;
   onFishingCancelWaiting: () => void;
   onSubscribeFishingFrame?: (listener: (snap: FishingMinigameSnapshot) => void) => () => void;
@@ -275,6 +287,40 @@ interface GameHudProps {
   onUnlockWorldCoreFurnace?: () => void;
   onStartWorldCoreVaultboxPlacement?: () => void;
   onCancelWorldCoreVaultboxPlacement?: () => void;
+  onStartWorldCoreFishArchivePlacement?: () => void;
+  onCancelWorldCoreFishArchivePlacement?: () => void;
+  onEnterMyWorld?: () => void;
+  onConfigureDisplayBlock?: (
+    tx: number,
+    ty: number,
+    opts: {
+      action: 'store' | 'withdraw';
+      itemId?: number;
+      invIndex?: number;
+      rodInstanceId?: string;
+      fishInstanceId?: string;
+    }
+  ) => void;
+  onConfigureGuestbook?: (
+    tx: number,
+    ty: number,
+    opts: {
+      action: 'post' | 'edit_title' | 'delete_entry' | 'wipe';
+      message?: string;
+      title?: string;
+      entryId?: string;
+    }
+  ) => void;
+  onConfigureFishArchive?: (
+    tx: number,
+    ty: number,
+    opts: {
+      action: 'deposit' | 'deposit_all' | 'withdraw';
+      itemId?: number;
+      invIndex?: number;
+      fishInstanceId?: string;
+    }
+  ) => void;
   onTrashInventoryItem?: (opts: {
     itemId: number;
     qty?: number;
@@ -338,6 +384,7 @@ interface GameHudProps {
   showReachRing?: boolean;
   onToggleGhostPreview?: () => void;
   onToggleReachRing?: () => void;
+  onApplyShifterOrb?: (tx: number, ty: number, orbItemId: number) => void;
 }
 
 type ActivePanel =
@@ -571,6 +618,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   adminBrushItemId = null,
   onToggleAdminWorldEdit,
   worldName,
+  ownedWorldName = null,
   worldOwner,
   worldOwnerId = null,
   worldXp = 0,
@@ -578,7 +626,9 @@ export const GameHud: React.FC<GameHudProps> = ({
   worldCoreTokens = 0,
   worldHasFurnaceExpansion = false,
   worldHasVaultboxExpansion = false,
+  worldHasFishArchiveExpansion = false,
   vaultboxPlacementActive = false,
+  fishArchivePlacementActive = false,
   playerCount,
   coords,
   gems,
@@ -652,6 +702,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onSelectBait,
   onFishingInputLeft,
   onFishingInputRight,
+  onFishingSteerAxis,
   onFishingActionPress,
   onFishingCancelWaiting,
   onSubscribeFishingFrame,
@@ -667,6 +718,12 @@ export const GameHud: React.FC<GameHudProps> = ({
   onUnlockWorldCoreFurnace,
   onStartWorldCoreVaultboxPlacement,
   onCancelWorldCoreVaultboxPlacement,
+  onStartWorldCoreFishArchivePlacement,
+  onCancelWorldCoreFishArchivePlacement,
+  onEnterMyWorld,
+  onConfigureDisplayBlock,
+  onConfigureGuestbook,
+  onConfigureFishArchive,
   onTrashInventoryItem: _onTrashInventoryItem,
   onDropInventoryItem,
   maxInventorySlots = MAX_INVENTORY_SLOTS,
@@ -689,6 +746,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   showReachRing = true,
   onToggleGhostPreview,
   onToggleReachRing,
+  onApplyShifterOrb,
 }) => {
   void _hasClaimedStarterLootbox;
   void _favoriteWorlds;
@@ -700,7 +758,17 @@ export const GameHud: React.FC<GameHudProps> = ({
   const trackedOrientation = useViewportOrientation();
   const activeOrientation: DeviceOrientation = orientation ?? trackedOrientation;
   const isPortrait = activeOrientation === 'portrait';
+  const isFishingActive = fishingSnapshot.phase !== 'IDLE_READY';
   const [activePanel, setActivePanel] = useState<ActivePanel>('none');
+
+  // Release any held touch movement/jump/punch states when fishing starts and hides nav controls
+  useEffect(() => {
+    if (!isFishingActive) return;
+    onTouchMove('left', false);
+    onTouchMove('right', false);
+    onTouchJump(false);
+    onTouchPunchStick(false, 0, 0);
+  }, [isFishingActive, onTouchMove, onTouchJump, onTouchPunchStick]);
   const [showPanelView, setShowPanelView] = useState<boolean>(true);
   const [zoomOpen, setZoomOpen] = useState<boolean>(false);
   const zoomContainerRef = useRef<HTMLDivElement | null>(null);
@@ -1209,9 +1277,12 @@ export const GameHud: React.FC<GameHudProps> = ({
           inventory={inventory}
           selectedBaitId={selectedBaitId}
           fishingSystem={gameConfig.fishing?.system}
+          isPortrait={isPortrait}
+          touchEnabled={touchEnabled}
           onSelectBait={onSelectBait}
           onInputLeftChange={onFishingInputLeft}
           onInputRightChange={onFishingInputRight}
+          onSteerAxisChange={onFishingSteerAxis}
           onActionPress={onFishingActionPress}
           onCancelWaiting={onFishingCancelWaiting}
           onSubscribeFrame={onSubscribeFishingFrame}
@@ -1593,6 +1664,29 @@ export const GameHud: React.FC<GameHudProps> = ({
                           WorldCore Expansion: Vaultbox ({formatHudNumber(VAULTBOX_UPGRADE_DIGIBITS_COST)}
                         </span>
                         <DigiBitsIcon className="w-3.5 h-3.5 shrink-0" />
+                        <span>)</span>
+                      </button>
+                    );
+                  })()}
+
+                  {/* Third Hidden WorldCore Expansion: Lv.10 Endless Fish Archive (25 Pixobytes) */}
+                  {worldLevel >= FISH_ARCHIVE_UPGRADE_MIN_LEVEL && !worldHasFishArchiveExpansion && (() => {
+                    const canUnlockFishArchive = isOwner && pixobytes >= FISH_ARCHIVE_UPGRADE_PIXOBYTES_COST;
+                    return (
+                      <button
+                        type="button"
+                        data-testid="worldcore-fish-archive-upgrade-btn"
+                        disabled={!canUnlockFishArchive}
+                        onClick={() => {
+                          onStartWorldCoreFishArchivePlacement?.();
+                          onDismissInspect();
+                        }}
+                        className="pixel-btn pixel-btn-primary w-full disabled:opacity-45 !py-1.5 !text-[10px] gap-1"
+                      >
+                        <span>
+                          WorldCore Expansion: Fish Archive ({formatHudNumber(FISH_ARCHIVE_UPGRADE_PIXOBYTES_COST)}
+                        </span>
+                        <PixobyteIcon size={14} className="shrink-0" />
                         <span>)</span>
                       </button>
                     );
@@ -2369,6 +2463,101 @@ export const GameHud: React.FC<GameHudProps> = ({
               </Suspense>
             )}
 
+            {/* Scenic Modulator Panel */}
+            {inspectInfo.isScenicModulator && (
+              <ScenicModulatorModal
+                currentTheme={inspectInfo.sceneryTheme ?? 'baseline'}
+                inventory={inventory}
+                preselectedOrbItemId={inspectInfo.preselectedOrbItemId}
+                onApplyOrb={(orbItemId) =>
+                  onApplyShifterOrb?.(inspectInfo.tx, inspectInfo.ty, orbItemId)
+                }
+              />
+            )}
+
+            {/* Display Block Panel */}
+            {inspectInfo.displayBlock && (
+              <DisplayBlockModal
+                displayBlock={inspectInfo.displayBlock}
+                worldOwnerId={worldOwnerId ?? inspectInfo.worldLock?.ownerId ?? null}
+                playerId={playerId}
+                isAdminBypass={isAdminBypass}
+                inventory={inventory}
+                onStore={(opts) =>
+                  onConfigureDisplayBlock?.(inspectInfo.tx, inspectInfo.ty, {
+                    action: 'store',
+                    ...opts,
+                  })
+                }
+                onWithdraw={() =>
+                  onConfigureDisplayBlock?.(inspectInfo.tx, inspectInfo.ty, {
+                    action: 'withdraw',
+                  })
+                }
+              />
+            )}
+
+            {/* Guestbook Panel */}
+            {inspectInfo.guestbook && (
+              <GuestbookModal
+                guestbook={inspectInfo.guestbook}
+                worldOwnerId={worldOwnerId ?? inspectInfo.worldLock?.ownerId ?? null}
+                playerId={playerId}
+                isAdminBypass={isAdminBypass}
+                onPost={(message) =>
+                  onConfigureGuestbook?.(inspectInfo.tx, inspectInfo.ty, {
+                    action: 'post',
+                    message,
+                  })
+                }
+                onEditTitle={(title) =>
+                  onConfigureGuestbook?.(inspectInfo.tx, inspectInfo.ty, {
+                    action: 'edit_title',
+                    title,
+                  })
+                }
+                onDeleteEntry={(entryId) =>
+                  onConfigureGuestbook?.(inspectInfo.tx, inspectInfo.ty, {
+                    action: 'delete_entry',
+                    entryId,
+                  })
+                }
+                onWipe={() =>
+                  onConfigureGuestbook?.(inspectInfo.tx, inspectInfo.ty, {
+                    action: 'wipe',
+                  })
+                }
+              />
+            )}
+
+            {/* Endless Fish Archive Panel */}
+            {inspectInfo.fishArchive && (
+              <FishArchiveModal
+                fishArchive={inspectInfo.fishArchive}
+                worldOwnerId={worldOwnerId ?? inspectInfo.worldLock?.ownerId ?? null}
+                playerId={playerId}
+                isAdminBypass={isAdminBypass}
+                inventory={inventory}
+                onDeposit={(opts) =>
+                  onConfigureFishArchive?.(inspectInfo.tx, inspectInfo.ty, {
+                    action: 'deposit',
+                    ...opts,
+                  })
+                }
+                onDepositAll={() =>
+                  onConfigureFishArchive?.(inspectInfo.tx, inspectInfo.ty, {
+                    action: 'deposit_all',
+                  })
+                }
+                onWithdraw={(fishInstanceId) =>
+                  onConfigureFishArchive?.(inspectInfo.tx, inspectInfo.ty, {
+                    action: 'withdraw',
+                    fishInstanceId,
+                  })
+                }
+              />
+            )}
+
             {/* Global Exchange Terminal Quick Launch */}
             {inspectInfo.isExchangeTerminal && (
               <div className="border-t border-[#2c537e]/60 pt-2 flex flex-col gap-1.5">
@@ -2392,9 +2581,10 @@ export const GameHud: React.FC<GameHudProps> = ({
         )}
       </div>
 
-      {/* Bottom Perimeter: Dual-State Orientation Layout
+      {/* Bottom Perimeter: Temporarily hidden during active fishing (WAITING -> LAND_READY) to clear space for fishing controls.
           - Portrait Mode: Toolbar anchored at the bottom (order-2) retaining full Landscape scaling; Touch Controls elevated directly on top of the toolbar (order-1, tight 4px gap).
           - Landscape Mode: Single bottom row [Left Controls (order-1)] — [Center Toolbar (order-2)] — [Right Controls (order-3)]. */}
+      {!isFishingActive && (
       <div
         data-testid="hud-bottom-perimeter"
         data-orientation={activeOrientation}
@@ -2658,6 +2848,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           </div>
         </div>
       </div>
+      )}
 
       {/* Gem Store Drawer (anchored below Top-Left Panel View + Chat row) */}
       {activePanel === 'store' && (
@@ -3076,21 +3267,25 @@ export const GameHud: React.FC<GameHudProps> = ({
                     )}
                   </div>
 
-                  {/* Item-specific telemetry: Fish (0.00kg, size, depth, gem value), Bait, Rod, Farmablock, Durability */}
-                  {activeIsFish && (
-                    <div className="text-[10px] font-mono-num font-bold text-[#6ee7b7] flex items-center gap-1.5 flex-wrap">
-                      <span>Weight: {activeFishWeightStr}</span>
-                      {activeSelectedSlot.fishSizeTier && (
-                        <span className="uppercase text-[#fde68a]">
-                          · {activeSelectedSlot.fishSizeTier}
+                  {/* Item-specific telemetry: Fish ([XS..XL] 0.00kg, depth, gem value), Bait, Rod, Farmablock, Durability */}
+                  {activeIsFish && (() => {
+                    const activeFishBadge = getFishSizeBadgeSpec(activeSelectedSlot.fishSizeTier);
+                    return (
+                      <div className="text-[10px] font-mono-num font-bold text-[#6ee7b7] flex items-center gap-1.5 flex-wrap">
+                        <span
+                          data-testid="selected-fish-size-badge"
+                          className={`px-1 py-0.2 rounded-[2px] border text-[9px] font-bold leading-tight ${activeFishBadge.badgeClass}`}
+                        >
+                          {activeFishBadge.code}
                         </span>
-                      )}
-                      <span>· Depth {activeSelectedSlot.caughtDepth ?? activeFishSpecies?.depth ?? 1}</span>
-                      {activeFishGemVal !== null && (
-                        <span className="text-[#fca5a5]">· Value: {activeFishGemVal} Gems</span>
-                      )}
-                    </div>
-                  )}
+                        <span>{activeFishWeightStr}</span>
+                        <span>· Depth {activeSelectedSlot.caughtDepth ?? activeFishSpecies?.depth ?? 1}</span>
+                        {activeFishGemVal !== null && (
+                          <span className="text-[#fca5a5]">· Value: {activeFishGemVal} Gems</span>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {activeBaitProfile && (
                     <div className="text-[10px] font-mono-num font-bold text-[#6ee7b7]">
@@ -3126,7 +3321,9 @@ export const GameHud: React.FC<GameHudProps> = ({
 
               {/* Contextual Action Buttons inside the Selected Item Info Window */}
               <div className="flex flex-col items-end gap-1 shrink-0">
-                {activeSelectedDef.category === 'consumable' && !isBaitItem(activeSelectedDef.id) && (
+                {activeSelectedDef.category === 'consumable' &&
+                  !isBaitItem(activeSelectedDef.id) &&
+                  !isShifterOrbItem(activeSelectedDef.id) && (
                   <button
                     type="button"
                     data-testid="use-consumable-btn"
@@ -3207,6 +3404,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                   const fishWeightStr = isFish
                     ? formatFishWeight(slot.fishWeightGrams ?? fishSpecies?.minWeightGrams ?? 500)
                     : null;
+                  const fishSizeBadge = isFish ? getFishSizeBadgeSpec(slot.fishSizeTier) : null;
                   const fishScale = isFish ? getFishVisualScale(slot.fishSizeTier) : 1;
                   return (
                     <button
@@ -3246,12 +3444,18 @@ export const GameHud: React.FC<GameHudProps> = ({
                         style={isFish ? { transform: `scale(${fishScale})` } : undefined}
                         referrerPolicy="no-referrer"
                       />
-                      {isFish && fishWeightStr && (
+                      {isFish && fishWeightStr && fishSizeBadge && (
                         <span
                           data-testid={`fish-slot-weight-${slot.fishInstanceId ?? slot.itemId}`}
-                          className="absolute bottom-0.5 right-1 px-1 rounded-[3px] bg-[#040c18]/85 text-[9px] font-mono-num font-bold text-[#6ee7b7] leading-tight"
+                          className="absolute bottom-0.5 inset-x-0.5 flex items-center justify-center gap-0.5 px-0.5 rounded-[2px] bg-[#040c18]/88 text-[8px] font-mono-num font-bold leading-tight"
                         >
-                          {fishWeightStr}
+                          <span
+                            data-testid={`fish-slot-size-${slot.fishInstanceId ?? slot.itemId}`}
+                            className={`px-0.5 rounded-[2px] border text-[7px] font-bold leading-none ${fishSizeBadge.badgeClass}`}
+                          >
+                            {fishSizeBadge.code}
+                          </span>
+                          <span className="text-[#6ee7b7] truncate">{fishWeightStr}</span>
                         </span>
                       )}
                       {isStackable && (
@@ -3890,6 +4094,8 @@ export const GameHud: React.FC<GameHudProps> = ({
               inWorld={true}
               worldName={worldName}
               coords={coords}
+              inventory={inventory}
+              equipped={equipped}
               adminWorldEdit={adminWorldEdit}
               adminBrushItemId={adminBrushItemId}
               onToggleAdminWorldEdit={onToggleAdminWorldEdit}
@@ -3915,6 +4121,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       {mode === 'paused' && (
         <PauseMenuModal
           worldName={worldName}
+          ownedWorldName={ownedWorldName}
           playerId={playerId}
           playerName={playerName}
           worldOwner={worldOwner}
@@ -3951,6 +4158,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           onEquipWearable={onEquipWearable}
           onFriendAction={onFriendAction}
           onJoinWorld={onJoinWorld}
+          onEnterMyWorld={onEnterMyWorld}
           onTogglePanelView={() => setShowPanelView((v) => !v)}
           onToggleTouch={onToggleTouch}
           onToggleMute={onToggleMute}
@@ -3976,6 +4184,26 @@ export const GameHud: React.FC<GameHudProps> = ({
             type="button"
             data-testid="vaultbox-placement-cancel"
             onClick={() => onCancelWorldCoreVaultboxPlacement?.()}
+            className="pixel-btn pixel-btn-danger !py-1 !px-2.5 !text-[10px] shrink-0"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {/* WorldCore Lv.10 Fish Archive Interactive Placement Prompt */}
+      {fishArchivePlacementActive && (
+        <div
+          data-testid="fish-archive-placement-banner"
+          className="pointer-events-auto fixed top-16 left-1/2 -translate-x-1/2 z-30 pixel-box px-3.5 py-2 flex items-center gap-3 !border-[#22d3ee] shadow-lg"
+        >
+          <span className="text-xs font-bold text-[#67e8f9]">
+            Tap any highlighted cyan tile within 5 tiles of WorldCore to place Fish Archive
+          </span>
+          <button
+            type="button"
+            data-testid="fish-archive-placement-cancel"
+            onClick={() => onCancelWorldCoreFishArchivePlacement?.()}
             className="pixel-btn pixel-btn-danger !py-1 !px-2.5 !text-[10px] shrink-0"
           >
             Cancel

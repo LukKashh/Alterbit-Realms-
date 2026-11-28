@@ -1,7 +1,10 @@
 import type {
   AreaLockRecord,
   AtmMachineRecord,
+  DisplayBlockRecord,
   DoorLinkRecord,
+  FishArchiveRecord,
+  GuestbookRecord,
   ShareLockRecord,
   BfgCollectorRecord,
   FurnaceRecord,
@@ -14,7 +17,7 @@ import type {
   WorldState,
 } from './worldGen.ts';
 import type { EquippedWearables } from './pixelArt.ts';
-import type { BuffType, PlayerStatKey } from './catalog.ts';
+import type { BuffType, PlayerStatKey, WorldSceneryTheme } from './catalog.ts';
 import type { GameConfig } from './config.ts';
 import type { FluidDelta, LiquidPoolInfo } from './fluids.ts';
 import type {
@@ -248,6 +251,7 @@ export interface AuthUserProfile {
   unclaimedWl: number;
   hasClaimedStarterLootbox?: boolean;
   maxInventorySlots?: number;
+  ownedWorldName?: string | null;
 }
 
 export interface PublicPlayerProfile {
@@ -348,6 +352,7 @@ export type ClientMessagePayload =
       type: 'admin_action';
       action:
         | 'grant_item'
+        | 'set_rod_quality'
         | 'grant_gems'
         | 'clear_inventory'
         | 'delete_inventory_slot'
@@ -364,6 +369,7 @@ export type ClientMessagePayload =
       gems?: number;
       slotIndex?: number;
       rodInstanceId?: string;
+      rodHandlingQuality?: RodHandlingQualityLevel;
       fishInstanceId?: string;
       tx?: number;
       ty?: number;
@@ -399,6 +405,8 @@ export type ClientMessagePayload =
   | { type: 'claim_matteragen'; tx: number; ty: number }
   | { type: 'unlock_worldcore_furnace' }
   | { type: 'unlock_worldcore_vaultbox'; tx: number; ty: number }
+  | { type: 'place_worldcore_fish_archive'; tx: number; ty: number }
+  | { type: 'apply_shifter_orb'; tx: number; ty: number; orbItemId: number }
   | { type: 'inspect_player'; targetPlayerId: string }
   | {
       type: 'trash_inventory_item';
@@ -426,6 +434,35 @@ export type ClientMessagePayload =
       invIndex?: number;
       rodInstanceId?: string;
       fishInstanceId?: string;
+    }
+  | {
+      type: 'configure_display_block';
+      tx: number;
+      ty: number;
+      action: 'store' | 'withdraw';
+      itemId?: number;
+      invIndex?: number;
+      rodInstanceId?: string;
+      fishInstanceId?: string;
+    }
+  | {
+      type: 'configure_guestbook';
+      tx: number;
+      ty: number;
+      action: 'post' | 'edit_title' | 'delete_entry' | 'wipe';
+      message?: string;
+      text?: string;
+      title?: string;
+      entryId?: string;
+    }
+  | {
+      type: 'configure_fish_archive';
+      tx: number;
+      ty: number;
+      action: 'deposit' | 'deposit_all' | 'withdraw';
+      itemId?: number;
+      fishInstanceId?: string;
+      invIndex?: number;
     }
   | { type: 'reel_fishing' }
   | {
@@ -514,6 +551,7 @@ export type ServerMessage =
       unclaimedWl: number;
       hasClaimedStarterLootbox?: boolean;
       maxInventorySlots?: number;
+      ownedWorldName?: string | null;
       gameConfig: GameConfig;
       exchange: ExchangeSnapshot;
       announcements?: import('./announcements.ts').GameAnnouncement[];
@@ -588,6 +626,9 @@ export type ServerMessage =
       matteragenEngine?: MatteragenRecord | null;
       atmMachine?: AtmMachineRecord | null;
       vaultbox?: VaultboxRecord | null;
+      displayBlock?: DisplayBlockRecord | null;
+      guestbook?: GuestbookRecord | null;
+      fishArchive?: FishArchiveRecord | null;
       signText?: string | null;
       doorLink?: DoorLinkRecord | null;
       revision: number;
@@ -620,10 +661,12 @@ export type ServerMessage =
       unclaimedWl: number;
       hasClaimedStarterLootbox?: boolean;
       maxInventorySlots?: number;
+      ownedWorldName?: string | null;
       notice?: string;
     }
   | { type: 'player_profile'; profile: PublicPlayerProfile }
-  | { type: 'world_xp_updated'; worldName: string; worldXp: number; worldLevel: number; coreTokens?: number; hasFurnaceExpansion?: boolean; hasVaultboxExpansion?: boolean }
+  | { type: 'world_xp_updated'; worldName: string; worldXp: number; worldLevel: number; coreTokens?: number; hasFurnaceExpansion?: boolean; hasVaultboxExpansion?: boolean; hasFishArchiveExpansion?: boolean }
+  | { type: 'world_scenery_updated'; worldName: string; sceneryTheme: WorldSceneryTheme; orbItemId?: number; appliedByName?: string }
   | { type: 'player_teleported'; tx: number; ty: number; notice?: string }
   | { type: 'chat_message'; message: ChatMessage }
   | { type: 'player_typing'; playerId: string; isTyping: boolean }

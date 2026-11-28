@@ -982,5 +982,384 @@ test('Wardrobe & Backpack partition wearables/handheld tools into separate 20-sl
   assert.ok(acct.inventory.some((s) => s.itemId === ITEM_IDS.WRENCH));
 });
 
+test('Scenic Modulator enforces personal owned-world placement, max 1 per world, and consumes Shifter Orbs to change world scenery', () => {
+  const store = new AuthoritativeWorldStore();
+  const suffix = Math.random().toString(36).slice(2, 7).toUpperCase();
+  const ownerReg = store.registerAccount({
+    email: `scenic_owner_${suffix.toLowerCase()}@test.local`,
+    username: `ScOwn_${suffix}`,
+    password: 'StrongPassword123!',
+  });
+  const guestReg = store.registerAccount({
+    email: `scenic_guest_${suffix.toLowerCase()}@test.local`,
+    username: `ScGst_${suffix}`,
+    password: 'StrongPassword123!',
+  });
+  assert.equal(ownerReg.ok && guestReg.ok, true);
+  if (!ownerReg.ok || !guestReg.ok) return;
+
+  const owner = ownerReg.account;
+  const guest = guestReg.account;
+  const ownedWorldName = `SCENIC_${suffix}`;
+
+  assert.equal(store.createOwnedWorld(owner, ownedWorldName).ok, true);
+  store.addInventory(owner, ITEM_IDS.SCENIC_MODULATOR, 2);
+  store.addInventory(owner, ITEM_IDS.SHIFTER_ORB_DEEP_SPACE, 2);
+  store.addInventory(owner, ITEM_IDS.SHIFTER_ORB_ASTEROID_RAIN, 1);
+  store.addInventory(owner, ITEM_IDS.SHIFTER_ORB_EVENT_HORIZON, 1);
+  store.addInventory(owner, ITEM_IDS.SHIFTER_ORB_BASELINE, 1);
+  store.addInventory(owner, ITEM_IDS.GP_DIRT, 5);
+  store.addInventory(guest, ITEM_IDS.SCENIC_MODULATOR, 1);
+  store.addInventory(guest, ITEM_IDS.SHIFTER_ORB_EVENT_HORIZON, 1);
+
+  // 1. Cannot place Scenic Modulator inside NEXUS (system world) or an unowned world
+  const nexusJoin = store.joinWorld(owner, 'NEXUS');
+  assert.equal(nexusJoin.ok, true);
+  if (!nexusJoin.ok) return;
+  const nTx = nexusJoin.world.state.spawnX + 1;
+  const nTy = nexusJoin.world.state.spawnY;
+  nexusJoin.world.state.fg[tileIndexIn(nexusJoin.world.state, nTx, nTy)] = ITEM_IDS.AIR;
+  const nexusPlace = store.handlePlaceTile(nexusJoin.world, owner, ITEM_IDS.SCENIC_MODULATOR, nTx, nTy);
+  assert.equal(nexusPlace.ok, false, 'Scenic Modulator must NOT be placeable inside NEXUS');
+  store.leaveWorld('NEXUS', owner.id, true);
+
+  // 2. Owner joins personal owned world and places the 1st Scenic Modulator
+  const joinedOwner = store.joinWorld(owner, ownedWorldName);
+  assert.equal(joinedOwner.ok, true);
+  if (!joinedOwner.ok) return;
+  const live = joinedOwner.world;
+  const tx1 = live.state.spawnX + 2;
+  const ty1 = live.state.spawnY;
+  const tx2 = live.state.spawnX + 3;
+  const ty2 = live.state.spawnY;
+  live.state.fg[tileIndexIn(live.state, tx1, ty1)] = ITEM_IDS.AIR;
+  live.state.fg[tileIndexIn(live.state, tx2, ty2)] = ITEM_IDS.AIR;
+  live.state.fg[tileIndexIn(live.state, tx1, ty1 + 1)] = ITEM_IDS.GP_DIRT;
+  live.state.fg[tileIndexIn(live.state, tx2, ty2 + 1)] = ITEM_IDS.GP_DIRT;
+
+  // Open public entry so guest visitor can enter and verify non-owner permissions are blocked
+  live.state.worldLock!.publicAccess = true;
+
+  // Non-owner guest cannot place inside another player's world
+  const joinedGuest = store.joinWorld(guest, ownedWorldName);
+  assert.equal(joinedGuest.ok, true);
+  if (joinedGuest.ok) {
+    const guestPlace = store.handlePlaceTile(live, guest, ITEM_IDS.SCENIC_MODULATOR, tx1, ty1);
+    assert.equal(guestPlace.ok, false, 'Non-owner must NOT be able to place Scenic Modulator');
+  }
+
+  const place1 = store.handlePlaceTile(live, owner, ITEM_IDS.SCENIC_MODULATOR, tx1, ty1);
+  assert.equal(place1.ok, true, 'Owner must be able to place 1 Scenic Modulator in personal owned world');
+  assert.equal(live.state.fg[tileIndexIn(live.state, tx1, ty1)], ITEM_IDS.SCENIC_MODULATOR);
+  assert.equal(owner.inventory.find((s) => s.itemId === ITEM_IDS.SCENIC_MODULATOR)?.qty, 1);
+
+  // 3. Strictly max 1 Scenic Modulator placed at a time in that world
+  const place2 = store.handlePlaceTile(live, owner, ITEM_IDS.SCENIC_MODULATOR, tx2, ty2);
+  assert.equal(place2.ok, false, 'Second Scenic Modulator must be rejected while one is already placed');
+  assert.equal(live.state.fg[tileIndexIn(live.state, tx2, ty2)], ITEM_IDS.AIR);
+
+  // 4. Shifter Orbs shift scenery, consume exactly 1 orb, and reject invalid/duplicate shifts without consuming
+  assert.equal(store.handleUseConsumable(owner, ITEM_IDS.SHIFTER_ORB_DEEP_SPACE).ok, false, 'Shifter Orbs must require a Scenic Modulator');
+
+  // Non-orb item rejected
+  const badItemRes = store.handleApplyShifterOrb(live, owner, tx1, ty1, ITEM_IDS.GP_DIRT);
+  assert.equal(badItemRes.ok, false);
+
+  // Unauthorized guest rejected without consuming guest orb
+  const guestShiftRes = store.handleApplyShifterOrb(live, guest, tx1, ty1, ITEM_IDS.SHIFTER_ORB_EVENT_HORIZON);
+  assert.equal(guestShiftRes.ok, false);
+  assert.equal(guest.inventory.find((s) => s.itemId === ITEM_IDS.SHIFTER_ORB_EVENT_HORIZON)?.qty, 1);
+
+  // Apply Deep Space Station orb
+  const shiftSpace = store.handleApplyShifterOrb(live, owner, tx1, ty1, ITEM_IDS.SHIFTER_ORB_DEEP_SPACE);
+  assert.equal(shiftSpace.ok, true);
+  assert.equal(live.state.sceneryTheme, 'deep_space_station');
+  assert.equal(owner.inventory.find((s) => s.itemId === ITEM_IDS.SHIFTER_ORB_DEEP_SPACE)?.qty, 1);
+
+  // Duplicate shift to same active theme is rejected without wasting the remaining orb
+  const dupSpace = store.handleApplyShifterOrb(live, owner, tx1, ty1, ITEM_IDS.SHIFTER_ORB_DEEP_SPACE);
+  assert.equal(dupSpace.ok, false);
+  assert.equal(owner.inventory.find((s) => s.itemId === ITEM_IDS.SHIFTER_ORB_DEEP_SPACE)?.qty, 1);
+
+  // Shift to Apocalyptic Asteroid Rain, Event Horizon, and back to Baseline
+  const shiftRain = store.handleApplyShifterOrb(live, owner, tx1, ty1, ITEM_IDS.SHIFTER_ORB_ASTEROID_RAIN);
+  assert.equal(shiftRain.ok, true);
+  assert.equal(live.state.sceneryTheme, 'apocalyptic_asteroid_rain');
+
+  const shiftHorizon = store.handleApplyShifterOrb(live, owner, tx1, ty1, ITEM_IDS.SHIFTER_ORB_EVENT_HORIZON);
+  assert.equal(shiftHorizon.ok, true);
+  assert.equal(live.state.sceneryTheme, 'event_horizon');
+
+  const shiftBaseline = store.handleApplyShifterOrb(live, owner, tx1, ty1, ITEM_IDS.SHIFTER_ORB_BASELINE);
+  assert.equal(shiftBaseline.ok, true);
+  assert.equal(live.state.sceneryTheme, 'baseline');
+
+  // 5. Breaking the placed Scenic Modulator frees the single-per-world slot so it can be placed at tx2, ty2
+  for (let i = 0; i < 6; i++) {
+    store['lastPunchAt'].delete(owner.id);
+    const punch = store.handlePunchTile(live, owner, tx1, ty1, ITEM_IDS.FIST);
+    if (punch.ok && punch.broken) break;
+  }
+  assert.equal(live.state.fg[tileIndexIn(live.state, tx1, ty1)], ITEM_IDS.AIR);
+  const placeAfterBreak = store.handlePlaceTile(live, owner, ITEM_IDS.SCENIC_MODULATOR, tx2, ty2);
+  assert.equal(placeAfterBreak.ok, true, 'Breaking existing Scenic Modulator must allow placing a new one');
+
+  store.leaveWorld(ownedWorldName, guest.id, true);
+  store.leaveWorld(ownedWorldName, owner.id, true);
+});
+
+test('Display Block stores/swaps/withdraws single item with metadata and blocks breaking while populated', () => {
+  const store = new AuthoritativeWorldStore();
+  const suffix = Math.random().toString(36).slice(2, 7).toUpperCase();
+  const ownerReg = store.registerAccount({
+    email: `disp_owner_${suffix.toLowerCase()}@test.local`,
+    username: `DpOwn_${suffix}`,
+    password: 'StrongPassword123!',
+  });
+  const guestReg = store.registerAccount({
+    email: `disp_guest_${suffix.toLowerCase()}@test.local`,
+    username: `DpGst_${suffix}`,
+    password: 'StrongPassword123!',
+  });
+  assert.equal(ownerReg.ok && guestReg.ok, true);
+  if (!ownerReg.ok || !guestReg.ok) return;
+
+  const owner = ownerReg.account;
+  const guest = guestReg.account;
+  const wName = `DISP_${suffix}`;
+  assert.equal(store.createOwnedWorld(owner, wName).ok, true);
+
+  store.addInventory(owner, ITEM_IDS.DISPLAY_BLOCK, 1);
+  store.addInventory(owner, ITEM_IDS.GP_RED_BRICKS, 5);
+  const fishRes = store.addFishInventorySlot(owner, ITEM_IDS.FISH_BLUEGILL, 910, 'huge', 1);
+  assert.equal(fishRes.ok, true);
+  if (!fishRes.ok) return;
+
+  const jOwner = store.joinWorld(owner, wName);
+  assert.equal(jOwner.ok, true);
+  if (!jOwner.ok) return;
+  const live = jOwner.world;
+  live.state.worldLock!.publicAccess = true;
+  const jGuest = store.joinWorld(guest, wName);
+  assert.equal(jGuest.ok, true);
+
+  const tx = live.state.spawnX + 2;
+  const ty = live.state.spawnY;
+  live.state.fg[tileIndexIn(live.state, tx, ty)] = ITEM_IDS.AIR;
+  live.state.fg[tileIndexIn(live.state, tx, ty + 1)] = ITEM_IDS.GP_DIRT;
+
+  const placeRes = store.handlePlaceTile(live, owner, ITEM_IDS.DISPLAY_BLOCK, tx, ty);
+  assert.equal(placeRes.ok, true);
+  assert.equal(live.state.fg[tileIndexIn(live.state, tx, ty)], ITEM_IDS.DISPLAY_BLOCK);
+
+  // Store trophy fish inside Display Block
+  const storeFish = store.handleConfigureDisplayBlock(live, owner, tx, ty, {
+    action: 'store',
+    itemId: ITEM_IDS.FISH_BLUEGILL,
+    fishInstanceId: fishRes.slot.fishInstanceId,
+  });
+  assert.equal(storeFish.ok, true);
+  if (storeFish.ok) {
+    assert.equal(storeFish.displayBlock.item?.itemId, ITEM_IDS.FISH_BLUEGILL);
+    assert.equal(storeFish.displayBlock.item?.fishSizeTier, 'huge');
+    assert.equal(storeFish.displayBlock.item?.fishWeightGrams, 910);
+  }
+  assert.equal(owner.inventory.some((s) => s.fishInstanceId === fishRes.slot.fishInstanceId), false);
+
+  // Guest cannot modify or withdraw from Display Block
+  const guestWithdraw = store.handleConfigureDisplayBlock(live, guest, tx, ty, { action: 'withdraw' });
+  assert.equal(guestWithdraw.ok, false);
+
+  // Breaking populated Display Block must be blocked
+  const ownerState = live.players.get(owner.id)!;
+  const breakBusy = canBreakTile(live.state, { id: owner.id, x: ownerState.x, y: ownerState.y }, tx, ty);
+  assert.equal(breakBusy.ok, false);
+
+  // Swap with 1 Red Brick -> Fish returns intact to backpack, 1 Red Brick stays displayed
+  const swapBrick = store.handleConfigureDisplayBlock(live, owner, tx, ty, {
+    action: 'store',
+    itemId: ITEM_IDS.GP_RED_BRICKS,
+  });
+  assert.equal(swapBrick.ok, true);
+  assert.equal(owner.inventory.some((s) => s.fishInstanceId === fishRes.slot.fishInstanceId), true);
+  assert.equal(owner.inventory.find((s) => s.itemId === ITEM_IDS.GP_RED_BRICKS)?.qty, 4);
+
+  // Withdraw Red Brick -> Display Block becomes breakable again
+  const withdrawBrick = store.handleConfigureDisplayBlock(live, owner, tx, ty, { action: 'withdraw' });
+  assert.equal(withdrawBrick.ok, true);
+  assert.equal(owner.inventory.find((s) => s.itemId === ITEM_IDS.GP_RED_BRICKS)?.qty, 5);
+  const breakEmpty = canBreakTile(live.state, { id: owner.id, x: live.players.get(owner.id)!.x, y: live.players.get(owner.id)!.y }, tx, ty);
+  assert.equal(breakEmpty.ok, true);
+
+  store.leaveWorld(wName, guest.id, true);
+  store.leaveWorld(wName, owner.id, true);
+});
+
+test('Guestbook allows public note posting while restricting wipe, delete, edit_title, and breaking to owner', () => {
+  const store = new AuthoritativeWorldStore();
+  const suffix = Math.random().toString(36).slice(2, 7).toUpperCase();
+  const ownerReg = store.registerAccount({
+    email: `gb_owner_${suffix.toLowerCase()}@test.local`,
+    username: `GbOwn_${suffix}`,
+    password: 'StrongPassword123!',
+  });
+  const guestReg = store.registerAccount({
+    email: `gb_guest_${suffix.toLowerCase()}@test.local`,
+    username: `GbGst_${suffix}`,
+    password: 'StrongPassword123!',
+  });
+  assert.equal(ownerReg.ok && guestReg.ok, true);
+  if (!ownerReg.ok || !guestReg.ok) return;
+
+  const owner = ownerReg.account;
+  const guest = guestReg.account;
+  const wName = `GUEST_${suffix}`;
+  assert.equal(store.createOwnedWorld(owner, wName).ok, true);
+  store.addInventory(owner, ITEM_IDS.GUESTBOOK, 1);
+
+  const jOwner = store.joinWorld(owner, wName);
+  assert.equal(jOwner.ok, true);
+  if (!jOwner.ok) return;
+  const live = jOwner.world;
+  live.state.worldLock!.publicAccess = true;
+  const jGuest = store.joinWorld(guest, wName);
+  assert.equal(jGuest.ok, true);
+
+  const tx = live.state.spawnX + 1;
+  const ty = live.state.spawnY;
+  assert.equal(store.handlePlaceTile(live, owner, ITEM_IDS.GUESTBOOK, tx, ty).ok, true);
+  assert.equal(live.state.bg[tileIndexIn(live.state, tx, ty)], ITEM_IDS.GUESTBOOK);
+
+  // Guest visitor can sign Guestbook publicly
+  const guestPost = store.handleConfigureGuestbook(live, guest, tx, ty, {
+    action: 'post',
+    message: 'Awesome cozy build!',
+  });
+  assert.equal(guestPost.ok, true);
+  if (!guestPost.ok) return;
+  assert.equal(guestPost.guestbook.entries.length, 1);
+  const entryId = guestPost.guestbook.entries[0].id;
+
+  // Guest cannot edit title, delete entry, wipe, or break Guestbook
+  assert.equal(store.handleConfigureGuestbook(live, guest, tx, ty, { action: 'edit_title', title: 'Hacked' }).ok, false);
+  assert.equal(store.handleConfigureGuestbook(live, guest, tx, ty, { action: 'delete_entry', entryId }).ok, false);
+  assert.equal(store.handleConfigureGuestbook(live, guest, tx, ty, { action: 'wipe' }).ok, false);
+  assert.equal(canBreakTile(live.state, { id: guest.id, x: live.players.get(guest.id)!.x, y: live.players.get(guest.id)!.y }, tx, ty).ok, false);
+
+  // Owner can edit title, delete entry, and wipe clean
+  const titleRes = store.handleConfigureGuestbook(live, owner, tx, ty, { action: 'edit_title', title: 'Visitor Notes' });
+  assert.equal(titleRes.ok, true);
+  if (titleRes.ok) assert.equal(titleRes.guestbook.title, 'Visitor Notes');
+
+  const delRes = store.handleConfigureGuestbook(live, owner, tx, ty, { action: 'delete_entry', entryId });
+  assert.equal(delRes.ok, true);
+  if (delRes.ok) assert.equal(delRes.guestbook.entries.length, 0);
+
+  assert.equal(store.handleConfigureGuestbook(live, guest, tx, ty, { action: 'post', message: 'Hello again' }).ok, true);
+  const wipeRes = store.handleConfigureGuestbook(live, owner, tx, ty, { action: 'wipe' });
+  assert.equal(wipeRes.ok, true);
+  if (wipeRes.ok) assert.equal(wipeRes.guestbook.entries.length, 0);
+
+  store.leaveWorld(wName, guest.id, true);
+  store.leaveWorld(wName, owner.id, true);
+});
+
+test('WorldCore Lv.10 Fish Archive requires Lv.10 and 25 Pixobytes, stores unlimited fish only, and supports deposit_all/withdraw', () => {
+  const store = new AuthoritativeWorldStore();
+  const suffix = Math.random().toString(36).slice(2, 7).toUpperCase();
+  const ownerReg = store.registerAccount({
+    email: `fa_owner_${suffix.toLowerCase()}@test.local`,
+    username: `FaOwn_${suffix}`,
+    password: 'StrongPassword123!',
+  });
+  assert.equal(ownerReg.ok, true);
+  if (!ownerReg.ok) return;
+  const owner = ownerReg.account;
+  const wName = `FISHARC_${suffix}`;
+  assert.equal(store.createOwnedWorld(owner, wName).ok, true);
+
+  const joined = store.joinWorld(owner, wName);
+  assert.equal(joined.ok, true);
+  if (!joined.ok) return;
+  const live = joined.world;
+  const coreX = live.state.worldLock!.x;
+  const coreY = live.state.worldLock!.y;
+  const targetTx = coreX + 2;
+  const targetTy = coreY - 1;
+  live.state.fg[tileIndexIn(live.state, targetTx, targetTy)] = ITEM_IDS.AIR;
+  live.state.bg[tileIndexIn(live.state, targetTx, targetTy)] = ITEM_IDS.BG_SKY;
+
+  // Blocked below World Level 10
+  owner.pixobytes = 30;
+  live.state.worldLevel = 9;
+  assert.equal(store.unlockWorldCoreFishArchive(owner, wName, targetTx, targetTy).ok, false);
+
+  // Blocked if < 25 Pixobytes
+  live.state.worldLevel = 10;
+  owner.pixobytes = 24;
+  assert.equal(store.unlockWorldCoreFishArchive(owner, wName, targetTx, targetTy).ok, false);
+
+  // Blocked outside 5-tile radius from WorldCore
+  owner.pixobytes = 30;
+  assert.equal(store.unlockWorldCoreFishArchive(owner, wName, coreX + 8, coreY).ok, false);
+
+  // Unlock succeeds at Lv.10 with 25 Pixobytes inside 5-tile radius
+  const unlockRes = store.unlockWorldCoreFishArchive(owner, wName, targetTx, targetTy);
+  assert.equal(unlockRes.ok, true);
+  assert.equal(owner.pixobytes, 5);
+  assert.equal(live.state.hasFishArchiveExpansion, true);
+  assert.equal(live.state.bg[tileIndexIn(live.state, targetTx, targetTy)], ITEM_IDS.FISH_ARCHIVE);
+
+  // Non-fish item is rejected from Fish Archive
+  store.addInventory(owner, ITEM_IDS.GP_DIRT, 10);
+  const rejectNonFish = store.handleConfigureFishArchive(live, owner, targetTx, targetTy, {
+    action: 'deposit',
+    itemId: ITEM_IDS.GP_DIRT,
+  });
+  assert.equal(rejectNonFish.ok, false);
+
+  // Deposit single fish & Deposit All across multiple species while preserving Dirt in Backpack
+  const f1 = store.addFishInventorySlot(owner, ITEM_IDS.FISH_BLUEGILL, 200, 'tiny', 1);
+  const f2 = store.addFishInventorySlot(owner, ITEM_IDS.FISH_BLUEGILL, 820, 'huge', 1);
+  const f3 = store.addFishInventorySlot(owner, ITEM_IDS.FISH_RAINBOW_TROUT, 2100, 'large', 2);
+  assert.equal(f1.ok && f2.ok && f3.ok, true);
+  if (!f1.ok || !f2.ok || !f3.ok) return;
+
+  const depSingle = store.handleConfigureFishArchive(live, owner, targetTx, targetTy, {
+    action: 'deposit',
+    itemId: ITEM_IDS.FISH_BLUEGILL,
+    fishInstanceId: f1.slot.fishInstanceId,
+  });
+  assert.equal(depSingle.ok, true);
+  if (depSingle.ok) assert.equal(depSingle.fishArchive.fishes.length, 1);
+
+  const depAll = store.handleConfigureFishArchive(live, owner, targetTx, targetTy, {
+    action: 'deposit_all',
+  });
+  assert.equal(depAll.ok, true);
+  if (depAll.ok) {
+    assert.equal(depAll.fishArchive.fishes.length, 3);
+  }
+  assert.equal(owner.inventory.find((s) => s.itemId === ITEM_IDS.GP_DIRT)?.qty, 10);
+
+  // Withdraw individual specimen restores exact weight/tier metadata
+  const withdrawRes = store.handleConfigureFishArchive(live, owner, targetTx, targetTy, {
+    action: 'withdraw',
+    fishInstanceId: f2.slot.fishInstanceId,
+  });
+  assert.equal(withdrawRes.ok, true);
+  if (withdrawRes.ok) {
+    assert.equal(withdrawRes.fishArchive.fishes.length, 2);
+  }
+  const restored = owner.inventory.find((s) => s.fishInstanceId === f2.slot.fishInstanceId);
+  assert.ok(restored);
+  assert.equal(restored?.fishSizeTier, 'huge');
+  assert.equal(restored?.fishWeightGrams, 820);
+
+  store.leaveWorld(wName, owner.id, true);
+});
+
+
+
 
 

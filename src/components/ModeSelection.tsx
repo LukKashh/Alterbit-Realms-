@@ -17,6 +17,7 @@ import { AnimatedCurrencyValue } from './AnimatedCurrencyValue.tsx';
 import {
   Compass,
   Edit3,
+  Home,
   LogOut,
   Megaphone,
   Pin,
@@ -34,6 +35,7 @@ interface ModeSelectionProps {
   role: UserRole;
   level: number;
   gems: number;
+  ownedWorldName?: string | null;
   connected: boolean;
   announcements: GameAnnouncement[];
   toastMessage?: string | null;
@@ -634,6 +636,7 @@ export const ModeSelection: React.FC<ModeSelectionProps> = ({
   role,
   level,
   gems,
+  ownedWorldName = null,
   connected,
   announcements,
   toastMessage,
@@ -851,7 +854,7 @@ export const ModeSelection: React.FC<ModeSelectionProps> = ({
               </div>
 
               <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 flex flex-col justify-between gap-3">
-                <div className="flex flex-col gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {MODES.map((mode) => (
                     <div
                       key={mode.id}
@@ -865,21 +868,21 @@ export const ModeSelection: React.FC<ModeSelectionProps> = ({
                           onEnterWorld(mode.worldName);
                         }
                       }}
-                      className="alteria-well p-3 sm:p-4 text-left transition-all duration-150 hover:border-[#38bdf8] hover:shadow-[0_0_22px_rgba(56,189,248,0.22)] cursor-pointer flex flex-col gap-3"
+                      className="alteria-well p-3 sm:p-4 text-left transition-all duration-150 hover:border-[#38bdf8] hover:shadow-[0_0_22px_rgba(56,189,248,0.22)] cursor-pointer flex flex-col justify-between gap-3"
                     >
-                      <ModeArtwork modeId={mode.id} />
-                      <div className="flex flex-col gap-1">
-                        <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <span className="alteria-font-art text-sm sm:text-lg block">
+                      <div className="flex flex-col gap-2">
+                        <ModeArtwork modeId={mode.id} />
+                        <div className="flex flex-col gap-1">
+                          <span className="alteria-font-art text-sm sm:text-base block">
                             {mode.title}
                           </span>
-                          <span className="text-[11px] sm:text-xs font-medium text-[#7dd3fc]">
+                          <span className="text-[11px] font-medium text-[#7dd3fc]">
                             {mode.detail}
                           </span>
+                          <span className="text-xs text-[#c8e1f7]">
+                            {mode.subtitle}
+                          </span>
                         </div>
-                        <span className="text-xs sm:text-sm text-[#c8e1f7]">
-                          {mode.subtitle}
-                        </span>
                       </div>
                       <button
                         type="button"
@@ -893,6 +896,72 @@ export const ModeSelection: React.FC<ModeSelectionProps> = ({
                       </button>
                     </div>
                   ))}
+
+                  {/* Direct My World Shortcut */}
+                  {(() => {
+                    const targetWorld = ownedWorldName || 'NEXUS';
+                    return (
+                      <div
+                        data-testid="mode-my-world"
+                        onClick={() => onEnterWorld(targetWorld)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            onEnterWorld(targetWorld);
+                          }
+                        }}
+                        className="alteria-well p-3 sm:p-4 text-left transition-all duration-150 hover:border-[#34d399] hover:shadow-[0_0_22px_rgba(52,211,153,0.22)] cursor-pointer flex flex-col justify-between gap-3"
+                      >
+                        <div className="flex flex-col gap-2">
+                          <div
+                            className="relative w-full h-12 sm:h-18 rounded-[8px] border-2 border-[#34d399]/55 bg-gradient-to-br from-[#06241d] via-[#0a2f3a] to-[#0b1f3d] overflow-hidden mb-1 sm:mb-2 shadow-[inset_0_1px_0_rgba(167,243,208,0.22),0_4px_14px_rgba(2,6,23,0.65)] flex items-center gap-3 px-3 sm:px-4"
+                            aria-hidden="true"
+                          >
+                            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-[8px] border border-[#6ee7b7]/60 bg-[#052e16]/75 flex items-center justify-center shrink-0">
+                              <Home className="w-5 h-5 sm:w-6 sm:h-6 text-[#6ee7b7]" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <span className="alteria-font-art text-xs sm:text-base leading-tight truncate block text-[#ecfdf5]">
+                                MY WORLD
+                              </span>
+                              <span className="alteria-subtitle-art text-[8px] sm:text-[10px] mt-0.5 truncate block !text-[#6ee7b7]">
+                                {ownedWorldName ? `SANCTUARY · ${ownedWorldName}` : 'PRIVATE WORLDCORE REALM'}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col gap-1">
+                            <span className="alteria-font-art text-sm sm:text-base block">
+                              MY WORLD
+                            </span>
+                            <span className="text-[11px] font-medium text-[#6ee7b7]">
+                              {ownedWorldName
+                                ? `Owned Sanctuary: ${ownedWorldName}`
+                                : 'Create & claim your private sanctuary'}
+                            </span>
+                            <span className="text-xs text-[#c8e1f7]">
+                              {ownedWorldName
+                                ? 'Teleport directly into your personal owned WorldCore realm.'
+                                : 'Enter NEXUS to conjure your personal WorldCore realm.'}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          data-testid="mode-my-world-enter-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onEnterWorld(targetWorld);
+                          }}
+                          className="pixel-btn pixel-btn-emerald w-full min-h-[44px] py-2.5 text-sm whitespace-nowrap"
+                        >
+                          {ownedWorldName ? `Enter ${ownedWorldName} →` : 'Open My World →'}
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <p className="text-center text-[11px] text-[#96b7d8]">

@@ -36,14 +36,23 @@ import {
   rollAtmIntervalMs,
   rollAtmGems,
   validateCatalogReferences,
+  getSceneryThemeForOrb,
+  getSceneryThemeSpec,
+  isShifterOrbItem,
   type ItemDefinition,
   type BuffType,
   type PlayerStatKey,
+  type WorldSceneryTheme,
 } from '../src/game/catalog.ts';
 import {
   clampMaxInventorySlots,
   DEFAULT_VIEW_SCALE,
+  FISH_ARCHIVE_UPGRADE_MIN_LEVEL,
+  FISH_ARCHIVE_UPGRADE_PIXOBYTES_COST,
   getNextInventoryUpgradeCost,
+  GUESTBOOK_MAX_ENTRIES,
+  GUESTBOOK_MAX_MESSAGE_LEN,
+  GUESTBOOK_MAX_TITLE_LEN,
   INVENTORY_UPGRADE_STEP,
   MAX_INVENTORY_SLOTS,
   MAX_INVENTORY_STACK,
@@ -76,6 +85,7 @@ import {
   canBreakTile,
   canEnterWorld,
   canPlaceTile,
+  canPlaceWorldCoreFishArchive,
   canPlaceWorldCoreVaultbox,
   canPlowTile,
   countStandardBackpackSlots,
@@ -106,8 +116,13 @@ import {
   generateWorld,
   NEXUS_LAYOUT_VERSION,
   VAULTBOX_SLOT_COUNT,
+  type ArchivedFishEntry,
   type BfgCollectorRecord,
+  type DisplayBlockRecord,
+  type FishArchiveRecord,
   type FurnaceRecord,
+  type GuestbookEntry,
+  type GuestbookRecord,
   type VaultboxRecord,
   type VaultboxSlot,
   type VendingMachineRecord,
@@ -151,6 +166,10 @@ import {
   appraiseFishGemValue,
   buildFishingModifiers,
   clampRodHandlingQuality,
+  handlingQualityLevelToTier,
+  handlingTierToQualityLevel,
+  ROD_HANDLING_TIER_LABELS,
+  type RodHandlingQualityLevel,
   computeAutoFloaterDepth,
   computeBaitDepthFalloff,
   FISHING_CAST_MAX_RANGE_TILES,
@@ -169,7 +188,6 @@ import {
   type FishSizeTier,
   type FishingBitePayload,
   type FishingModifiers,
-  type RodHandlingQualityLevel,
 } from '../src/game/fishing.ts';
 import {
   canManageAnnouncements,
@@ -1343,6 +1361,9 @@ export class AuthoritativeWorldStore {
     if (live.state.matteragenEngines?.[key]) delete live.state.matteragenEngines[key];
     if (live.state.atmMachines?.[key]) delete live.state.atmMachines[key];
     if (live.state.vaultboxes?.[key]) delete live.state.vaultboxes[key];
+    if (live.state.displayBlocks?.[key]) delete live.state.displayBlocks[key];
+    if (live.state.guestbooks?.[key]) delete live.state.guestbooks[key];
+    if (live.state.fishArchives?.[key]) delete live.state.fishArchives[key];
     if (live.state.seedPots?.[key]) delete live.state.seedPots[key];
     if (live.state.signs?.[key]) delete live.state.signs[key];
     if (live.state.doorLinks?.[key]) delete live.state.doorLinks[key];
@@ -1438,6 +1459,7 @@ export class AuthoritativeWorldStore {
     opts: {
       action:
         | 'grant_item'
+        | 'set_rod_quality'
         | 'grant_gems'
         | 'clear_inventory'
         | 'delete_inventory_slot'
@@ -1454,6 +1476,7 @@ export class AuthoritativeWorldStore {
       gems?: number;
       slotIndex?: number;
       rodInstanceId?: string;
+      rodHandlingQuality?: RodHandlingQualityLevel;
       fishInstanceId?: string;
       tx?: number;
       ty?: number;
@@ -1575,9 +1598,55 @@ export class AuthoritativeWorldStore {
       if (!def || itemId === ITEM_IDS.AIR) {
         return { ok: false, message: 'Invalid item selected.' };
       }
-      this.addInventory(account, itemId, qty);
+      const addRes = this.addInventoryPartial(account, itemId, qty, {
+        rodHandlingQuality: opts.rodHandlingQuality,
+      });
+      if (addRes.added <= 0) {
+        return { ok: false, message: 'No free inventory slots available.' };
+      }
       this.savePlayer(account);
-      return { ok: true, notice: `Granted ${qty}× ${def.name}.` };
+      if (def.toolKind === 'rod') {
+        const rodCfg = getRodProfile(itemId, this.gameConfig.fishing.system);
+        const grantedQuality = clampRodHandlingQuality(
+          opts.rodHandlingQuality ??
+            (rodCfg ? handlingTierToQualityLevel(rodCfg.handlingTier) : 1)
+        );
+        const tierLabel = ROD_HANDLING_TIER_LABELS[handlingQualityLevelToTier(grantedQuality)];
+        return {
+          ok: true,
+          notice: `Acquired ${addRes.added}× ${def.name} (${tierLabel}).`,
+        };
+      }
+      return { ok: true, notice: `Granted ${addRes.added}× ${def.name}.` };
+    }
+    if (opts.action === 'set_rod_quality') {
+      const nextQuality = clampRodHandlingQuality(opts.rodHandlingQuality ?? 1);
+      const rodInstanceId =
+        typeof opts.rodInstanceId === 'string' ? opts.rodInstanceId.trim() : '';
+      const targetItemId = Number(opts.itemId ?? 0);
+      let updatedCount = 0;
+      let lastRodName = 'Fishing Rod';
+      for (const slot of account.inventory) {
+        const def = getItemDef(slot.itemId);
+        if (def?.toolKind !== 'rod') continue;
+        const matchInstance = rodInstanceId.length > 0 && slot.rodInstanceId === rodInstanceId;
+        const matchItem =
+          rodInstanceId.length === 0 && targetItemId > 0 && slot.itemId === targetItemId;
+        if (matchInstance || matchItem) {
+          slot.rodHandlingQuality = nextQuality;
+          updatedCount += 1;
+          lastRodName = def.name;
+        }
+      }
+      if (updatedCount === 0) {
+        return { ok: false, message: 'Target fishing rod not found in inventory.' };
+      }
+      this.savePlayer(account);
+      const tierLabel = ROD_HANDLING_TIER_LABELS[handlingQualityLevelToTier(nextQuality)];
+      return {
+        ok: true,
+        notice: `Modified ${lastRodName} quality to ${tierLabel}.`,
+      };
     }
     if (opts.action === 'grow_all_trees') {
       if (!live) return { ok: false, message: 'Join a world to grow planted trees.' };
@@ -1845,6 +1914,9 @@ export class AuthoritativeWorldStore {
     state.matteragenEngines = state.matteragenEngines ?? {};
     state.atmMachines = state.atmMachines ?? {};
     state.vaultboxes = state.vaultboxes ?? {};
+    state.displayBlocks = state.displayBlocks ?? {};
+    state.guestbooks = state.guestbooks ?? {};
+    state.fishArchives = state.fishArchives ?? {};
     state.signs = state.signs ?? {};
     state.doorLinks = state.name === 'NEXUS' ? {} : (state.doorLinks ?? {});
     state.worldXp = Math.max(0, Math.floor(Number(state.worldXp ?? 0)));
@@ -1852,6 +1924,7 @@ export class AuthoritativeWorldStore {
     state.coreTokens = Math.max(0, Math.floor(Number(state.coreTokens ?? 0)));
     state.hasFurnaceExpansion = Boolean(state.hasFurnaceExpansion);
     state.hasVaultboxExpansion = Boolean(state.hasVaultboxExpansion);
+    state.hasFishArchiveExpansion = Boolean(state.hasFishArchiveExpansion);
     for (const vb of Object.values(state.vaultboxes)) {
       vb.slots = this.compactVaultboxSlots(vb.slots);
       const vbIdx = tileIndexIn(state, vb.x, vb.y);
@@ -1863,6 +1936,14 @@ export class AuthoritativeWorldStore {
       }
       if (vb.slots.some(Boolean)) {
         state.hasVaultboxExpansion = true;
+      }
+    }
+    for (const fa of Object.values(state.fishArchives)) {
+      if (!Array.isArray(fa.fishes)) fa.fishes = [];
+      const faIdx = tileIndexIn(state, fa.x, fa.y);
+      if (faIdx >= 0 && faIdx < state.bg.length) {
+        state.bg[faIdx] = ITEM_IDS.FISH_ARCHIVE;
+        state.hasFishArchiveExpansion = true;
       }
     }
     ensureFluidArrays(state);
@@ -2543,7 +2624,8 @@ export class AuthoritativeWorldStore {
   addInventoryPartial(
     account: PlayerAccount,
     itemId: number,
-    qty: number
+    qty: number,
+    opts?: { rodHandlingQuality?: RodHandlingQualityLevel }
   ): { added: number; remaining: number } {
     const cleanQty = Math.max(0, Math.floor(qty));
     if (cleanQty <= 0) return { added: 0, remaining: 0 };
@@ -2591,7 +2673,13 @@ export class AuthoritativeWorldStore {
               ? {
                   rodInstanceId: crypto.randomUUID(),
                   rodUpgradeLevel: 1 as const,
-                  rodHandlingQuality: 1 as const,
+                  rodHandlingQuality: clampRodHandlingQuality(
+                    opts?.rodHandlingQuality ??
+                      (() => {
+                        const rodCfg = getRodProfile(itemId, this.gameConfig.fishing.system);
+                        return rodCfg ? handlingTierToQualityLevel(rodCfg.handlingTier) : 1;
+                      })()
+                  ),
                 }
               : {}),
           });
@@ -2660,8 +2748,13 @@ export class AuthoritativeWorldStore {
     return { ok: true, slot };
   }
 
-  addInventory(account: PlayerAccount, itemId: number, qty: number): boolean {
-    return this.addInventoryPartial(account, itemId, qty).added > 0;
+  addInventory(
+    account: PlayerAccount,
+    itemId: number,
+    qty: number,
+    opts?: { rodHandlingQuality?: RodHandlingQualityLevel }
+  ): boolean {
+    return this.addInventoryPartial(account, itemId, qty, opts).added > 0;
   }
 
   trashInventoryItem(
@@ -3233,6 +3326,9 @@ export class AuthoritativeWorldStore {
       if (prevFg === ITEM_IDS.SEED_POT && live.state.seedPots) {
         delete live.state.seedPots[key];
       }
+      if (prevFg === ITEM_IDS.DISPLAY_BLOCK && live.state.displayBlocks) {
+        delete live.state.displayBlocks[key];
+      }
 
       this.enqueueFluidNeighbors(live, tx, ty);
 
@@ -3299,6 +3395,12 @@ export class AuthoritativeWorldStore {
       }
       if (prevBg === ITEM_IDS.VAULTBOX && live.state.vaultboxes?.[key]) {
         delete live.state.vaultboxes[key];
+      }
+      if (prevBg === ITEM_IDS.GUESTBOOK && live.state.guestbooks?.[key]) {
+        delete live.state.guestbooks[key];
+      }
+      if (prevBg === ITEM_IDS.FISH_ARCHIVE && live.state.fishArchives?.[key]) {
+        delete live.state.fishArchives[key];
       }
       live.state.bg[idx] = ITEM_IDS.BG_SKY;
       if (!suppressDrops) {
@@ -3868,6 +3970,17 @@ export class AuthoritativeWorldStore {
           ownerName: live.state.worldLock?.ownerName ?? account.name,
           slots: Array.from({ length: VAULTBOX_SLOT_COUNT }, () => null),
         };
+      } else if (itemId === ITEM_IDS.GUESTBOOK) {
+        live.state.guestbooks = live.state.guestbooks ?? {};
+        live.state.guestbooks[key] = {
+          x: tx,
+          y: ty,
+          ownerId: account.id,
+          ownerName: account.name,
+          title: `${account.name}'s Guestbook`,
+          entries: [],
+        };
+        notice = 'Guestbook placed! Anyone can leave a message; only you can edit or wipe it.';
       }
       if (!effectiveAdminEdit) account.stats.blocksPlaced = (account.stats.blocksPlaced ?? 0) + 1;
     } else if (check.layer === 'seed') {
@@ -3975,6 +4088,18 @@ export class AuthoritativeWorldStore {
           storedGems: 0,
         };
         notice = 'ATM Machine placed! Synthesizing 5–125 Gems (30m–1.5h cycle).';
+      } else if (itemId === ITEM_IDS.SCENIC_MODULATOR) {
+        notice = 'Scenic Modulator placed! Tap or Wrench it with a Shifter Orb to transform this world\'s scenery.';
+      } else if (itemId === ITEM_IDS.DISPLAY_BLOCK) {
+        live.state.displayBlocks = live.state.displayBlocks ?? {};
+        live.state.displayBlocks[key] = {
+          x: tx,
+          y: ty,
+          ownerId: account.id,
+          ownerName: account.name,
+          item: null,
+        };
+        notice = 'Display Block placed! Tap or Wrench it to showcase a single item inside.';
       } else if (getItemDef(itemId)?.key.includes('sign')) {
         live.state.signs = live.state.signs ?? {};
         live.state.signs[key] = `Sign by ${account.name}`;
@@ -4805,6 +4930,518 @@ export class AuthoritativeWorldStore {
     };
   }
 
+  handleConfigureDisplayBlock(
+    live: LiveWorld,
+    account: PlayerAccount,
+    tx: number,
+    ty: number,
+    opts: {
+      action: 'store' | 'withdraw';
+      itemId?: number;
+      invIndex?: number;
+      rodInstanceId?: string;
+      fishInstanceId?: string;
+    }
+  ): { ok: true; displayBlock: DisplayBlockRecord; notice: string } | { ok: false; message: string } {
+    const playerState = live.players.get(account.id);
+    if (!playerState) return { ok: false, message: 'Not in world.' };
+    if (!Number.isInteger(tx) || !Number.isInteger(ty) || !inBoundsWorld(live.state, tx, ty)) {
+      return { ok: false, message: 'Invalid Display Block coordinates.' };
+    }
+    if (!isWithinReach(playerState, tx, ty, Math.max(6, this.gameConfig.mechanics.reachTiles))) {
+      return { ok: false, message: 'Move closer to configure this Display Block.' };
+    }
+
+    const idx = tileIndexIn(live.state, tx, ty);
+    if (live.state.fg[idx] !== ITEM_IDS.DISPLAY_BLOCK) {
+      return { ok: false, message: 'No Display Block found at that location.' };
+    }
+    const key = `${tx},${ty}`;
+    live.state.displayBlocks = live.state.displayBlocks ?? {};
+    const record: DisplayBlockRecord =
+      live.state.displayBlocks[key] ?? {
+        x: tx,
+        y: ty,
+        ownerId: live.state.worldLock?.ownerId ?? account.id,
+        ownerName: live.state.worldLock?.ownerName ?? account.name,
+        item: null,
+      };
+    live.state.displayBlocks[key] = record;
+
+    const isOwner =
+      record.ownerId === account.id ||
+      live.state.worldLock?.ownerId === account.id ||
+      account.role === 'admin';
+    if (!isOwner) {
+      return {
+        ok: false,
+        message: `Locked: Only ${record.ownerName} can change what is showcased in this Display Block.`,
+      };
+    }
+
+    const returnStoredItem = (stored: VaultboxSlot): { ok: true } | { ok: false; message: string } => {
+      const sDef = getItemDef(stored.itemId);
+      const isFish = Boolean(isFishItem(stored.itemId) || stored.fishInstanceId);
+      const isUniqueGear = Boolean(sDef?.maxDurability || sDef?.toolKind === 'rod' || isFish);
+      if (isUniqueGear) {
+        const inWardrobe = isWardrobeItem(stored.itemId);
+        const curUsed = inWardrobe ? this.getWardrobeSlotCount(account) : this.getBackpackSlotCount(account);
+        const maxSlots = inWardrobe ? MAX_WARDROBE_SLOTS : this.getMaxBackpackSlots(account);
+        if (curUsed >= maxSlots) {
+          return {
+            ok: false,
+            message: `${inWardrobe ? 'Wardrobe' : 'Backpack'} is full (${maxSlots}/${maxSlots} slots)! Free a slot first.`,
+          };
+        }
+        if (isFish) {
+          const wt = Math.max(1, Math.round(stored.fishWeightGrams ?? 500));
+          account.inventory.push({
+            itemId: stored.itemId,
+            qty: 1,
+            fishInstanceId: stored.fishInstanceId || crypto.randomUUID(),
+            fishWeightGrams: wt,
+            fishSizeTier: stored.fishSizeTier ?? 'medium',
+            caughtDepth: stored.caughtDepth ?? sDef?.fishDepth ?? 1,
+            fishGemValue: getIndividualFishGemValue(
+              stored.itemId,
+              wt,
+              stored.fishGemValue,
+              this.gameConfig.fishing.system
+            ),
+          });
+        } else {
+          account.inventory.push({ ...stored, qty: 1 });
+        }
+        account.inventory = sortInventorySlots(account.inventory);
+        return { ok: true };
+      }
+
+      const addedRes = this.addInventoryPartial(account, stored.itemId, 1);
+      if (addedRes.added <= 0) {
+        return { ok: false, message: 'Inventory is full or stack limit reached.' };
+      }
+      return { ok: true };
+    };
+
+    if (opts.action === 'withdraw') {
+      if (!record.item) {
+        return { ok: false, message: 'Display Block is already empty.' };
+      }
+      const prev = record.item;
+      const ret = returnStoredItem(prev);
+      if (!ret.ok) return ret;
+      record.item = null;
+      live.state.revision += 1;
+      live.dirty = true;
+      this.saveWorld(live);
+      this.savePlayer(account);
+      const prevDef = getItemDef(prev.itemId);
+      return {
+        ok: true,
+        displayBlock: record,
+        notice: `Withdrew ${prevDef?.name ?? 'Item'} from Display Block.`,
+      };
+    }
+
+    // Store single unit inside Display Block
+    const itemId = Number(opts.itemId ?? 0);
+    if (itemId === ITEM_IDS.FIST || itemId === ITEM_IDS.WRENCH || itemId === ITEM_IDS.AIR) {
+      return { ok: false, message: 'Core tools cannot be placed in a Display Block.' };
+    }
+    const def = getItemDef(itemId);
+    if (!def) return { ok: false, message: 'Unknown item.' };
+
+    const isFish = isFishItem(itemId);
+    const isUniqueGear = Boolean(def.maxDurability || def.toolKind === 'rod' || isFish);
+    let sourceIdx = -1;
+    if (opts.fishInstanceId) {
+      sourceIdx = account.inventory.findIndex((s) => s.fishInstanceId === opts.fishInstanceId);
+    } else if (opts.rodInstanceId) {
+      sourceIdx = account.inventory.findIndex((s) => s.rodInstanceId === opts.rodInstanceId);
+    } else if (
+      typeof opts.invIndex === 'number' &&
+      opts.invIndex >= 0 &&
+      opts.invIndex < account.inventory.length &&
+      account.inventory[opts.invIndex]?.itemId === itemId
+    ) {
+      sourceIdx = opts.invIndex;
+    } else {
+      sourceIdx = account.inventory.findIndex((s) => s.itemId === itemId && s.qty > 0);
+    }
+
+    if (sourceIdx < 0 || account.inventory[sourceIdx].qty < 1) {
+      return { ok: false, message: `You do not have ${def.name} in your inventory.` };
+    }
+
+    const invBackup = account.inventory.map((s) => ({ ...s }));
+    const equippedBackup = { ...account.equipped };
+    const sourceSlot = account.inventory[sourceIdx];
+    let nextDisplaySlot: VaultboxSlot;
+
+    if (isUniqueGear) {
+      const [moved] = account.inventory.splice(sourceIdx, 1);
+      if (isFish) {
+        const wt = Math.max(1, Math.round(moved.fishWeightGrams ?? 500));
+        nextDisplaySlot = {
+          itemId: moved.itemId,
+          qty: 1,
+          fishInstanceId: moved.fishInstanceId || crypto.randomUUID(),
+          fishWeightGrams: wt,
+          fishSizeTier: moved.fishSizeTier ?? 'medium',
+          caughtDepth: moved.caughtDepth ?? def.fishDepth ?? 1,
+          fishGemValue: getIndividualFishGemValue(
+            moved.itemId,
+            wt,
+            moved.fishGemValue,
+            this.gameConfig.fishing.system
+          ),
+        };
+      } else {
+        nextDisplaySlot = { ...moved, qty: 1 };
+      }
+    } else {
+      sourceSlot.qty -= 1;
+      if (sourceSlot.qty <= 0) {
+        account.inventory.splice(sourceIdx, 1);
+      }
+      nextDisplaySlot = { itemId, qty: 1 };
+    }
+
+    if (
+      def.wearableSlot &&
+      account.equipped[def.wearableSlot] === itemId &&
+      !account.inventory.some((s) => s.itemId === itemId && s.qty > 0)
+    ) {
+      delete account.equipped[def.wearableSlot];
+    }
+
+    if (record.item) {
+      const prevRet = returnStoredItem(record.item);
+      if (!prevRet.ok) {
+        account.inventory = invBackup;
+        account.equipped = equippedBackup;
+        return prevRet;
+      }
+    }
+
+    const pState = live.players.get(account.id);
+    if (pState) pState.equipped = account.equipped;
+    account.inventory = sortInventorySlots(account.inventory);
+    record.item = nextDisplaySlot;
+    live.state.revision += 1;
+    live.dirty = true;
+    this.saveWorld(live);
+    this.savePlayer(account);
+    return {
+      ok: true,
+      displayBlock: record,
+      notice: `Now showcasing ${def.name} inside Display Block!`,
+    };
+  }
+
+  handleConfigureGuestbook(
+    live: LiveWorld,
+    account: PlayerAccount,
+    tx: number,
+    ty: number,
+    opts: {
+      action: 'post' | 'edit_title' | 'delete_entry' | 'wipe';
+      message?: string;
+      title?: string;
+      entryId?: string;
+    }
+  ): { ok: true; guestbook: GuestbookRecord; notice: string } | { ok: false; message: string } {
+    const playerState = live.players.get(account.id);
+    if (!playerState) return { ok: false, message: 'Not in world.' };
+    if (!Number.isInteger(tx) || !Number.isInteger(ty) || !inBoundsWorld(live.state, tx, ty)) {
+      return { ok: false, message: 'Invalid Guestbook coordinates.' };
+    }
+    if (!isWithinReach(playerState, tx, ty, Math.max(6, this.gameConfig.mechanics.reachTiles))) {
+      return { ok: false, message: 'Move closer to read or sign this Guestbook.' };
+    }
+
+    const idx = tileIndexIn(live.state, tx, ty);
+    if (live.state.bg[idx] !== ITEM_IDS.GUESTBOOK) {
+      return { ok: false, message: 'No Guestbook found at that location.' };
+    }
+    const key = `${tx},${ty}`;
+    live.state.guestbooks = live.state.guestbooks ?? {};
+    const board: GuestbookRecord =
+      live.state.guestbooks[key] ?? {
+        x: tx,
+        y: ty,
+        ownerId: live.state.worldLock?.ownerId ?? account.id,
+        ownerName: live.state.worldLock?.ownerName ?? account.name,
+        title: `${live.state.worldLock?.ownerName ?? account.name}'s Guestbook`,
+        entries: [],
+      };
+    live.state.guestbooks[key] = board;
+
+    const isOwner =
+      board.ownerId === account.id ||
+      live.state.worldLock?.ownerId === account.id ||
+      account.role === 'admin';
+
+    const sanitizeBoardText = (raw: unknown, maxLen: number) =>
+      String(raw ?? '')
+        .replace(/[\u0000-\u001F\u007F]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, maxLen);
+
+    if (opts.action === 'post') {
+      const cleanMessage = sanitizeBoardText(opts.message, GUESTBOOK_MAX_MESSAGE_LEN);
+      if (!cleanMessage) {
+        return { ok: false, message: 'Please write a message before posting to the Guestbook.' };
+      }
+      const entry: GuestbookEntry = {
+        id: crypto.randomUUID(),
+        authorId: account.id,
+        authorName: account.name,
+        text: cleanMessage,
+        createdAt: Date.now(),
+      };
+      board.entries = [entry, ...(board.entries ?? [])].slice(0, GUESTBOOK_MAX_ENTRIES);
+      live.state.revision += 1;
+      live.dirty = true;
+      this.saveWorld(live);
+      return {
+        ok: true,
+        guestbook: board,
+        notice: 'Signed the Guestbook!',
+      };
+    }
+
+    if (!isOwner) {
+      return {
+        ok: false,
+        message: `Only ${board.ownerName} (or the World Owner) can edit or wipe this Guestbook.`,
+      };
+    }
+
+    if (opts.action === 'edit_title') {
+      const cleanTitle = sanitizeBoardText(opts.title, GUESTBOOK_MAX_TITLE_LEN);
+      if (!cleanTitle) {
+        return { ok: false, message: 'Guestbook title cannot be empty.' };
+      }
+      board.title = cleanTitle;
+      live.state.revision += 1;
+      live.dirty = true;
+      this.saveWorld(live);
+      return {
+        ok: true,
+        guestbook: board,
+        notice: 'Guestbook title updated.',
+      };
+    }
+
+    if (opts.action === 'delete_entry') {
+      const targetId = String(opts.entryId ?? '');
+      const before = board.entries.length;
+      board.entries = board.entries.filter((e) => e.id !== targetId);
+      if (board.entries.length === before) {
+        return { ok: false, message: 'Guestbook message not found.' };
+      }
+      live.state.revision += 1;
+      live.dirty = true;
+      this.saveWorld(live);
+      return {
+        ok: true,
+        guestbook: board,
+        notice: 'Removed note from Guestbook.',
+      };
+    }
+
+    // Wipe entire board
+    board.entries = [];
+    live.state.revision += 1;
+    live.dirty = true;
+    this.saveWorld(live);
+    return {
+      ok: true,
+      guestbook: board,
+      notice: 'Guestbook wiped clean.',
+    };
+  }
+
+  handleConfigureFishArchive(
+    live: LiveWorld,
+    account: PlayerAccount,
+    tx: number,
+    ty: number,
+    opts: {
+      action: 'deposit' | 'deposit_all' | 'withdraw';
+      itemId?: number;
+      invIndex?: number;
+      fishInstanceId?: string;
+    }
+  ): { ok: true; fishArchive: FishArchiveRecord; notice: string } | { ok: false; message: string } {
+    const playerState = live.players.get(account.id);
+    if (!playerState) return { ok: false, message: 'Not in world.' };
+    if (!Number.isInteger(tx) || !Number.isInteger(ty) || !inBoundsWorld(live.state, tx, ty)) {
+      return { ok: false, message: 'Invalid Fish Archive coordinates.' };
+    }
+    if (!isWithinReach(playerState, tx, ty, Math.max(6, this.gameConfig.mechanics.reachTiles))) {
+      return { ok: false, message: 'Move closer to open this Fish Archive.' };
+    }
+
+    const idx = tileIndexIn(live.state, tx, ty);
+    if (live.state.bg[idx] !== ITEM_IDS.FISH_ARCHIVE) {
+      return { ok: false, message: 'Fish Archive not found at that location.' };
+    }
+    const key = `${tx},${ty}`;
+    const archive = live.state.fishArchives?.[key];
+    if (!archive) return { ok: false, message: 'Fish Archive record not found.' };
+
+    const effectiveOwnerId = live.state.worldLock?.ownerId ?? archive.ownerId;
+    const effectiveOwnerName = live.state.worldLock?.ownerName ?? archive.ownerName;
+    if (effectiveOwnerId !== account.id && account.role !== 'admin') {
+      return {
+        ok: false,
+        message: `Locked: Only ${effectiveOwnerName} can access this WorldCore Fish Archive.`,
+      };
+    }
+    archive.ownerId = effectiveOwnerId;
+    archive.ownerName = effectiveOwnerName;
+    if (!Array.isArray(archive.fishes)) archive.fishes = [];
+
+    if (opts.action === 'withdraw') {
+      const targetFishId = String(opts.fishInstanceId ?? '');
+      const fishIdx = archive.fishes.findIndex((f) => f.fishInstanceId === targetFishId);
+      if (fishIdx < 0) {
+        return { ok: false, message: 'Selected fish specimen is no longer in the Fish Archive.' };
+      }
+      const entry = archive.fishes[fishIdx];
+      const def = getItemDef(entry.itemId);
+      const addRes = this.addFishInventorySlot(
+        account,
+        entry.itemId,
+        entry.fishWeightGrams,
+        entry.fishSizeTier,
+        entry.caughtDepth,
+        entry.fishGemValue,
+        entry.fishInstanceId
+      );
+      if (!addRes.ok) {
+        return { ok: false, message: addRes.message };
+      }
+      archive.fishes.splice(fishIdx, 1);
+      live.state.revision += 1;
+      live.dirty = true;
+      this.saveWorld(live);
+      this.savePlayer(account);
+      return {
+        ok: true,
+        fishArchive: archive,
+        notice: `Withdrew ${def?.name ?? 'Fish'} (${formatFishWeight(entry.fishWeightGrams)}) from Fish Archive.`,
+      };
+    }
+
+    if (opts.action === 'deposit_all') {
+      const fishSlots: InventorySlot[] = [];
+      const keptSlots: InventorySlot[] = [];
+      for (const s of account.inventory) {
+        if (s.qty > 0 && isFishItem(s.itemId)) {
+          fishSlots.push(s);
+        } else {
+          keptSlots.push(s);
+        }
+      }
+      if (fishSlots.length === 0) {
+        return { ok: false, message: 'No caught fish found in your Backpack to archive.' };
+      }
+      let movedCount = 0;
+      const now = Date.now();
+      for (const s of fishSlots) {
+        const def = getItemDef(s.itemId);
+        const count = Math.max(1, Math.floor(s.qty));
+        for (let i = 0; i < count; i++) {
+          const wt = Math.max(1, Math.round(s.fishWeightGrams ?? 500));
+          const gemVal = getIndividualFishGemValue(
+            s.itemId,
+            wt,
+            s.fishGemValue,
+            this.gameConfig.fishing.system
+          );
+          archive.fishes.push({
+            fishInstanceId: i === 0 && s.fishInstanceId ? s.fishInstanceId : crypto.randomUUID(),
+            itemId: s.itemId,
+            fishWeightGrams: wt,
+            fishSizeTier: s.fishSizeTier ?? 'medium',
+            caughtDepth: s.caughtDepth ?? def?.fishDepth ?? 1,
+            fishGemValue: gemVal,
+            storedAt: now,
+          });
+          movedCount += 1;
+        }
+      }
+      account.inventory = sortInventorySlots(keptSlots);
+      live.state.revision += 1;
+      live.dirty = true;
+      this.saveWorld(live);
+      this.savePlayer(account);
+      return {
+        ok: true,
+        fishArchive: archive,
+        notice: `Archived ${movedCount} caught fish into endless Fish Archive!`,
+      };
+    }
+
+    // Deposit single fish
+    let invIdx = -1;
+    if (opts.fishInstanceId) {
+      invIdx = account.inventory.findIndex((s) => s.fishInstanceId === opts.fishInstanceId);
+    } else if (
+      typeof opts.invIndex === 'number' &&
+      opts.invIndex >= 0 &&
+      opts.invIndex < account.inventory.length
+    ) {
+      invIdx = opts.invIndex;
+    } else if (opts.itemId) {
+      invIdx = account.inventory.findIndex((s) => s.itemId === opts.itemId && s.qty > 0);
+    }
+    if (invIdx < 0 || account.inventory[invIdx].qty < 1) {
+      return { ok: false, message: 'Fish not found in your Backpack.' };
+    }
+    const targetSlot = account.inventory[invIdx];
+    if (!isFishItem(targetSlot.itemId)) {
+      return { ok: false, message: 'Only caught fish can be stored in the Fish Archive.' };
+    }
+    const def = getItemDef(targetSlot.itemId);
+    const wt = Math.max(1, Math.round(targetSlot.fishWeightGrams ?? 500));
+    const archived: ArchivedFishEntry = {
+      fishInstanceId: targetSlot.fishInstanceId || crypto.randomUUID(),
+      itemId: targetSlot.itemId,
+      fishWeightGrams: wt,
+      fishSizeTier: targetSlot.fishSizeTier ?? 'medium',
+      caughtDepth: targetSlot.caughtDepth ?? def?.fishDepth ?? 1,
+      fishGemValue: getIndividualFishGemValue(
+        targetSlot.itemId,
+        wt,
+        targetSlot.fishGemValue,
+        this.gameConfig.fishing.system
+      ),
+      storedAt: Date.now(),
+    };
+    if (targetSlot.qty > 1) {
+      targetSlot.qty -= 1;
+      targetSlot.fishInstanceId = crypto.randomUUID();
+    } else {
+      account.inventory.splice(invIdx, 1);
+    }
+    archive.fishes.push(archived);
+    account.inventory = sortInventorySlots(account.inventory);
+    live.state.revision += 1;
+    live.dirty = true;
+    this.saveWorld(live);
+    this.savePlayer(account);
+    return {
+      ok: true,
+      fishArchive: archive,
+      notice: `Archived ${def?.name ?? 'Fish'} (${formatFishWeight(archived.fishWeightGrams)}) in Fish Archive.`,
+    };
+  }
+
   handleUseConsumable(
     account: PlayerAccount,
     itemId: number
@@ -4839,7 +5476,86 @@ export class AuthoritativeWorldStore {
       };
     }
 
+    if (isShifterOrbItem(itemId)) {
+      return {
+        ok: false,
+        message: 'Place a Scenic Modulator in your personal owned world and tap it to apply this Shifter Orb.',
+      };
+    }
+
     return { ok: false, message: 'No effect defined for this consumable.' };
+  }
+
+  handleApplyShifterOrb(
+    live: LiveWorld,
+    account: PlayerAccount,
+    tx: number,
+    ty: number,
+    orbItemId: number
+  ):
+    | { ok: true; sceneryTheme: WorldSceneryTheme; orbItemId: number; notice: string }
+    | { ok: false; message: string } {
+    const playerState = live.players.get(account.id);
+    if (!playerState) return { ok: false, message: 'Not in world.' };
+
+    if (!Number.isInteger(tx) || !Number.isInteger(ty) || !inBoundsWorld(live.state, tx, ty)) {
+      return { ok: false, message: 'Invalid Scenic Modulator coordinates.' };
+    }
+    if (!Number.isInteger(orbItemId) || !isShifterOrbItem(orbItemId)) {
+      return { ok: false, message: 'Only Shifter Orbs can be loaded into a Scenic Modulator.' };
+    }
+    if (isSystemWorld(live.state.name) || live.state.worldKind === 'mine_shaft') {
+      return { ok: false, message: 'Scenic Modulator cannot alter system or mine worlds.' };
+    }
+    if (!isWithinReach(playerState, tx, ty, Math.max(6, this.gameConfig.mechanics.reachTiles))) {
+      return { ok: false, message: 'Move closer to operate the Scenic Modulator.' };
+    }
+
+    const idx = tileIndexIn(live.state, tx, ty);
+    if (live.state.fg[idx] !== ITEM_IDS.SCENIC_MODULATOR) {
+      return { ok: false, message: 'No Scenic Modulator found at that tile.' };
+    }
+
+    const isOwner = Boolean(live.state.worldLock && live.state.worldLock.ownerId === account.id);
+    const hasInteract = isOwner || hasEditPermission(live.state, account.id, tx, ty, 'interact');
+    if (!hasInteract) {
+      return { ok: false, message: 'Only the world owner or authorized editors can operate this Scenic Modulator.' };
+    }
+
+    const targetTheme = getSceneryThemeForOrb(orbItemId);
+    if (!targetTheme) {
+      return { ok: false, message: 'Unsupported Shifter Orb theme.' };
+    }
+
+    const currentTheme: WorldSceneryTheme = live.state.sceneryTheme ?? 'baseline';
+    if (currentTheme === targetTheme) {
+      const spec = getSceneryThemeSpec(targetTheme);
+      return {
+        ok: false,
+        message: `World scenery is already set to ${spec.name}. No Shifter Orb consumed.`,
+      };
+    }
+
+    if (!this.consumeInventory(account, orbItemId, 1)) {
+      const orbDef = getItemDef(orbItemId);
+      return {
+        ok: false,
+        message: `You need at least 1× ${orbDef?.name ?? 'Shifter Orb'} in your inventory.`,
+      };
+    }
+
+    live.state.sceneryTheme = targetTheme;
+    live.state.revision += 1;
+    this.scheduleWorldSave(live);
+    this.savePlayer(account);
+
+    const spec = getSceneryThemeSpec(targetTheme);
+    return {
+      ok: true,
+      sceneryTheme: targetTheme,
+      orbItemId,
+      notice: `World scenery shifted to ${spec.name}! 1× ${getItemDef(orbItemId)?.name ?? 'Shifter Orb'} consumed.`,
+    };
   }
 
   
@@ -5652,6 +6368,78 @@ export class AuthoritativeWorldStore {
       tx: ptx,
       ty: pty,
       notice: `WorldCore Vaultbox placed at (${ptx}, ${pty})! Use Tinker Wrench to manage storage.`,
+    };
+  }
+
+  unlockWorldCoreFishArchive(
+    account: PlayerAccount,
+    worldName: string,
+    tx: number,
+    ty: number
+  ):
+    | {
+        ok: true;
+        tx: number;
+        ty: number;
+        notice: string;
+      }
+    | { ok: false; message: string } {
+    const live = this.worlds.get(worldName);
+    if (!live) return { ok: false, message: 'World not found.' };
+    if (!live.state.worldLock || isSystemWorld(live.state.name) || live.state.worldKind === 'mine_shaft') {
+      return { ok: false, message: 'WorldCore Fish Archive expansion requires an owned standard world.' };
+    }
+    if (live.state.worldLock.ownerId !== account.id && account.role !== 'admin') {
+      return { ok: false, message: 'Only the World Owner can unlock WorldCore expansions.' };
+    }
+    const worldLevel = Math.max(1, Math.floor(Number(live.state.worldLevel ?? 1)));
+    if (worldLevel < FISH_ARCHIVE_UPGRADE_MIN_LEVEL) {
+      return { ok: false, message: `WorldCore Fish Archive unlocks at World Level ${FISH_ARCHIVE_UPGRADE_MIN_LEVEL}.` };
+    }
+    if (live.state.hasFishArchiveExpansion) {
+      return { ok: false, message: 'Fish Archive Expansion is already placed in this world.' };
+    }
+
+    const curPx = Math.max(0, Math.floor(Number(account.pixobytes ?? 0)));
+    if (curPx < FISH_ARCHIVE_UPGRADE_PIXOBYTES_COST) {
+      return {
+        ok: false,
+        message: `Need ${FISH_ARCHIVE_UPGRADE_PIXOBYTES_COST} Pixobytes (you have ${curPx}).`,
+      };
+    }
+
+    const ptx = Math.floor(Number(tx));
+    const pty = Math.floor(Number(ty));
+    const placementCheck = canPlaceWorldCoreFishArchive(live.state, ptx, pty);
+    if (!placementCheck.ok) {
+      return { ok: false, message: placementCheck.reason ?? 'Invalid Fish Archive placement tile.' };
+    }
+
+    const aIdx = tileIndexIn(live.state, ptx, pty);
+    const aKey = `${ptx},${pty}`;
+
+    account.pixobytes = curPx - FISH_ARCHIVE_UPGRADE_PIXOBYTES_COST;
+    live.state.hasFishArchiveExpansion = true;
+    live.state.fg[aIdx] = ITEM_IDS.AIR;
+    if (live.state.plants[aKey]) delete live.state.plants[aKey];
+    live.state.bg[aIdx] = ITEM_IDS.FISH_ARCHIVE;
+    live.state.fishArchives = live.state.fishArchives ?? {};
+    live.state.fishArchives[aKey] = {
+      x: ptx,
+      y: pty,
+      ownerId: live.state.worldLock.ownerId,
+      ownerName: live.state.worldLock.ownerName,
+      fishes: [],
+    };
+    live.state.revision += 1;
+    live.dirty = true;
+    this.saveWorld(live);
+    this.savePlayer(account);
+    return {
+      ok: true,
+      tx: ptx,
+      ty: pty,
+      notice: `WorldCore Fish Archive placed at (${ptx}, ${pty})! Tap or Wrench it to sort & store caught fish.`,
     };
   }
 

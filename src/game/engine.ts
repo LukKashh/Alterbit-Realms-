@@ -34,7 +34,9 @@ import {
   getEffectiveMatteragenIntervalMs,
   getItemDef,
   isCropSeed,
+  isShifterOrbItem,
   ITEM_IDS,
+  type WorldSceneryTheme,
 } from './catalog.ts';
 import {
   cloneGameConfig,
@@ -53,6 +55,7 @@ import {
   isWithinFishingCastRange,
   measureWaterColumnDepth,
   type FishingPhase,
+  type FishSizeTier,
 } from './fishing.ts';
 import { createPlayerBody, stepPlayerPhysics, type PlayerBody } from './physics.ts';
 import {
@@ -74,8 +77,10 @@ import {
 import {
   canBreakTile,
   canPlaceTile,
+  canPlaceWorldCoreFishArchive,
   canPlaceWorldCoreVaultbox,
   canPlowTile,
+  FISH_ARCHIVE_PLACEMENT_RADIUS,
   getCoveringAreaLock,
   getCoveringShareLock,
   getEntrancePortalAt,
@@ -98,7 +103,10 @@ import {
   VAULTBOX_SLOT_COUNT,
   type AreaLockRecord,
   type AtmMachineRecord,
+  type DisplayBlockRecord,
   type DoorLinkRecord,
+  type FishArchiveRecord,
+  type GuestbookRecord,
   type ShareLockRecord,
   type BfgCollectorRecord,
   type FurnaceRecord,
@@ -185,10 +193,16 @@ export interface TileInspectInfo {
   bfgCollector?: BfgCollectorRecord | null;
   isExchangeTerminal?: boolean;
   isPixobyteDigichange?: boolean;
+  isScenicModulator?: boolean;
+  sceneryTheme?: WorldSceneryTheme;
+  preselectedOrbItemId?: number | null;
   signText?: string | null;
   matteragenEngine?: MatteragenRecord | null;
   atmMachine?: AtmMachineRecord | null;
   vaultbox?: VaultboxRecord | null;
+  displayBlock?: DisplayBlockRecord | null;
+  guestbook?: GuestbookRecord | null;
+  fishArchive?: FishArchiveRecord | null;
   bgId?: number;
   isDoor?: boolean;
   isNexusDoor?: boolean;
@@ -232,6 +246,7 @@ export interface EngineCallbacks {
   onUseDoor?: (tx: number, ty: number) => void;
   onUseEntrancePortal?: () => void;
   onPlaceWorldCoreVaultbox?: (tx: number, ty: number) => void;
+  onPlaceWorldCoreFishArchive?: (tx: number, ty: number) => void;
   onInspectPlayer?: (playerId: string) => void;
   onSystemNotice?: (text: string, tone: 'info' | 'gold' | 'emerald' | 'ruby') => void;
   onContextActionChange?: (action: SmartContextAction | null) => void;
@@ -269,6 +284,26 @@ export class BlockgroveEngine {
   private selectedBaitItemId: number | null = null;
   private localFishingPhase: FishingPhase = 'IDLE_READY';
   private localFishingFishRun = false;
+  private catchRevealAnims = new Map<
+    string,
+    {
+      playerId: string;
+      itemId: number;
+      sizeTier?: FishSizeTier;
+      isInstantCatch?: boolean;
+      startWorldX: number;
+      startWorldY: number;
+      apexWorldX: number;
+      apexWorldY: number;
+      elapsedSec: number;
+      durationSec: number;
+      handoffAtSec: number;
+      handoffTriggered: boolean;
+      facing: 1 | -1;
+      trailAccumSec: number;
+      onHandoff?: (screenX: number, screenY: number) => void;
+    }
+  >();
   private typingPlayers = new Set<string>();
   private chatBubbles = new Map<string, { text: string; startedAt: number; expiresAt: number }>();
 
@@ -343,6 +378,7 @@ export class BlockgroveEngine {
   private digibitsCoinImg: HTMLImageElement | null = null;
   private lastTeleportAt = 0;
   private vaultboxPlacementMode = false;
+  private fishArchivePlacementMode = false;
   private showGhostPreview = true;
   private showReachRing = true;
   private reachRingAlpha = 0;
@@ -840,6 +876,14 @@ export class BlockgroveEngine {
     return this.vaultboxPlacementMode;
   }
 
+  public setFishArchivePlacementMode(enabled: boolean) {
+    this.fishArchivePlacementMode = enabled;
+  }
+
+  public isFishArchivePlacementMode(): boolean {
+    return this.fishArchivePlacementMode;
+  }
+
   public getPlayerZoomScale(): number {
     return this.playerZoomScale;
   }
@@ -917,6 +961,7 @@ export class BlockgroveEngine {
 
   public setFishingCast(cast: FishingCastState) {
     this.activeCasts.set(cast.playerId, cast);
+    this.catchRevealAnims.delete(cast.playerId);
   }
 
   public markFishingBite(playerId: string) {
@@ -939,6 +984,85 @@ export class BlockgroveEngine {
       this.localFishingPhase = 'IDLE_READY';
       this.localFishingFishRun = false;
     }
+  }
+
+  /**
+   * Plays the 3-stage catch animation (Player rod yank + water splash + parabolic fish leap)
+   * and fires `onHandoff(screenX, screenY)` right as the leaping fish reaches its apex so the
+   * Fish Info Catch Window can morph seamlessly out of the world sprite.
+   */
+  public triggerFishingCatchReveal(opts: {
+    playerId: string;
+    itemId: number;
+    sizeTier?: FishSizeTier;
+    isInstantCatch?: boolean;
+    onHandoff?: (screenX: number, screenY: number) => void;
+  }) {
+    const isLocal = opts.playerId === this.localPlayerId;
+    const existingCast = this.activeCasts.get(opts.playerId);
+    const rp = !isLocal ? this.remotePlayers.get(opts.playerId) : null;
+    const pX = isLocal ? this.body.x : rp ? rp.renderX : this.body.x;
+    const pY = isLocal ? this.body.y : rp ? rp.renderY : this.body.y;
+    const baseFacing: 1 | -1 = isLocal ? this.body.facing : rp ? rp.facing : 1;
+
+    const bobberTx =
+      existingCast?.bobberTx ??
+      Math.floor((pX + PLAYER_WIDTH * 0.5 + baseFacing * TILE_SIZE * 1.4) / TILE_SIZE);
+    const bobberTy =
+      existingCast?.bobberTy ?? Math.floor((pY + PLAYER_HEIGHT * 0.75) / TILE_SIZE);
+
+    this.removeFishingCast(opts.playerId);
+
+    const startWorldX = bobberTx * TILE_SIZE + TILE_SIZE * 0.5;
+    const startWorldY = bobberTy * TILE_SIZE + TILE_SIZE * 0.36;
+    const playerCenterX = pX + PLAYER_WIDTH * 0.5;
+    const facing: 1 | -1 = startWorldX >= playerCenterX ? 1 : -1;
+    if (isLocal) {
+      this.body.facing = facing;
+    }
+
+    const apexWorldX = playerCenterX * 0.65 + startWorldX * 0.35;
+    const apexWorldY = pY - 24;
+
+    const tier = opts.sizeTier;
+    const isLargeOrHuge = tier === 'large' || tier === 'huge';
+    const isHuge = tier === 'huge';
+
+    // Immediate water splash burst & droplets at bobber location
+    this.spawnRing(startWorldX, startWorldY + 4, isHuge ? 34 : 24, '#e0f2fe', 0.38);
+    this.spawnShards(
+      startWorldX,
+      startWorldY - 2,
+      isLargeOrHuge ? 14 : 9,
+      '#38bdf8',
+      '#bae6fd',
+      '#ffffff',
+      -facing
+    );
+    this.spawnSparks(startWorldX, startWorldY - 6, isLargeOrHuge ? 10 : 6, '#fde047');
+
+    if (isLocal) {
+      this.shakeTrauma = Math.min(0.32, this.shakeTrauma + (isHuge ? 0.16 : isLargeOrHuge ? 0.11 : 0.06));
+      soundEngine.jump(true);
+    }
+
+    this.catchRevealAnims.set(opts.playerId, {
+      playerId: opts.playerId,
+      itemId: opts.itemId,
+      sizeTier: opts.sizeTier,
+      isInstantCatch: opts.isInstantCatch,
+      startWorldX,
+      startWorldY,
+      apexWorldX,
+      apexWorldY,
+      elapsedSec: 0,
+      durationSec: 0.88,
+      handoffAtSec: 0.56,
+      handoffTriggered: !opts.onHandoff,
+      facing,
+      trailAccumSec: 0,
+      onHandoff: opts.onHandoff,
+    });
   }
 
   public setSelectedBaitItemId(baitItemId: number | null) {
@@ -1261,10 +1385,12 @@ export class BlockgroveEngine {
         targetCtx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
         // Interactive door / furnace renders crisp & full opacity in front of recessed backing
         sharedTileAtlas.drawTile(targetCtx, bgId, px, py, TILE_SIZE, getTileSprite);
-      } else if (bgId === ITEM_IDS.VAULTBOX) {
-        sharedTileAtlas.drawTile(targetCtx, ITEM_IDS.VAULTBOX, px, py, TILE_SIZE, getTileSprite);
+      } else if (bgId === ITEM_IDS.VAULTBOX || bgId === ITEM_IDS.FISH_ARCHIVE) {
+        sharedTileAtlas.drawTile(targetCtx, bgId, px, py, TILE_SIZE, getTileSprite);
         targetCtx.fillStyle = 'rgba(7, 13, 22, 0.12)';
         targetCtx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+      } else if (bgId === ITEM_IDS.GUESTBOOK) {
+        sharedTileAtlas.drawTile(targetCtx, ITEM_IDS.GUESTBOOK, px, py, TILE_SIZE, getTileSprite);
       } else if (isRecessedBackgroundWall(bgId)) {
         // Non-interactive background walls: universal recessed opacity + seamless neighbor joining
         const bgGroup = getTileJoinGroup(bgId, 'bg');
@@ -1366,7 +1492,8 @@ export class BlockgroveEngine {
     worldXp: number,
     worldLevel: number,
     coreTokens?: number,
-    hasVaultboxExpansion?: boolean
+    hasVaultboxExpansion?: boolean,
+    hasFishArchiveExpansion?: boolean
   ) {
     const prevLevel = this.world.worldLevel ?? 1;
     const prevTokens = this.world.coreTokens ?? 0;
@@ -1374,6 +1501,9 @@ export class BlockgroveEngine {
     this.world.worldLevel = worldLevel;
     if (typeof hasVaultboxExpansion === 'boolean') {
       this.world.hasVaultboxExpansion = hasVaultboxExpansion;
+    }
+    if (typeof hasFishArchiveExpansion === 'boolean') {
+      this.world.hasFishArchiveExpansion = hasFishArchiveExpansion;
     }
     if (typeof coreTokens === 'number') {
       this.world.coreTokens = coreTokens;
@@ -1392,6 +1522,22 @@ export class BlockgroveEngine {
       this.spawnSparks(px, py, 16, '#fde047');
       this.queuePlayerAnnouncement(`WORLD LEVEL ${worldLevel}!`, 'gold');
     }
+  }
+
+  public setWorldSceneryTheme(theme: WorldSceneryTheme) {
+    this.world.sceneryTheme = theme;
+    const px = this.body.x + PLAYER_WIDTH * 0.5;
+    const py = this.body.y + PLAYER_HEIGHT * 0.35;
+    const ringColor =
+      theme === 'deep_space_station'
+        ? '#67e8f9'
+        : theme === 'apocalyptic_asteroid_rain'
+          ? '#f97316'
+          : theme === 'event_horizon'
+            ? '#c084fc'
+            : '#38bdf8';
+    this.spawnRing(px, py, 56, ringColor, 0.55);
+    this.spawnSparks(px, py, 18, ringColor);
   }
 
   public teleportLocalPlayer(tx: number, ty: number) {
@@ -1520,6 +1666,9 @@ export class BlockgroveEngine {
     this.world.matteragenEngines = this.world.matteragenEngines ?? {};
     this.world.atmMachines = this.world.atmMachines ?? {};
     this.world.vaultboxes = this.world.vaultboxes ?? {};
+    this.world.displayBlocks = this.world.displayBlocks ?? {};
+    this.world.guestbooks = this.world.guestbooks ?? {};
+    this.world.fishArchives = this.world.fishArchives ?? {};
     this.world.doorLinks = this.world.doorLinks ?? {};
     this.world.coreTokens = this.world.coreTokens ?? 0;
     this.tileAnims.clear();
@@ -1565,6 +1714,7 @@ export class BlockgroveEngine {
       this.typingPlayers.clear();
       this.chatBubbles.clear();
       this.vaultboxPlacementMode = false;
+      this.fishArchivePlacementMode = false;
       const hasPortal = Boolean(
         getEntrancePortalAt(this.world, this.world.spawnX, this.world.spawnY)
       );
@@ -1671,7 +1821,10 @@ export class BlockgroveEngine {
     atmMachine?: AtmMachineRecord | null,
     vaultbox?: VaultboxRecord | null,
     doorLink?: DoorLinkRecord | null,
-    revision?: number
+    revision?: number,
+    displayBlock?: DisplayBlockRecord | null,
+    guestbook?: GuestbookRecord | null,
+    fishArchive?: FishArchiveRecord | null
   ) {
     if (typeof revision === 'number' && revision > (this.world.revision ?? 0)) {
       this.world.revision = revision;
@@ -1743,6 +1896,21 @@ export class BlockgroveEngine {
     if (vaultbox !== undefined) {
       if (vaultbox) this.world.vaultboxes[key] = vaultbox;
       else delete this.world.vaultboxes[key];
+    }
+    this.world.displayBlocks = this.world.displayBlocks ?? {};
+    if (displayBlock !== undefined) {
+      if (displayBlock) this.world.displayBlocks[key] = displayBlock;
+      else delete this.world.displayBlocks[key];
+    }
+    this.world.guestbooks = this.world.guestbooks ?? {};
+    if (guestbook !== undefined) {
+      if (guestbook) this.world.guestbooks[key] = guestbook;
+      else delete this.world.guestbooks[key];
+    }
+    this.world.fishArchives = this.world.fishArchives ?? {};
+    if (fishArchive !== undefined) {
+      if (fishArchive) this.world.fishArchives[key] = fishArchive;
+      else delete this.world.fishArchives[key];
     }
     this.world.signs = this.world.signs ?? {};
     if (signText !== undefined) {
@@ -2087,8 +2255,12 @@ export class BlockgroveEngine {
       fgId === ITEM_IDS.LANDLORD_NPC ||
       fgId === ITEM_IDS.GREENS_VENDOR_NPC ||
       fgId === ITEM_IDS.ATM_MACHINE ||
+      fgId === ITEM_IDS.SCENIC_MODULATOR ||
+      fgId === ITEM_IDS.DISPLAY_BLOCK ||
       fgId === ITEM_IDS.VAULTBOX ||
       bgId === ITEM_IDS.VAULTBOX ||
+      bgId === ITEM_IDS.GUESTBOOK ||
+      bgId === ITEM_IDS.FISH_ARCHIVE ||
       isMatteragen;
 
     const canEditDoor = isDoor
@@ -2139,13 +2311,19 @@ export class BlockgroveEngine {
     const stand = getMarketStandAt(this.world, tx, ty);
     const digichange = getPixobyteDigichangeAt(this.world, tx, ty);
     const isBgVaultbox = rawFgId === ITEM_IDS.AIR && bgId === ITEM_IDS.VAULTBOX;
+    const isBgFishArchive = rawFgId === ITEM_IDS.AIR && bgId === ITEM_IDS.FISH_ARCHIVE;
+    const isBgGuestbook = rawFgId === ITEM_IDS.AIR && bgId === ITEM_IDS.GUESTBOOK;
     const fgId = stand
       ? stand.itemId
       : digichange
         ? ITEM_IDS.PIXOBYTE_DIGICHANGE
         : isBgVaultbox
           ? ITEM_IDS.VAULTBOX
-          : rawFgId;
+          : isBgFishArchive
+            ? ITEM_IDS.FISH_ARCHIVE
+            : isBgGuestbook
+              ? ITEM_IDS.GUESTBOOK
+              : rawFgId;
     const fgDef = getItemDef(fgId);
     const bgDef = getItemDef(bgId);
     const hasFurnace = fgId === ITEM_IDS.STONE_FURNACE || bgId === ITEM_IDS.STONE_FURNACE;
@@ -2164,9 +2342,13 @@ export class BlockgroveEngine {
           ? 'Pixobyte Digichange'
           : isBgVaultbox
             ? 'Vaultbox'
-            : fgId === ITEM_IDS.AIR && bgId === ITEM_IDS.STONE_FURNACE
-              ? 'Stone Furnace'
-              : (fgDef?.name ?? 'Air'),
+            : isBgFishArchive
+              ? 'Fish Archive'
+              : isBgGuestbook
+                ? 'Guestbook'
+                : fgId === ITEM_IDS.AIR && bgId === ITEM_IDS.STONE_FURNACE
+                  ? 'Stone Furnace'
+                  : (fgDef?.name ?? 'Air'),
       bgName: bgDef?.name ?? 'Open Sky',
       worldLock: fgId === ITEM_IDS.WORLD_CORE ? this.world.worldLock : null,
       areaLock: getCoveringAreaLock(this.world, tx, ty),
@@ -2179,6 +2361,9 @@ export class BlockgroveEngine {
       bfgCollector: null,
       isExchangeTerminal: false,
       isPixobyteDigichange: Boolean(digichange) || fgId === ITEM_IDS.PIXOBYTE_DIGICHANGE || bgId === ITEM_IDS.PIXOBYTE_DIGICHANGE,
+      isScenicModulator: fgId === ITEM_IDS.SCENIC_MODULATOR,
+      sceneryTheme: this.world.sceneryTheme ?? 'baseline',
+      preselectedOrbItemId: isShifterOrbItem(this.selectedItemId) ? this.selectedItemId : null,
       signText: canEditSign && Boolean(CATALOG[fgId]?.key.includes('sign')) ? (this.world.signs?.[key] ?? '') : null,
       matteragenEngine:
         fgId >= ITEM_IDS.MATTERAGEN_BOTANICAL && fgId <= ITEM_IDS.MATTERAGEN_COSMIC
@@ -2186,6 +2371,31 @@ export class BlockgroveEngine {
           : null,
       atmMachine: fgId === ITEM_IDS.ATM_MACHINE ? (this.world.atmMachines?.[key] ?? null) : null,
       vaultbox: fgId === ITEM_IDS.VAULTBOX || bgId === ITEM_IDS.VAULTBOX ? (this.world.vaultboxes?.[key] ?? null) : null,
+      displayBlock:
+        fgId === ITEM_IDS.DISPLAY_BLOCK
+          ? (this.world.displayBlocks?.[key] ?? {
+              x: tx,
+              y: ty,
+              ownerId: this.world.worldLock?.ownerId ?? '',
+              ownerName: this.world.worldLock?.ownerName ?? 'Owner',
+              item: null,
+            })
+          : null,
+      guestbook:
+        bgId === ITEM_IDS.GUESTBOOK
+          ? (this.world.guestbooks?.[key] ?? {
+              x: tx,
+              y: ty,
+              ownerId: this.world.worldLock?.ownerId ?? '',
+              ownerName: this.world.worldLock?.ownerName ?? 'Owner',
+              title: 'Guestbook',
+              entries: [],
+            })
+          : null,
+      fishArchive:
+        fgId === ITEM_IDS.FISH_ARCHIVE || bgId === ITEM_IDS.FISH_ARCHIVE
+          ? (this.world.fishArchives?.[key] ?? null)
+          : null,
       bgId,
       isDoor,
       isNexusDoor: isDoor && this.world.name === 'NEXUS',
@@ -2243,6 +2453,21 @@ export class BlockgroveEngine {
       } else {
         soundEngine.uiClick();
         this.queuePlayerAnnouncement(check.reason ?? 'Select a highlighted green tile', 'ruby');
+      }
+      return;
+    }
+
+    if (this.fishArchivePlacementMode) {
+      this.punchTimer = 0.22;
+      this.mouseDown = false;
+      const check = canPlaceWorldCoreFishArchive(this.world, tx, ty);
+      if (check.ok) {
+        soundEngine.placeBlock(ITEM_IDS.FISH_ARCHIVE);
+        this.fishArchivePlacementMode = false;
+        this.callbacks.onPlaceWorldCoreFishArchive?.(tx, ty);
+      } else {
+        soundEngine.uiClick();
+        this.queuePlayerAnnouncement(check.reason ?? 'Select a highlighted cyan tile', 'ruby');
       }
       return;
     }
@@ -2322,6 +2547,9 @@ export class BlockgroveEngine {
       if (
         targetFgId === ITEM_IDS.WORLD_CORE ||
         targetHasFurnace ||
+        (targetFgId === ITEM_IDS.AIR && targetBgId === ITEM_IDS.FISH_ARCHIVE) ||
+        (targetFgId === ITEM_IDS.AIR && targetBgId === ITEM_IDS.VAULTBOX) ||
+        (targetFgId === ITEM_IDS.DISPLAY_BLOCK && Boolean(this.world.displayBlocks?.[`${tx},${ty}`]?.item)) ||
         Boolean(getMarketStandAt(this.world, tx, ty))
       ) {
         this.punchTimer = 0.25;
@@ -2332,6 +2560,18 @@ export class BlockgroveEngine {
     }
 
     if (selectedDef?.category === 'consumable') {
+      if (isShifterOrbItem(activeItemId)) {
+        if (inBoundsWorld(this.world, tx, ty) && this.world.fg[tileIndexIn(this.world, tx, ty)] === ITEM_IDS.SCENIC_MODULATOR) {
+          this.punchTimer = 0.25;
+          this.mouseDown = false;
+          this.emitInspectAt(tx, ty);
+          return;
+        }
+        this.punchTimer = 0.3;
+        this.mouseDown = false;
+        this.callbacks.onSystemNotice?.('Tap your placed Scenic Modulator block to shift world scenery with this orb.', 'info');
+        return;
+      }
       this.punchTimer = 0.4;
       soundEngine.uiClick();
       this.callbacks.onUseConsumable?.(activeItemId);
@@ -2404,12 +2644,16 @@ export class BlockgroveEngine {
         this.callbacks.onPunchTile?.(tx, ty, activeItemId, this.adminWorldEdit);
       } else if (allowSmartInteract) {
         const fgId = this.world.fg[tileIndexIn(this.world, tx, ty)];
+        const bgId = this.world.bg[tileIndexIn(this.world, tx, ty)];
         if (
           fgId === ITEM_IDS.VENDING_MACHINE ||
           fgId === ITEM_IDS.STONE_FURNACE ||
           fgId === ITEM_IDS.LANDLORD_NPC ||
           fgId === ITEM_IDS.GREENS_VENDOR_NPC ||
           fgId === ITEM_IDS.WORLD_CORE ||
+          fgId === ITEM_IDS.DISPLAY_BLOCK ||
+          bgId === ITEM_IDS.GUESTBOOK ||
+          bgId === ITEM_IDS.FISH_ARCHIVE ||
           targetHasFurnace
         ) {
           this.emitInspectAt(tx, ty);
@@ -2513,8 +2757,20 @@ export class BlockgroveEngine {
     if (fgId === ITEM_IDS.ATM_MACHINE) {
       return { tx, ty, label: 'Gem ATM', verb: 'Use', tone: 'gold', actionKind: 'inspect' };
     }
-    if (fgId === ITEM_IDS.VAULTBOX) {
+    if (fgId === ITEM_IDS.SCENIC_MODULATOR) {
+      return { tx, ty, label: 'Scenic Modulator', verb: 'Shift', tone: 'cyan', actionKind: 'inspect' };
+    }
+    if (fgId === ITEM_IDS.DISPLAY_BLOCK) {
+      return { tx, ty, label: 'Display Block', verb: 'Inspect', tone: 'cyan', actionKind: 'inspect' };
+    }
+    if (fgId === ITEM_IDS.VAULTBOX || (fgId === ITEM_IDS.AIR && bgId === ITEM_IDS.VAULTBOX)) {
       return { tx, ty, label: 'WorldCore Vaultbox', verb: 'Open', tone: 'gold', actionKind: 'inspect' };
+    }
+    if (fgId === ITEM_IDS.AIR && bgId === ITEM_IDS.FISH_ARCHIVE) {
+      return { tx, ty, label: 'Fish Archive', verb: 'Open', tone: 'cyan', actionKind: 'inspect' };
+    }
+    if (fgId === ITEM_IDS.AIR && bgId === ITEM_IDS.GUESTBOOK) {
+      return { tx, ty, label: 'Guestbook', verb: 'Sign', tone: 'emerald', actionKind: 'inspect' };
     }
     if (getMarketStandAt(this.world, tx, ty)) {
       return { tx, ty, label: 'Market Stand', verb: 'Trade', tone: 'gold', actionKind: 'inspect' };
@@ -2534,7 +2790,7 @@ export class BlockgroveEngine {
   }
 
   private updateSmartContextAction() {
-    if (this.mode !== 'playing' || this.vaultboxPlacementMode || this.portalTransition) {
+    if (this.mode !== 'playing' || this.vaultboxPlacementMode || this.fishArchivePlacementMode || this.portalTransition) {
       if (this.currentContextAction !== null) {
         this.currentContextAction = null;
         this.lastContextActionKey = '';
@@ -2878,6 +3134,7 @@ export class BlockgroveEngine {
       this.mode === 'playing' &&
       this.showReachRing &&
       !this.vaultboxPlacementMode &&
+      !this.fishArchivePlacementMode &&
       (this.mouseInCanvas || this.mouseDown || this.punchStick.active || this.touchState.punchHeld);
     const targetRingAlpha = wantReachRing ? 1 : 0;
     this.reachRingAlpha += (targetRingAlpha - this.reachRingAlpha) * Math.min(1, dt * 11);
@@ -3148,6 +3405,37 @@ export class BlockgroveEngine {
       rp.renderY += (rp.y - rp.renderY) * rDamp;
     }
 
+    // Step active fishing catch pull & water-leap animations + trigger HUD modal morph handoff
+    if (this.catchRevealAnims.size > 0) {
+      for (const [pid, anim] of this.catchRevealAnims.entries()) {
+        anim.elapsedSec += dt;
+        anim.trailAccumSec += dt;
+        if (anim.elapsedSec < anim.handoffAtSec && anim.trailAccumSec >= 0.045) {
+          anim.trailAccumSec = 0;
+          const flyT = Math.min(1, anim.elapsedSec / anim.handoffAtSec);
+          const easeT = 1 - Math.pow(1 - flyT, 3);
+          const fx = anim.startWorldX + (anim.apexWorldX - anim.startWorldX) * easeT;
+          const fy =
+            anim.startWorldY +
+            (anim.apexWorldY - anim.startWorldY) * easeT -
+            Math.sin(flyT * Math.PI) * 58;
+          this.spawnSparks(fx, fy, 2, flyT > 0.5 ? '#fde047' : '#bae6fd');
+        }
+        if (!anim.handoffTriggered && anim.elapsedSec >= anim.handoffAtSec) {
+          anim.handoffTriggered = true;
+          this.spawnRing(anim.apexWorldX, anim.apexWorldY, 32, '#fde047', 0.34);
+          this.spawnSparks(anim.apexWorldX, anim.apexWorldY, 8, '#fde047');
+          const rect = this.canvas.getBoundingClientRect();
+          const screenX = rect.left + (anim.apexWorldX - this.camX) * this.viewScale;
+          const screenY = rect.top + (anim.apexWorldY - this.camY) * this.viewScale;
+          anim.onHandoff?.(screenX, screenY);
+        }
+        if (anim.elapsedSec >= anim.durationSec) {
+          this.catchRevealAnims.delete(pid);
+        }
+      }
+    }
+
     // Direct walk-over / body-touch drop collection (no magnetic distance pull)
     const wallNow = Date.now();
     for (const drop of this.drops.values()) {
@@ -3225,8 +3513,9 @@ export class BlockgroveEngine {
       return;
     }
 
-    // 1. Biome-Aware Sky & Multi-Layer Parallax Backdrop (unscaled full viewport)
+    // 1. Custom World Scenery Modulator Theme OR Biome-Aware Sky & Multi-Layer Parallax Backdrop
     const family = this.world.worldFamily ?? 'temperate';
+    const customScenery = this.world.sceneryTheme ?? 'baseline';
     if (this.world.name === 'NEXUS') {
       // Custom NEXUS Cosmic Backdrop: Radial Hyperspace Warp Tunnel in Ultraviolet, Magenta & Ice Blue
       const nexusGrad = ctx.createLinearGradient(0, 0, 0, h);
@@ -3381,6 +3670,12 @@ export class BlockgroveEngine {
         }
       }
       ctx.restore();
+    } else if (customScenery === 'deep_space_station') {
+      this.drawDeepSpaceStationBackdrop(ctx, w, h, nowMs);
+    } else if (customScenery === 'apocalyptic_asteroid_rain') {
+      this.drawApocalypticAsteroidRainBackdrop(ctx, w, h, nowMs);
+    } else if (customScenery === 'event_horizon') {
+      this.drawEventHorizonBackdrop(ctx, w, h, nowMs);
     } else if (this.world.worldKind === 'mine_shaft' || family === 'cave_blast') {
       const caveGrad = ctx.createLinearGradient(0, 0, 0, h);
       caveGrad.addColorStop(0, '#090d16');
@@ -4007,6 +4302,69 @@ export class BlockgroveEngine {
       }
     }
 
+    if (this.world.displayBlocks) {
+      for (const db of Object.values(this.world.displayBlocks)) {
+        const idx = tileIndexIn(this.world, db.x, db.y);
+        if (this.world.fg[idx] !== ITEM_IDS.DISPLAY_BLOCK) continue;
+        const dsx = db.x * TILE_SIZE - cx;
+        const dsy = db.y * TILE_SIZE - cy;
+        if (dsx + TILE_SIZE < 0 || dsx > viewW || dsy + TILE_SIZE < 0 || dsy > viewH) continue;
+        if (db.item) {
+          const sprite = getTileSprite(db.item.itemId);
+          if (sprite) {
+            const pad = Math.round(TILE_SIZE * 0.19);
+            const innerSize = TILE_SIZE - pad * 2;
+            ctx.save();
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(sprite, dsx + pad, dsy + pad, innerSize, innerSize);
+            // Subtle glass front specular glint over displayed item
+            ctx.fillStyle = 'rgba(224, 242, 254, 0.18)';
+            ctx.fillRect(dsx + 6, dsy + 6, 3, TILE_SIZE - 14);
+            ctx.fillRect(dsx + 9, dsy + 6, 12, 2);
+            ctx.restore();
+          }
+        }
+      }
+    }
+
+    if (this.world.guestbooks) {
+      for (const gb of Object.values(this.world.guestbooks)) {
+        const idx = tileIndexIn(this.world, gb.x, gb.y);
+        if (this.world.bg[idx] !== ITEM_IDS.GUESTBOOK) continue;
+        const gsx = gb.x * TILE_SIZE - cx;
+        const gsy = gb.y * TILE_SIZE - cy;
+        if (gsx + TILE_SIZE < 0 || gsx > viewW || gsy + TILE_SIZE < 0 || gsy > viewH) continue;
+        const count = gb.entries?.length ?? 0;
+        if (count > 0) {
+          ctx.font = COSMIC_CANVAS_FONTS.mono(8, 700);
+          const tag = `${count}`;
+          const tw = ctx.measureText(tag).width;
+          ctx.fillStyle = 'rgba(14, 18, 30, 0.88)';
+          ctx.fillRect(gsx + TILE_SIZE - tw - 8, gsy + TILE_SIZE - 13, tw + 6, 11);
+          ctx.fillStyle = '#fef08a';
+          ctx.fillText(tag, gsx + TILE_SIZE - tw - 5, gsy + TILE_SIZE - 5);
+        }
+      }
+    }
+
+    if (this.world.fishArchives) {
+      for (const fa of Object.values(this.world.fishArchives)) {
+        const idx = tileIndexIn(this.world, fa.x, fa.y);
+        if (this.world.bg[idx] !== ITEM_IDS.FISH_ARCHIVE) continue;
+        const fsx = fa.x * TILE_SIZE - cx;
+        const fsy = fa.y * TILE_SIZE - cy;
+        if (fsx + TILE_SIZE < 0 || fsx > viewW || fsy + TILE_SIZE < 0 || fsy > viewH) continue;
+        const total = fa.fishes?.length ?? 0;
+        ctx.font = COSMIC_CANVAS_FONTS.mono(8, 700);
+        const tag = `${total}`;
+        const tw = ctx.measureText(tag).width;
+        ctx.fillStyle = 'rgba(7, 16, 30, 0.88)';
+        ctx.fillRect(fsx + 2, fsy + 2, tw + 6, 11);
+        ctx.fillStyle = '#67e8f9';
+        ctx.fillText(tag, fsx + 5, fsy + 10);
+      }
+    }
+
     // 5e. 1x2 Entrance Portal back vortex (behind players)
     const activePortal = getEntrancePortalAt(this.world, this.world.spawnX, this.world.spawnY);
     if (activePortal) {
@@ -4018,7 +4376,15 @@ export class BlockgroveEngine {
       ctx.fillStyle = 'rgba(6, 12, 20, 0.34)';
       ctx.fillRect(Math.round(rp.renderX - cx + 6), Math.round(rp.renderY - cy + PLAYER_HEIGHT - 3), PLAYER_WIDTH - 12, 5);
       const rpCast = this.activeCasts.get(rp.id);
-      const rpFishState: 'none' | 'hold' | 'reel' = rpCast ? (rpCast.biting ? 'reel' : 'hold') : 'none';
+      const rpReveal = this.catchRevealAnims.get(rp.id);
+      const rpYankActive = Boolean(rpReveal && rpReveal.elapsedSec < 0.56);
+      const rpFishState: 'none' | 'hold' | 'reel' | 'yank' = rpYankActive
+        ? 'yank'
+        : rpCast
+          ? rpCast.biting
+            ? 'reel'
+            : 'hold'
+          : 'none';
       const topY = this.drawCharacter(
         ctx,
         rp.renderX - cx,
@@ -4036,7 +4402,11 @@ export class BlockgroveEngine {
         rp.equipped,
         'punch',
         false,
-        rpFishState
+        rpFishState,
+        0.5,
+        undefined,
+        undefined,
+        rpReveal ? Math.min(1, rpReveal.elapsedSec / 0.56) : 0
       );
       const rpCenterX = rp.renderX + PLAYER_WIDTH * 0.5;
       const rpCenterY = rp.renderY + PLAYER_HEIGHT * 0.5;
@@ -4076,11 +4446,15 @@ export class BlockgroveEngine {
       const actionKind: 'punch' | 'mine' =
         selDef?.toolKind === 'pickaxe' || this.selectedItemId === ITEM_IDS.WRENCH ? 'mine' : 'punch';
       const localCast = this.activeCasts.get(this.localPlayerId);
-      const localFishState: 'none' | 'hold' | 'reel' = localCast
-        ? this.localFishingPhase === 'REELING' || this.localFishingPhase === 'LAND_READY' || localCast.biting
-          ? 'reel'
-          : 'hold'
-        : 'none';
+      const localReveal = this.catchRevealAnims.get(this.localPlayerId);
+      const localYankActive = Boolean(localReveal && localReveal.elapsedSec < 0.56);
+      const localFishState: 'none' | 'hold' | 'reel' | 'yank' = localYankActive
+        ? 'yank'
+        : localCast
+          ? this.localFishingPhase === 'REELING' || this.localFishingPhase === 'LAND_READY' || localCast.biting
+            ? 'reel'
+            : 'hold'
+          : 'none';
       const ptState = this.portalTransition;
       let portalVisualOffsetX = 0;
       let portalVisualScale = 1;
@@ -4128,7 +4502,8 @@ export class BlockgroveEngine {
         localFishState,
         placeProgress,
         this.actionAimX,
-        this.actionAimY
+        this.actionAimY,
+        localReveal ? Math.min(1, localReveal.elapsedSec / 0.56) : 0
       );
       ctx.restore();
 
@@ -4527,6 +4902,75 @@ export class BlockgroveEngine {
         ctx.restore();
       }
 
+      // Caught Fish Yank + Parabolic Leap + Glow Morph out of water
+      for (const anim of this.catchRevealAnims.values()) {
+        const isLocal = anim.playerId === this.localPlayerId;
+        const rp = !isLocal ? this.remotePlayers.get(anim.playerId) : null;
+        const pX = isLocal ? this.body.x : rp ? rp.renderX : anim.apexWorldX;
+        const pY = isLocal ? this.body.y : rp ? rp.renderY : anim.apexWorldY + 24;
+
+        const flyT = Math.min(1, anim.elapsedSec / anim.handoffAtSec);
+        const easeT = 1 - Math.pow(1 - flyT, 3);
+        const worldX = anim.startWorldX + (anim.apexWorldX - anim.startWorldX) * easeT;
+        const arcLift = Math.sin(flyT * Math.PI) * 58;
+        const worldY = anim.startWorldY + (anim.apexWorldY - anim.startWorldY) * easeT - arcLift;
+
+        const fishScreenX = worldX - cx;
+        const fishScreenY = worldY - cy;
+
+        ctx.save();
+        // Snapping fishing line pulled taut back to rod tip during initial yank phase
+        if (anim.elapsedSec < 0.34) {
+          const lineAlpha = Math.max(0, 1 - anim.elapsedSec / 0.34);
+          const rodTipX = pX + PLAYER_WIDTH * 0.5 + anim.facing * 12 - cx;
+          const rodTipY = pY - 6 - cy;
+          ctx.strokeStyle = `rgba(254, 240, 138, ${lineAlpha * 0.9})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(rodTipX, rodTipY);
+          ctx.quadraticCurveTo(
+            (rodTipX + fishScreenX) * 0.5,
+            (rodTipY + fishScreenY) * 0.5 - 6,
+            fishScreenX,
+            fishScreenY
+          );
+          ctx.stroke();
+        }
+
+        // Cross-fade into golden-cyan aura during modal morph handoff window
+        const postHandoff = anim.elapsedSec > anim.handoffAtSec;
+        const fadeOut = postHandoff
+          ? Math.max(0, 1 - (anim.elapsedSec - anim.handoffAtSec) / Math.max(0.05, anim.durationSec - anim.handoffAtSec))
+          : 1;
+        const visualScale = anim.isInstantCatch ? 0.85 : getFishVisualScale(anim.sizeTier);
+        const drawSize = 46 * visualScale * (0.85 + 0.35 * easeT) * (postHandoff ? 1 + (1 - fadeOut) * 0.35 : 1);
+        const flopAngle =
+          flyT < 1
+            ? Math.sin(anim.elapsedSec * 22) * 0.28 * (1 - flyT * 0.45) - 0.18 * (1 - flyT)
+            : 0;
+
+        // Luminous underwater-to-sky aura behind leaping fish
+        ctx.globalAlpha = fadeOut * 0.45;
+        ctx.fillStyle = postHandoff ? '#fde047' : '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(fishScreenX, fishScreenY, drawSize * 0.56, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Caught Fish Texture sprite scaled to exact Size Tier
+        const fishSprite = getTileSprite(anim.itemId);
+        if (fishSprite && fadeOut > 0.02) {
+          ctx.globalAlpha = fadeOut;
+          ctx.translate(fishScreenX, fishScreenY);
+          ctx.rotate(flopAngle);
+          if (anim.facing === -1) {
+            ctx.scale(-1, 1);
+          }
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(fishSprite, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+        }
+        ctx.restore();
+      }
+
       // Directional tool swing slash arc when punching/mining
       if (this.punchAnimTimer > 0) {
         const pt = 1 - Math.max(0, Math.min(1, this.punchAnimTimer / PUNCH_ANIM_DURATION));
@@ -4561,6 +5005,7 @@ export class BlockgroveEngine {
 
       const hasAimTarget =
         !this.vaultboxPlacementMode &&
+        !this.fishArchivePlacementMode &&
         (this.mouseInCanvas || this.punchStick.active || this.mouseDown);
       const aimTarget = hasAimTarget
         ? this.punchStick.active
@@ -4579,6 +5024,7 @@ export class BlockgroveEngine {
         reach,
         adminWorldEdit: this.adminWorldEdit,
         vaultboxPlacementMode: this.vaultboxPlacementMode,
+        fishArchivePlacementMode: this.fishArchivePlacementMode,
         reachRingAlpha: this.reachRingAlpha,
         showGhostPreview: this.showGhostPreview,
         activeItemId,
@@ -4643,6 +5089,34 @@ export class BlockgroveEngine {
             ctx.fillStyle = `rgba(34, 197, 94, ${0.22 * pulse})`;
             ctx.fillRect(rx + 2, ry + 2, TILE_SIZE - 4, TILE_SIZE - 4);
             ctx.strokeStyle = `rgba(74, 222, 128, ${0.95 * pulse})`;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(rx + 1.5, ry + 1.5, TILE_SIZE - 3, TILE_SIZE - 3);
+          }
+        }
+        ctx.restore();
+      }
+
+      if (this.fishArchivePlacementMode && this.world.worldLock) {
+        const coreX = this.world.worldLock.x;
+        const coreY = this.world.worldLock.y;
+        const pulse = 0.65 + Math.sin(nowMs * 0.008) * 0.25;
+        ctx.save();
+        for (
+          let hy = Math.max(0, coreY - FISH_ARCHIVE_PLACEMENT_RADIUS);
+          hy <= Math.min(wh - 1, coreY + FISH_ARCHIVE_PLACEMENT_RADIUS);
+          hy++
+        ) {
+          for (
+            let hx = Math.max(0, coreX - FISH_ARCHIVE_PLACEMENT_RADIUS);
+            hx <= Math.min(ww - 1, coreX + FISH_ARCHIVE_PLACEMENT_RADIUS);
+            hx++
+          ) {
+            if (!canPlaceWorldCoreFishArchive(this.world, hx, hy).ok) continue;
+            const rx = hx * TILE_SIZE - cx;
+            const ry = hy * TILE_SIZE - cy;
+            ctx.fillStyle = `rgba(34, 211, 238, ${0.22 * pulse})`;
+            ctx.fillRect(rx + 2, ry + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+            ctx.strokeStyle = `rgba(103, 232, 249, ${0.95 * pulse})`;
             ctx.lineWidth = 2;
             ctx.strokeRect(rx + 1.5, ry + 1.5, TILE_SIZE - 3, TILE_SIZE - 3);
           }
@@ -5833,10 +6307,11 @@ export class BlockgroveEngine {
     equipped?: EquippedWearables,
     actionKind: 'punch' | 'mine' = 'punch',
     landing = false,
-    fishingState: 'none' | 'hold' | 'reel' = 'none',
+    fishingState: 'none' | 'hold' | 'reel' | 'yank' = 'none',
     placeProgress = 0.5,
     aimX?: number,
-    aimY?: number
+    aimY?: number,
+    fishingYankProgress = 0.35
   ): number {
     const drawX = Math.round(screenX + (PLAYER_WIDTH - PLAYER_LOGICAL_W) * 0.5);
     const drawY = Math.round(screenY + PLAYER_HEIGHT - PLAYER_LOGICAL_H);
@@ -5858,6 +6333,7 @@ export class BlockgroveEngine {
       aimY,
       landing,
       fishingState,
+      fishingYankProgress,
       equipped,
     });
   }
@@ -6037,6 +6513,563 @@ export class BlockgroveEngine {
     floorGrad.addColorStop(1, 'rgba(3, 6, 18, 0.85)');
     ctx.fillStyle = floorGrad;
     ctx.fillRect(0, Math.round(h * 0.72), w, Math.round(h * 0.28) + 2);
+    ctx.restore();
+  }
+
+  /**
+   * SCENERY 2: Deep Space Observational Station
+   * View from inside a grand glass-domed Mega Space Station overlooking starfields,
+   * glowing cosmic nebulae, and a tilted spiral galaxy beyond curved observatory glass.
+   */
+  private drawDeepSpaceStationBackdrop(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    nowMs: number
+  ) {
+    const t = nowMs * 0.001;
+    ctx.save();
+
+    // 1. Deep Galactic Void Sky Gradient
+    const spaceGrad = ctx.createLinearGradient(0, 0, 0, h);
+    spaceGrad.addColorStop(0, '#020512');
+    spaceGrad.addColorStop(0.55, '#060c24');
+    spaceGrad.addColorStop(1, '#0c1636');
+    ctx.fillStyle = spaceGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // 2. Iridescent Cosmic Nebula Ribbons behind the dome glass
+    const nebDriftX = Math.sin(t * 0.14) * 24;
+    const cyanNeb = ctx.createRadialGradient(
+      w * 0.28 + nebDriftX,
+      h * 0.28,
+      12,
+      w * 0.28 + nebDriftX,
+      h * 0.28,
+      Math.max(220, w * 0.42)
+    );
+    cyanNeb.addColorStop(0, 'rgba(34, 211, 238, 0.16)');
+    cyanNeb.addColorStop(0.45, 'rgba(59, 130, 246, 0.09)');
+    cyanNeb.addColorStop(1, 'rgba(6, 12, 36, 0)');
+    ctx.fillStyle = cyanNeb;
+    ctx.fillRect(0, 0, w, h);
+
+    const violetNeb = ctx.createRadialGradient(
+      w * 0.74 - nebDriftX,
+      h * 0.42,
+      10,
+      w * 0.74 - nebDriftX,
+      h * 0.42,
+      Math.max(200, w * 0.38)
+    );
+    violetNeb.addColorStop(0, 'rgba(192, 132, 252, 0.18)');
+    violetNeb.addColorStop(0.5, 'rgba(99, 102, 241, 0.08)');
+    violetNeb.addColorStop(1, 'rgba(6, 12, 36, 0)');
+    ctx.fillStyle = violetNeb;
+    ctx.fillRect(0, 0, w, h);
+
+    // 3. Prominent Tilted Spiral Galaxy shining beyond the observation glass
+    const gx = w * 0.66;
+    const gy = h * 0.30;
+    const gScale = Math.max(58, Math.min(w, h) * 0.22);
+    ctx.save();
+    ctx.translate(gx, gy);
+    ctx.rotate(-0.34);
+
+    const coreHalo = ctx.createRadialGradient(0, 0, 2, 0, 0, gScale * 1.45);
+    coreHalo.addColorStop(0, 'rgba(254, 249, 195, 0.78)');
+    coreHalo.addColorStop(0.18, 'rgba(253, 186, 116, 0.36)');
+    coreHalo.addColorStop(0.48, 'rgba(129, 140, 248, 0.18)');
+    coreHalo.addColorStop(1, 'rgba(6, 12, 36, 0)');
+    ctx.scale(1.65, 0.62);
+    ctx.fillStyle = coreHalo;
+    ctx.beginPath();
+    ctx.arc(0, 0, gScale * 1.45, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotating spiral arm dust lanes & luminous star knots
+    for (let arm = 0; arm < 2; arm++) {
+      const armOffset = arm * Math.PI + t * 0.025;
+      for (let k = 1; k <= 18; k++) {
+        const theta = armOffset + k * 0.26;
+        const rad = (k / 18) * gScale * 1.3;
+        const px = Math.cos(theta) * rad;
+        const py = Math.sin(theta) * rad;
+        const alpha = (1 - k / 20) * 0.52;
+        ctx.fillStyle =
+          k % 2 === 0
+            ? `rgba(103, 232, 249, ${alpha.toFixed(3)})`
+            : `rgba(216, 180, 254, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, Math.max(1.5, 4.8 - k * 0.18), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    // 4. Deep-Field Twinkling Starlight & Distant Companion Galaxy Disk
+    for (let i = 0; i < 88; i++) {
+      const sx = (((i * 211 + 37) % 1009) / 1009) * w;
+      const sy = (((i * 389 + 61) % 997) / 997) * (h * 0.88);
+      const twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * (1.2 + (i % 5) * 0.35) + i * 1.3));
+      const sz = i % 11 === 0 ? 3 : i % 4 === 0 ? 2 : 1;
+      ctx.fillStyle =
+        i % 7 === 0
+          ? `rgba(165, 243, 252, ${twinkle.toFixed(3)})`
+          : i % 5 === 0
+            ? `rgba(254, 240, 138, ${(twinkle * 0.88).toFixed(3)})`
+            : `rgba(241, 245, 249, ${(twinkle * 0.9).toFixed(3)})`;
+      ctx.fillRect(Math.floor(sx), Math.floor(sy), sz, sz);
+      if (i % 15 === 0 && twinkle > 0.72) {
+        ctx.fillStyle = `rgba(224, 242, 254, ${(twinkle * 0.45).toFixed(3)})`;
+        ctx.fillRect(Math.floor(sx) - 3, Math.floor(sy) + 1, 8, 1);
+        ctx.fillRect(Math.floor(sx) + 1, Math.floor(sy) - 3, 1, 8);
+      }
+    }
+
+    // Secondary small edge-on Andromeda-like galaxy in upper left
+    ctx.save();
+    ctx.translate(w * 0.22, h * 0.20);
+    ctx.rotate(0.42);
+    const smallGal = ctx.createRadialGradient(0, 0, 1, 0, 0, 42);
+    smallGal.addColorStop(0, 'rgba(255, 251, 235, 0.7)');
+    smallGal.addColorStop(0.35, 'rgba(103, 232, 249, 0.28)');
+    smallGal.addColorStop(1, 'rgba(6, 12, 36, 0)');
+    ctx.scale(2.1, 0.45);
+    ctx.fillStyle = smallGal;
+    ctx.beginPath();
+    ctx.arc(0, 0, 42, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 5. Glass Dome Observatory Interior Framing (Mega Space Station Architecture)
+    const domeCenterX = w * 0.5;
+    const domeCenterY = h * 0.96;
+    const domeRx = Math.max(w * 0.58, 340);
+    const domeRy = Math.max(h * 0.88, 300);
+
+    // Subtle curved glass reflection sheen streaks on observatory cupola
+    const glassSheen = ctx.createLinearGradient(w * 0.18, 0, w * 0.55, h * 0.7);
+    glassSheen.addColorStop(0, 'rgba(186, 230, 253, 0.055)');
+    glassSheen.addColorStop(0.35, 'rgba(125, 211, 252, 0.015)');
+    glassSheen.addColorStop(0.55, 'rgba(186, 230, 253, 0.045)');
+    glassSheen.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = glassSheen;
+    ctx.fillRect(0, 0, w, h);
+
+    // Curved concentric latitudinal dome glass purlins
+    ctx.lineCap = 'round';
+    for (const scaleFactor of [0.58, 0.84, 1.04]) {
+      ctx.strokeStyle = 'rgba(30, 41, 59, 0.72)';
+      ctx.lineWidth = scaleFactor > 0.95 ? 8 : 5;
+      ctx.beginPath();
+      ctx.ellipse(
+        domeCenterX,
+        domeCenterY,
+        domeRx * scaleFactor,
+        domeRy * scaleFactor,
+        0,
+        Math.PI * 1.03,
+        Math.PI * 1.97
+      );
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.22)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(
+        domeCenterX,
+        domeCenterY + 2,
+        domeRx * scaleFactor,
+        domeRy * scaleFactor,
+        0,
+        Math.PI * 1.03,
+        Math.PI * 1.97
+      );
+      ctx.stroke();
+    }
+
+    // Sweeping longitudinal steel geodesic dome ribs converging toward apex keystone
+    const ribCount = 7;
+    const apexX = w * 0.5;
+    const apexY = -h * 0.06;
+    for (let r = 0; r < ribCount; r++) {
+      const frac = r / (ribCount - 1) - 0.5; // -0.5 .. +0.5
+      const endX = domeCenterX + frac * w * 1.18;
+      const ctrlX = domeCenterX + frac * w * 0.78;
+      const ctrlY = h * 0.36;
+
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.moveTo(apexX + frac * 110, apexY);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, endX, h);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(71, 85, 105, 0.65)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(apexX + frac * 110, apexY);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, endX, h);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.30)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(apexX + frac * 110 - 1, apexY);
+      ctx.quadraticCurveTo(ctrlX - 1, ctrlY, endX - 1, h);
+      ctx.stroke();
+    }
+
+    // Lower Station Mezzanine Bulkhead Sill & Soft Telemetry Beacons
+    const sillY = Math.round(h * 0.87);
+    ctx.fillStyle = '#0c1324';
+    ctx.fillRect(0, sillY, w, h - sillY);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(0, sillY, w, 6);
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.32)';
+    ctx.fillRect(0, sillY, w, 2);
+
+    const panelCols = Math.max(4, Math.ceil(w / 180));
+    for (let c = 0; c < panelCols; c++) {
+      const px = Math.round(c * (w / panelCols) + 28);
+      ctx.fillStyle = '#090e1c';
+      ctx.fillRect(px, sillY + 12, 86, Math.max(12, h - sillY - 18));
+      const pulse = 0.45 + 0.45 * Math.sin(t * 2.2 + c * 1.4);
+      ctx.fillStyle =
+        c % 2 === 0
+          ? `rgba(34, 211, 238, ${pulse.toFixed(3)})`
+          : `rgba(129, 140, 248, ${pulse.toFixed(3)})`;
+      ctx.fillRect(px + 8, sillY + 18, 12, 3);
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * SCENERY 3: Apocalyptic Asteroid Rain
+   * Scorched world in flames with molten crimson-amber atmosphere, rising fire embers,
+   * jagged volcanic silhouettes, and animated meteors streaking downward like rain.
+   */
+  private drawApocalypticAsteroidRainBackdrop(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    nowMs: number
+  ) {
+    const t = nowMs * 0.001;
+    ctx.save();
+
+    // 1. Blazing Apocalyptic Sky Gradient (Charred Ash Zenith -> Molten Fire Horizon)
+    const infernoGrad = ctx.createLinearGradient(0, 0, 0, h);
+    infernoGrad.addColorStop(0, '#0d0306');
+    infernoGrad.addColorStop(0.28, '#2b0809');
+    infernoGrad.addColorStop(0.58, '#6b1410');
+    infernoGrad.addColorStop(0.82, '#b93815');
+    infernoGrad.addColorStop(1, '#ea580c');
+    ctx.fillStyle = infernoGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // 2. Pulsing Thermal Firestorm Glow & Rolling Ash Smoke Clouds
+    const thermalPulse = 0.24 + 0.08 * Math.sin(t * 2.1);
+    const fireGlow = ctx.createRadialGradient(
+      w * 0.5,
+      h * 0.96,
+      20,
+      w * 0.5,
+      h * 0.92,
+      Math.max(w * 0.65, h * 0.65)
+    );
+    fireGlow.addColorStop(0, `rgba(253, 224, 71, ${(thermalPulse + 0.14).toFixed(3)})`);
+    fireGlow.addColorStop(0.42, `rgba(249, 115, 22, ${thermalPulse.toFixed(3)})`);
+    fireGlow.addColorStop(1, 'rgba(69, 10, 10, 0)');
+    ctx.fillStyle = fireGlow;
+    ctx.fillRect(0, 0, w, h);
+
+    // Drifting dark volcanic ash plumes
+    for (let c = 0; c < 7; c++) {
+      const cx = (((c * 240 + t * 18) % (w + 340)) - 170);
+      const cy = h * (0.14 + (c % 3) * 0.13);
+      ctx.fillStyle = 'rgba(20, 6, 8, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 120 + (c % 3) * 32, 24 + (c % 2) * 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 3. Animated Meteor & Asteroid Rain (18 blazing falling bodies across depth layers)
+    const spanW = w + h * 0.85;
+    const spanH = h + 180;
+    for (let m = 0; m < 18; m++) {
+      const depth = m % 3; // 0 = far, 1 = mid, 2 = close
+      const speed = 0.18 + depth * 0.11 + (m % 5) * 0.03;
+      const phase = (t * speed + ((m * 0.371) % 1)) % 1;
+      const startX = (((m * 173 + 41) % 997) / 997) * spanW - h * 0.2;
+      const mx = startX + phase * (h * 0.56);
+      const my = -90 + phase * spanH;
+
+      const tailLen = 58 + depth * 42 + (m % 4) * 14;
+      const tailX = mx - tailLen * 0.54;
+      const tailY = my - tailLen * 0.96;
+
+      // Fiery plasma trail
+      const trailGrad = ctx.createLinearGradient(tailX, tailY, mx, my);
+      trailGrad.addColorStop(0, 'rgba(153, 27, 27, 0)');
+      trailGrad.addColorStop(0.45, `rgba(234, 88, 12, ${(0.35 + depth * 0.16).toFixed(2)})`);
+      trailGrad.addColorStop(0.82, `rgba(251, 146, 60, ${(0.62 + depth * 0.15).toFixed(2)})`);
+      trailGrad.addColorStop(1, 'rgba(254, 249, 195, 0.96)');
+
+      ctx.strokeStyle = trailGrad;
+      ctx.lineWidth = 2 + depth * 2.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(tailX, tailY);
+      ctx.lineTo(mx, my);
+      ctx.stroke();
+
+      // Glowing outer heat sheath around asteroid head
+      const rockR = 2.6 + depth * 2.1;
+      ctx.fillStyle = `rgba(249, 115, 22, ${(0.45 + depth * 0.15).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(mx, my, rockR * 1.85, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Charred rocky asteroid core + white-hot atmospheric entry edge
+      ctx.fillStyle = '#3b1510';
+      ctx.beginPath();
+      ctx.arc(mx - rockR * 0.25, my - rockR * 0.25, rockR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(mx + rockR * 0.25, my + rockR * 0.25, rockR * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Trailing spark ember
+      if (depth >= 1) {
+        const sparkFrac = 0.35 + ((m * 19) % 4) * 0.12;
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.85)';
+        ctx.fillRect(
+          Math.round(mx - tailLen * 0.54 * sparkFrac - 1),
+          Math.round(my - tailLen * 0.96 * sparkFrac - 2),
+          2,
+          2
+        );
+      }
+    }
+
+    // 4. Jagged Volcanic Ridge & Smoldering Fire Horizons
+    ctx.fillStyle = '#1c0606';
+    const ridgeCount = Math.max(8, Math.ceil(w / 140) + 1);
+    for (let i = 0; i < ridgeCount; i++) {
+      const rx = i * 140 - 40;
+      const ry = h * (0.72 + (i % 3) * 0.045);
+      ctx.beginPath();
+      ctx.moveTo(rx - 30, h);
+      ctx.lineTo(rx + 45, ry);
+      ctx.lineTo(rx + 88, ry + 18);
+      ctx.lineTo(rx + 145, ry - 10);
+      ctx.lineTo(rx + 210, h);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Glowing horizon flame band & rising embers
+    const flameFloor = ctx.createLinearGradient(0, h * 0.82, 0, h);
+    flameFloor.addColorStop(0, 'rgba(249, 115, 22, 0)');
+    flameFloor.addColorStop(0.65, 'rgba(234, 88, 12, 0.34)');
+    flameFloor.addColorStop(1, 'rgba(251, 191, 36, 0.48)');
+    ctx.fillStyle = flameFloor;
+    ctx.fillRect(0, Math.round(h * 0.82), w, Math.round(h * 0.18) + 2);
+
+    for (let e = 0; e < 34; e++) {
+      const ep = (t * (0.22 + (e % 5) * 0.06) + e * 0.19) % 1;
+      const ex =
+        (((e * 197 + 29) % 991) / 991) * w + Math.sin(t * 2.5 + e) * 18;
+      const ey = h - ep * (h * 0.62);
+      const alpha = Math.sin(ep * Math.PI) * 0.9;
+      ctx.fillStyle =
+        e % 3 === 0
+          ? `rgba(254, 240, 138, ${alpha.toFixed(3)})`
+          : `rgba(249, 115, 22, ${alpha.toFixed(3)})`;
+      const esz = e % 4 === 0 ? 3 : 2;
+      ctx.fillRect(Math.round(ex), Math.round(ey), esz, esz);
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * SCENERY 4: Event Horizon
+   * Locked close orbital view around a gargantuan Supermassive Black Hole with
+   * relativistic photon sphere, tilted Doppler-bright accretion disk, and Einstein lensing.
+   */
+  private drawEventHorizonBackdrop(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    nowMs: number
+  ) {
+    const t = nowMs * 0.001;
+    ctx.save();
+
+    // 1. Deep Relativistic Orbital Void Gradient
+    const voidGrad = ctx.createLinearGradient(0, 0, 0, h);
+    voidGrad.addColorStop(0, '#020107');
+    voidGrad.addColorStop(0.55, '#070214');
+    voidGrad.addColorStop(1, '#120624');
+    ctx.fillStyle = voidGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // 2. Supermassive Singularity Geometry (centered slightly right/high of UI horizon)
+    const bhX = w * 0.54;
+    const bhY = h * 0.39 + Math.sin(t * 0.35) * 4;
+    const bhR = Math.max(48, Math.min(w, h) * 0.145);
+
+    // Outer Gravitational Lensing Halo
+    const outerCorona = ctx.createRadialGradient(bhX, bhY, bhR * 0.85, bhX, bhY, bhR * 4.4);
+    outerCorona.addColorStop(0, 'rgba(251, 146, 60, 0.34)');
+    outerCorona.addColorStop(0.24, 'rgba(192, 132, 252, 0.22)');
+    outerCorona.addColorStop(0.55, 'rgba(88, 28, 135, 0.12)');
+    outerCorona.addColorStop(1, 'rgba(2, 1, 7, 0)');
+    ctx.fillStyle = outerCorona;
+    ctx.fillRect(0, 0, w, h);
+
+    // 3. Gravitationally Lensed Background Starfield (warped tangentially around Einstein radius)
+    for (let i = 0; i < 92; i++) {
+      const baseSx = (((i * 233 + 17) % 1009) / 1009) * w;
+      const baseSy = (((i * 397 + 53) % 997) / 997) * h;
+      const dx = baseSx - bhX;
+      const dy = baseSy - bhY;
+      const dist = Math.hypot(dx, dy);
+      if (dist < bhR * 1.12) continue;
+
+      const lensForce = Math.min(0.65, (bhR * 1.55) / Math.max(bhR * 1.2, dist));
+      const sx = bhX + dx * (1 + lensForce * 0.24);
+      const sy = bhY + dy * (1 + lensForce * 0.24);
+      const twinkle = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(t * 1.8 + i));
+
+      if (dist < bhR * 2.55) {
+        // Warped tangential Einstein arclet near the singularity shadow
+        const angle = Math.atan2(dy, dx);
+        ctx.strokeStyle =
+          i % 3 === 0
+            ? `rgba(253, 230, 138, ${(twinkle * 0.65).toFixed(3)})`
+            : `rgba(216, 180, 254, ${(twinkle * 0.55).toFixed(3)})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(bhX, bhY, Math.hypot(sx - bhX, sy - bhY), angle - 0.06, angle + 0.06);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle =
+          i % 6 === 0
+            ? `rgba(216, 180, 254, ${twinkle.toFixed(3)})`
+            : `rgba(226, 232, 240, ${(twinkle * 0.85).toFixed(3)})`;
+        ctx.fillRect(Math.floor(sx), Math.floor(sy), i % 9 === 0 ? 2 : 1, i % 9 === 0 ? 2 : 1);
+      }
+    }
+
+    const diskTilt = -0.19;
+
+    // 4. Gravitationally Bent Rear Accretion Halo (Arches bending over top & bottom poles of shadow)
+    ctx.save();
+    ctx.translate(bhX, bhY);
+    ctx.rotate(diskTilt);
+
+    // Top lensed Einstein arch (light from rear of disk bent over the top)
+    ctx.strokeStyle = 'rgba(168, 85, 247, 0.38)';
+    ctx.lineWidth = Math.max(8, bhR * 0.24);
+    ctx.beginPath();
+    ctx.ellipse(0, -bhR * 0.10, bhR * 1.38, bhR * 1.18, 0, Math.PI, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(251, 146, 60, 0.72)';
+    ctx.lineWidth = Math.max(5, bhR * 0.14);
+    ctx.beginPath();
+    ctx.ellipse(0, -bhR * 0.08, bhR * 1.24, bhR * 1.12, 0, Math.PI, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(254, 249, 195, 0.85)';
+    ctx.lineWidth = Math.max(2, bhR * 0.05);
+    ctx.beginPath();
+    ctx.ellipse(0, -bhR * 0.06, bhR * 1.13, bhR * 1.07, 0, Math.PI, Math.PI * 2);
+    ctx.stroke();
+
+    // Bottom mirror lensed arch (underside of rear accretion disk bent underneath)
+    ctx.strokeStyle = 'rgba(234, 88, 12, 0.56)';
+    ctx.lineWidth = Math.max(4, bhR * 0.11);
+    ctx.beginPath();
+    ctx.ellipse(0, bhR * 0.08, bhR * 1.22, bhR * 1.09, 0, 0, Math.PI);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.65)';
+    ctx.lineWidth = Math.max(1.5, bhR * 0.04);
+    ctx.beginPath();
+    ctx.ellipse(0, bhR * 0.06, bhR * 1.11, bhR * 1.04, 0, 0, Math.PI);
+    ctx.stroke();
+
+    // Rear equatorial accretion ring half
+    ctx.strokeStyle = 'rgba(251, 146, 60, 0.75)';
+    ctx.lineWidth = Math.max(6, bhR * 0.18);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, bhR * 3.15, bhR * 0.42, 0, Math.PI, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // 5. Event Horizon Black Shadow & Luminous Photon Ring
+    ctx.fillStyle = '#000000';
+    ctx.beginPath();
+    ctx.arc(bhX, bhY, bhR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Thin razor-sharp Photon Sphere Edge
+    ctx.strokeStyle = 'rgba(254, 243, 199, 0.92)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(bhX, bhY, bhR + 1, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 6. Foreground Relativistic Accretion Disk (passes cleanly in FRONT of black singularity)
+    ctx.save();
+    ctx.translate(bhX, bhY);
+    ctx.rotate(diskTilt);
+
+    // Outer ultraviolet-magenta plasma dust band
+    const diskGrad = ctx.createLinearGradient(-bhR * 3.5, 0, bhR * 3.5, 0);
+    diskGrad.addColorStop(0, 'rgba(255, 251, 235, 0.95)'); // Doppler-bright approaching left limb
+    diskGrad.addColorStop(0.24, 'rgba(251, 146, 60, 0.92)');
+    diskGrad.addColorStop(0.55, 'rgba(234, 88, 12, 0.85)');
+    diskGrad.addColorStop(0.84, 'rgba(168, 85, 247, 0.72)');
+    diskGrad.addColorStop(1, 'rgba(88, 28, 135, 0.35)'); // Doppler-dimmed receding right limb
+
+    ctx.strokeStyle = diskGrad;
+    ctx.lineWidth = Math.max(10, bhR * 0.28);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, bhR * 3.35, bhR * 0.44, 0, 0, Math.PI);
+    ctx.stroke();
+
+    // Inner incandescent white-gold plasma stream
+    ctx.strokeStyle = 'rgba(254, 249, 195, 0.92)';
+    ctx.lineWidth = Math.max(3, bhR * 0.085);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, bhR * 2.55, bhR * 0.31, 0, 0.04, Math.PI - 0.04);
+    ctx.stroke();
+
+    // Orbiting plasma knots along front accretion belt
+    for (let k = 0; k < 10; k++) {
+      const orbitPhase = (t * (0.28 + (k % 3) * 0.08) + k * 0.628) % Math.PI;
+      const rx = bhR * (1.55 + (k % 4) * 0.42);
+      const ry = rx * 0.132;
+      const kx = Math.cos(orbitPhase) * rx;
+      const ky = Math.sin(orbitPhase) * ry;
+      const bright = 0.45 + 0.55 * (1 - orbitPhase / Math.PI);
+      ctx.fillStyle = `rgba(254, 240, 138, ${bright.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(kx, ky, 5, 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
     ctx.restore();
   }
 }

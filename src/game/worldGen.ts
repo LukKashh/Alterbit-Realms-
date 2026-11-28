@@ -1,5 +1,5 @@
 import { BEDROCK_ROWS, WORLD_HEIGHT, WORLD_TILE_COUNT, WORLD_WIDTH } from './constants.ts';
-import { ITEM_IDS } from './catalog.ts';
+import { ITEM_IDS, type WorldSceneryTheme } from './catalog.ts';
 
 export interface PlantedTree {
   x: number;
@@ -128,6 +128,49 @@ export interface VaultboxRecord {
   slots: (VaultboxSlot | null)[]; // Fixed 6-tile compacted world-linked storage
 }
 
+export interface DisplayBlockRecord {
+  x: number;
+  y: number;
+  ownerId: string;
+  ownerName: string;
+  item: VaultboxSlot | null; // Single showcased item unit (qty = 1)
+}
+
+export interface GuestbookEntry {
+  id: string;
+  authorId: string;
+  authorName: string;
+  text: string;
+  createdAt: number;
+}
+
+export interface GuestbookRecord {
+  x: number;
+  y: number;
+  ownerId: string;
+  ownerName: string;
+  title: string;
+  entries: GuestbookEntry[];
+}
+
+export interface ArchivedFishEntry {
+  fishInstanceId: string;
+  itemId: number;
+  fishWeightGrams: number;
+  fishSizeTier: 'tiny' | 'small' | 'medium' | 'large' | 'huge';
+  caughtDepth: number;
+  fishGemValue: number;
+  storedAt: number;
+}
+
+export interface FishArchiveRecord {
+  x: number;
+  y: number;
+  ownerId: string;
+  ownerName: string;
+  fishes: ArchivedFishEntry[];
+}
+
 export interface WorldState {
   name: string;
   seed: number;
@@ -149,6 +192,9 @@ export interface WorldState {
   matteragenEngines?: Record<string, MatteragenRecord>; // key: `${x},${y}`
   atmMachines?: Record<string, AtmMachineRecord>; // key: `${x},${y}`
   vaultboxes?: Record<string, VaultboxRecord>; // key: `${x},${y}`
+  displayBlocks?: Record<string, DisplayBlockRecord>; // key: `${x},${y}`
+  guestbooks?: Record<string, GuestbookRecord>; // key: `${x},${y}`
+  fishArchives?: Record<string, FishArchiveRecord>; // key: `${x},${y}`
   worldLock: WorldLockRecord | null;
   /** New rectangular area-sharing claims. */
   shareLocks?: Record<string, ShareLockRecord>; // key: `${x},${y}`
@@ -164,7 +210,9 @@ export interface WorldState {
   coreTokens?: number;
   hasFurnaceExpansion?: boolean;
   hasVaultboxExpansion?: boolean;
+  hasFishArchiveExpansion?: boolean;
   nexusLayoutVersion?: number;
+  sceneryTheme?: WorldSceneryTheme;
   revision: number;
 }
 
@@ -330,6 +378,9 @@ export function generateWorld(
       matteragenEngines: {},
       atmMachines: {},
       vaultboxes: {},
+      displayBlocks: {},
+      guestbooks: {},
+      fishArchives: {},
       worldLock: null,
       areaLocks: {},
       shareLocks: {},
@@ -493,6 +544,9 @@ export function generateWorld(
       matteragenEngines: {},
       atmMachines: {},
       vaultboxes: {},
+      displayBlocks: {},
+      guestbooks: {},
+      fishArchives: {},
       worldLock: null,
       areaLocks: {},
       shareLocks: {},
@@ -733,6 +787,9 @@ export function generateWorld(
     matteragenEngines: {},
     atmMachines: {},
     vaultboxes: {},
+    displayBlocks: {},
+    guestbooks: {},
+    fishArchives: {},
     worldLock: null,
     areaLocks: {},
     shareLocks: {},

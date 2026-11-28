@@ -61,3 +61,12 @@ export function getNextInventoryUpgradeCost(currentMaxSlots?: number | null): nu
   return INVENTORY_UPGRADE_COSTS[tierIdx] ?? INVENTORY_UPGRADE_COSTS[INVENTORY_UPGRADE_COSTS.length - 1];
 }
 
+export const FISH_ARCHIVE_UPGRADE_MIN_LEVEL = 10;
+export const FISH_ARCHIVE_UPGRADE_PIXOBYTES_COST = 25;
+export const FISH_ARCHIVE_PLACEMENT_RADIUS = 5;
+
+export const GUESTBOOK_MAX_TITLE_LEN = 48;
+export const GUESTBOOK_MAX_MESSAGE_LEN = 160;
+export const GUESTBOOK_MAX_ENTRIES = 30;
+
+
