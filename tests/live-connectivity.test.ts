@@ -65,6 +65,7 @@ test('leaveWorld and persistPlayerAndWorldState save all player progress and dir
       effectiveDepth: 1,
       modifiers: {
         target_zone_width: 0.22,
+        reticle_speed_multiplier: 1,
         fish_resistance_damping: 1,
         progress_fill_rate: 1,
         fish_move_speed: 1,

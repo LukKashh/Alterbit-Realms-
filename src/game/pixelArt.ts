@@ -74,6 +74,7 @@ export interface EquippedWearables {
   hand?: number;
   legs?: number;
   feet?: number;
+  bait?: number;
 }
 
 const TILE_PX = THEME.tileTextureSize; // 60x60 (exact 2x multiple of 30-bit 30x30 textures)

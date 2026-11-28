@@ -16,7 +16,7 @@ import {
   type WorldSummary,
 } from './game/network.ts';
 import { getItemDef, ITEM_IDS, type PlayerStatKey } from './game/catalog.ts';
-import { TILE_SIZE } from './game/constants.ts';
+import { clampMaxInventorySlots, MAX_INVENTORY_SLOTS, TILE_SIZE } from './game/constants.ts';
 import {
   clampZoomMultiplier,
   DEFAULT_ZOOM_MULTIPLIER,
@@ -25,7 +25,7 @@ import {
 } from './game/orientation.ts';
 import { cloneGameConfig, DEFAULT_GAME_CONFIG, type GameConfig } from './game/config.ts';
 import { syncLiveTextureOverrides } from './game/textureOverrides.ts';
-import { sortInventorySlots } from './game/rules.ts';
+import { isFishingRodItem, isWearableHandTool, sortInventorySlots } from './game/rules.ts';
 import type { EquippedWearables } from './game/pixelArt.ts';
 import { TitleScreen } from './components/TitleScreen.tsx';
 import { LoadingScreen } from './components/LoadingScreen.tsx';
@@ -151,6 +151,7 @@ export default function App() {
     { itemId: ITEM_IDS.FIST, qty: 1 },
     { itemId: ITEM_IDS.WRENCH, qty: 1 },
   ]);
+  const [maxInventorySlots, setMaxInventorySlots] = useState<number>(MAX_INVENTORY_SLOTS);
   const [equipped, setEquipped] = useState<EquippedWearables>({});
   const [stats, setStats] = useState<Record<PlayerStatKey, number>>(DEFAULT_STATS);
   const [claimedAchievements, setClaimedAchievements] = useState<string[]>([]);
@@ -279,37 +280,64 @@ export default function App() {
     []
   );
 
+  const primarySlotToolId = isWearableHandTool(equipped.hand) ? equipped.hand! : ITEM_IDS.FIST;
+  const primarySlotToolIdRef = useRef<number>(primarySlotToolId);
+  const prevPrimarySlotToolIdRef = useRef<number>(primarySlotToolId);
+  const selectedItemIdRef = useRef<number>(selectedItemId);
+  primarySlotToolIdRef.current = primarySlotToolId;
+  selectedItemIdRef.current = selectedItemId;
+
+  useEffect(() => {
+    const prevBase = prevPrimarySlotToolIdRef.current;
+    if (prevBase === primarySlotToolId) return;
+    prevPrimarySlotToolIdRef.current = primarySlotToolId;
+
+    setHotbarItemIds((prev) => {
+      if (prev[0] === ITEM_IDS.WRENCH) return prev;
+      return [primarySlotToolId, ...prev.slice(1)];
+    });
+
+    setSelectedItemId((cur) => {
+      if (cur === prevBase || (isWearableHandTool(cur) && cur !== primarySlotToolId)) {
+        engineRef.current?.setSelectedItem(primarySlotToolId);
+        return primarySlotToolId;
+      }
+      return cur;
+    });
+  }, [primarySlotToolId]);
+
   const syncHotbarWithInventory = useCallback((inv: InventorySlot[]) => {
     setHotbarItemIds((prev) => {
       const next = prev.slice(0, EMPTY_HOTBAR.length);
       while (next.length < EMPTY_HOTBAR.length) {
         next.push(ITEM_IDS.AIR);
       }
-      next[0] = prev[0] === ITEM_IDS.WRENCH ? ITEM_IDS.WRENCH : ITEM_IDS.FIST;
+      const baseSlot1 = primarySlotToolIdRef.current;
+      next[0] = prev[0] === ITEM_IDS.WRENCH ? ITEM_IDS.WRENCH : baseSlot1;
 
-      // Clear hotbar quick slots 2..5 if quantity dropped to 0 or item ID was pruned from CATALOG
+      // Clear hotbar quick slots 2..5 if quantity dropped to 0, pruned, or is a wearable hand tool
       for (let i = 1; i < next.length; i++) {
         const id = next[i];
         if (
           id !== ITEM_IDS.AIR &&
-          (!getItemDef(id) || !inv.some((s) => s.itemId === id && s.qty > 0))
+          (!getItemDef(id) ||
+            isWearableHandTool(id) ||
+            getItemDef(id)?.category === 'wearable' ||
+            !inv.some((s) => s.itemId === id && s.qty > 0))
         ) {
           next[i] = ITEM_IDS.AIR;
         }
       }
 
-      // Auto-populate empty quick slots 2..5 with newly acquired placeables, tools, or consumables
+      // Auto-populate empty quick slots 2..5 with placeables or consumables ONLY (never wearable hand tools)
       for (const slot of inv) {
         if (slot.qty <= 0 || slot.itemId === ITEM_IDS.FIST || slot.itemId === ITEM_IDS.WRENCH) continue;
         const def = getItemDef(slot.itemId);
         if (
           !def ||
           def.category === 'wearable' ||
-          (!def.placeable &&
-            def.toolKind !== 'pickaxe' &&
-            def.toolKind !== 'rod' &&
-            def.toolKind !== 'hoe' &&
-            def.category !== 'consumable')
+          isWearableHandTool(slot.itemId) ||
+          (!def.placeable && def.category !== 'consumable')
         ) {
           continue;
         }
@@ -344,6 +372,7 @@ export default function App() {
         (user.inventory ?? []).filter((s) => Boolean(getItemDef(s.itemId)))
       );
       setInventory(cleanInv);
+      setMaxInventorySlots(clampMaxInventorySlots(user.maxInventorySlots));
       syncHotbarWithInventory(cleanInv);
       const safeEquipped = user.equipped ?? {};
       setEquipped(safeEquipped);
@@ -520,21 +549,20 @@ export default function App() {
     }
   }, [gameConfig]);
 
-  // Auto-select an owned Bait/Lure when none is selected or current bait is depleted
+  // Sync active fishing bait directly with the Wardrobe Bait slot (only active when a Fishing Rod is equipped)
   useEffect(() => {
-    const ownedBaits = inventory.filter((s) => isBaitItem(s.itemId) && s.qty > 0);
-    if (ownedBaits.length === 0) {
-      if (selectedBaitId !== null) setSelectedBaitId(null);
-      engineRef.current?.setSelectedBaitItemId(null);
-      return;
-    }
-    const stillOwned = selectedBaitId !== null && ownedBaits.some((s) => s.itemId === selectedBaitId);
-    const nextBaitId = stillOwned ? selectedBaitId : ownedBaits[0].itemId;
+    const rodEquipped = isFishingRodItem(equipped.hand);
+    const wardBaitId = rodEquipped && typeof equipped.bait === 'number' ? equipped.bait : null;
+    const stillOwned =
+      wardBaitId !== null &&
+      isBaitItem(wardBaitId) &&
+      inventory.some((s) => s.itemId === wardBaitId && s.qty > 0);
+    const nextBaitId = stillOwned ? wardBaitId : null;
     if (nextBaitId !== selectedBaitId) {
       setSelectedBaitId(nextBaitId);
     }
     engineRef.current?.setSelectedBaitItemId(nextBaitId);
-  }, [inventory, selectedBaitId]);
+  }, [inventory, equipped.hand, equipped.bait, selectedBaitId]);
 
   const handleSubscribeFishingFrame = useCallback(
     (listener: (snap: FishingMinigameSnapshot) => void) => {
@@ -709,6 +737,7 @@ export default function App() {
             farmablockMasteryXp: msg.farmablockMasteryXp ?? 0,
             farmablockMasteryLevel: msg.farmablockMasteryLevel ?? 1,
             inventory: msg.inventory,
+            maxInventorySlots: msg.maxInventorySlots,
             equipped: msg.equipped,
             stats: msg.stats,
             claimedAchievements: msg.claimedAchievements,
@@ -910,6 +939,9 @@ export default function App() {
             (msg.inventory ?? []).filter((s) => Boolean(getItemDef(s.itemId)))
           );
           setInventory(cleanInv);
+          if (typeof msg.maxInventorySlots === 'number') {
+            setMaxInventorySlots(clampMaxInventorySlots(msg.maxInventorySlots));
+          }
           syncHotbarWithInventory(cleanInv);
           const safeEquipped = msg.equipped ?? {};
           setEquipped(safeEquipped);
@@ -1372,12 +1404,17 @@ export default function App() {
   );
 
   const handleSelectItem = useCallback((itemId: number) => {
+    const baseSlot1 = primarySlotToolIdRef.current;
+    // Prevent selecting unequipped wearable hand tools directly; Slot 1 handles the worn hand tool
+    if (isWearableHandTool(itemId) && itemId !== baseSlot1) {
+      return;
+    }
     setAdminBrushItemId(null);
     setSelectedItemId(itemId);
     if (itemId === ITEM_IDS.WRENCH) {
       setHotbarItemIds((prev) => (prev[0] === ITEM_IDS.WRENCH ? prev : [ITEM_IDS.WRENCH, ...prev.slice(1)]));
     } else {
-      setHotbarItemIds((prev) => (prev[0] === ITEM_IDS.FIST ? prev : [ITEM_IDS.FIST, ...prev.slice(1)]));
+      setHotbarItemIds((prev) => (prev[0] === baseSlot1 ? prev : [baseSlot1, ...prev.slice(1)]));
     }
     engineRef.current?.setAdminBrushItem(null);
     engineRef.current?.setSelectedItem(itemId);
@@ -1385,14 +1422,16 @@ export default function App() {
   }, []);
 
   const handleTapPrimarySlot = useCallback(() => {
+    const baseSlot1 = primarySlotToolIdRef.current;
+    const cur = selectedItemIdRef.current;
+    // Tap Slot 1 while active toggles worn Hand Tool (or Fist) <-> Wrench; tapping when inactive selects worn Hand Tool (or Fist)
+    const nextId = cur === baseSlot1 ? ITEM_IDS.WRENCH : baseSlot1;
+    selectedItemIdRef.current = nextId;
     setAdminBrushItemId(null);
     engineRef.current?.setAdminBrushItem(null);
-    setSelectedItemId((cur) => {
-      const nextId = cur === ITEM_IDS.FIST ? ITEM_IDS.WRENCH : ITEM_IDS.FIST;
-      setHotbarItemIds((prev) => [nextId, ...prev.slice(1)]);
-      engineRef.current?.setSelectedItem(nextId);
-      return nextId;
-    });
+    setSelectedItemId(nextId);
+    setHotbarItemIds((prev) => [nextId, ...prev.slice(1)]);
+    engineRef.current?.setSelectedItem(nextId);
     soundEngine.uiClick();
   }, []);
 
@@ -1554,6 +1593,7 @@ export default function App() {
           onTapPrimarySlot={handleTapPrimarySlot}
           onAssignHotbar={(slotIndex, itemId) => {
             if (slotIndex < 1) return;
+            if (isWearableHandTool(itemId) || getItemDef(itemId)?.category === 'wearable') return;
             setHotbarItemIds((prev) => {
               const next = [...prev];
               next[slotIndex] = itemId;
@@ -1680,6 +1720,10 @@ export default function App() {
           }
           onDropInventoryItem={(opts) =>
             socketRef.current?.send({ type: 'drop_inventory_item', ...opts })
+          }
+          maxInventorySlots={maxInventorySlots}
+          onUpgradeInventorySlots={() =>
+            socketRef.current?.send({ type: 'upgrade_inventory_slots' })
           }
           onConfigureVaultbox={(tx, ty, opts) =>
             socketRef.current?.send({ type: 'configure_vaultbox', tx, ty, ...opts })

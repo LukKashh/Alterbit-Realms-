@@ -5,6 +5,8 @@ import {
   cloneDefaultFishingSystem,
   formatFishWeight,
   normalizeSpeciesPercentages,
+  ROD_HANDLING_TIER_LABELS,
+  ROD_HANDLING_TIER_ORDER,
   type FishingDepthConfig,
   type FishingFishSpecies,
   type FishingSystemConfig,
@@ -343,16 +345,17 @@ export const AdminFishingPanel: React.FC<AdminFishingPanelProps> = ({
                       />
                     </label>
                     <label className="flex flex-col gap-1">
-                      <span className="text-[#94a3b8]">Handling Tier</span>
+                      <span className="text-[#94a3b8]">Handling Quality (Lv 1–5)</span>
                       <select
                         value={rod.handlingTier}
                         onChange={(e) => updateRod(idx, { handlingTier: e.target.value as RodHandlingTier })}
                         className="px-2 py-1 rounded bg-[#071122] border border-[#284a70] text-[#ecf6ff]"
                       >
-                        <option value="poor">Poor</option>
-                        <option value="average">Average</option>
-                        <option value="good">Good</option>
-                        <option value="excellent">Excellent</option>
+                        {ROD_HANDLING_TIER_ORDER.map((tier) => (
+                          <option key={tier} value={tier}>
+                            {ROD_HANDLING_TIER_LABELS[tier]}
+                          </option>
+                        ))}
                       </select>
                     </label>
                   </div>
@@ -610,32 +613,32 @@ export const AdminFishingPanel: React.FC<AdminFishingPanelProps> = ({
                       />
                     </label>
                     <label className="flex flex-col gap-1">
-                      <span className="text-[#94a3b8]">Min Weight (g)</span>
+                      <span className="text-[#94a3b8]">Min Weight (kg)</span>
                       <input
                         type="number"
-                        min={10}
-                        step={10}
-                        value={sp.minWeightGrams}
+                        min={0.01}
+                        step={0.01}
+                        value={Number((sp.minWeightGrams / 1000).toFixed(2))}
                         onChange={(e) =>
                           updateDepthSpecies(activeDepthCfg.depth, sp.itemId, {
-                            minWeightGrams: Math.max(10, Math.round(Number(e.target.value) || 10)),
+                            minWeightGrams: Math.max(10, Math.round((Number(e.target.value) || 0.01) * 1000)),
                           })
                         }
                         className="px-2 py-1 rounded bg-[#071122] border border-[#284a70] font-mono tabular-nums text-[#ecf6ff]"
                       />
                     </label>
                     <label className="flex flex-col gap-1">
-                      <span className="text-[#94a3b8]">Max Weight (g)</span>
+                      <span className="text-[#94a3b8]">Max Weight (kg)</span>
                       <input
                         type="number"
-                        min={20}
-                        step={10}
-                        value={sp.maxWeightGrams}
+                        min={0.02}
+                        step={0.01}
+                        value={Number((sp.maxWeightGrams / 1000).toFixed(2))}
                         onChange={(e) =>
                           updateDepthSpecies(activeDepthCfg.depth, sp.itemId, {
                             maxWeightGrams: Math.max(
                               sp.minWeightGrams,
-                              Math.round(Number(e.target.value) || sp.minWeightGrams)
+                              Math.round((Number(e.target.value) || sp.minWeightGrams / 1000) * 1000)
                             ),
                           })
                         }
@@ -733,21 +736,21 @@ export const AdminFishingPanel: React.FC<AdminFishingPanelProps> = ({
                   />
                 </label>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] pt-1">
-                {(['poor', 'average', 'good', 'excellent'] as RodHandlingTier[]).map((tier) => (
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px] pt-1">
+                {ROD_HANDLING_TIER_ORDER.map((tier) => (
                   <label key={tier} className="flex flex-col gap-1">
-                    <span className="capitalize text-[#94a3b8]">{tier} Zone Width</span>
+                    <span className="text-[#94a3b8]">{ROD_HANDLING_TIER_LABELS[tier]} Zone</span>
                     <input
                       type="number"
                       min={0.08}
-                      max={0.5}
+                      max={0.55}
                       step={0.01}
                       value={draft.minigame.handling_tier_zone_widths[tier]}
                       onChange={(e) =>
                         updateMinigame({
                           handling_tier_zone_widths: {
                             ...draft.minigame.handling_tier_zone_widths,
-                            [tier]: Math.max(0.08, Math.min(0.5, Number(e.target.value) || 0.2)),
+                            [tier]: Math.max(0.08, Math.min(0.55, Number(e.target.value) || 0.2)),
                           },
                         })
                       }
@@ -755,6 +758,120 @@ export const AdminFishingPanel: React.FC<AdminFishingPanelProps> = ({
                     />
                   </label>
                 ))}
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px] pt-1">
+                {ROD_HANDLING_TIER_ORDER.map((tier) => (
+                  <label key={`reticle-${tier}`} className="flex flex-col gap-1">
+                    <span className="text-[#7dd3fc]">{ROD_HANDLING_TIER_LABELS[tier]} Sideways ×</span>
+                    <input
+                      type="number"
+                      min={0.4}
+                      max={2.5}
+                      step={0.02}
+                      value={draft.minigame.handling_tier_reticle_speed_multipliers[tier]}
+                      onChange={(e) =>
+                        updateMinigame({
+                          handling_tier_reticle_speed_multipliers: {
+                            ...draft.minigame.handling_tier_reticle_speed_multipliers,
+                            [tier]: Math.max(0.4, Math.min(2.5, Number(e.target.value) || 1.0)),
+                          },
+                        })
+                      }
+                      className="px-2 py-1 rounded bg-[#071122] border border-[#284a70] font-mono tabular-nums text-[#ecf6ff]"
+                    />
+                  </label>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px] pt-1">
+                {ROD_HANDLING_TIER_ORDER.map((tier) => (
+                  <label key={`reel-${tier}`} className="flex flex-col gap-1">
+                    <span className="text-[#6ee7b7]">{ROD_HANDLING_TIER_LABELS[tier]} Reeling ×</span>
+                    <input
+                      type="number"
+                      min={0.4}
+                      max={2.5}
+                      step={0.02}
+                      value={draft.minigame.handling_tier_reeling_speed_multipliers[tier]}
+                      onChange={(e) =>
+                        updateMinigame({
+                          handling_tier_reeling_speed_multipliers: {
+                            ...draft.minigame.handling_tier_reeling_speed_multipliers,
+                            [tier]: Math.max(0.4, Math.min(2.5, Number(e.target.value) || 1.0)),
+                          },
+                        })
+                      }
+                      className="px-2 py-1 rounded bg-[#071122] border border-[#284a70] font-mono tabular-nums text-[#ecf6ff]"
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-3 rounded-[8px] bg-[#0e1e3a] border border-[#24446b] flex flex-col gap-2.5">
+              <h3 className="text-xs font-bold text-[#7dd3fc]">Depth Bite Waiting Limits (Seconds · Deeper = Longer)</h3>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
+                {([1, 2, 3, 4, 5, 6] as const).map((depthNum) => {
+                  const lim = draft.minigame.depth_wait_limits_sec[depthNum];
+                  return (
+                    <div
+                      key={`wait-d-${depthNum}`}
+                      className="p-2 rounded-[6px] bg-[#071122] border border-[#24446b] flex flex-col gap-1"
+                    >
+                      <span className="text-[10px] font-bold text-[#7dd3fc]">Depth {depthNum}</span>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <label className="flex flex-col gap-0.5">
+                          <span className="text-[9px] text-[#94a3b8]">Min (s)</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={120}
+                            step={1}
+                            value={lim.minSec}
+                            onChange={(e) => {
+                              const nextMin = Math.max(1, Math.min(120, Number(e.target.value) || 1));
+                              updateMinigame({
+                                depth_wait_limits_sec: {
+                                  ...draft.minigame.depth_wait_limits_sec,
+                                  [depthNum]: {
+                                    minSec: nextMin,
+                                    maxSec: Math.max(nextMin + 1, lim.maxSec),
+                                  },
+                                },
+                              });
+                            }}
+                            className="px-1.5 py-0.5 rounded bg-[#0c1a30] border border-[#284a70] font-mono tabular-nums text-[#ecf6ff]"
+                          />
+                        </label>
+                        <label className="flex flex-col gap-0.5">
+                          <span className="text-[9px] text-[#94a3b8]">Max (s)</span>
+                          <input
+                            type="number"
+                            min={2}
+                            max={180}
+                            step={1}
+                            value={lim.maxSec}
+                            onChange={(e) => {
+                              const nextMax = Math.max(
+                                lim.minSec + 1,
+                                Math.min(180, Number(e.target.value) || lim.minSec + 1)
+                              );
+                              updateMinigame({
+                                depth_wait_limits_sec: {
+                                  ...draft.minigame.depth_wait_limits_sec,
+                                  [depthNum]: {
+                                    minSec: lim.minSec,
+                                    maxSec: nextMax,
+                                  },
+                                },
+                              });
+                            }}
+                            className="px-1.5 py-0.5 rounded bg-[#0c1a30] border border-[#284a70] font-mono tabular-nums text-[#ecf6ff]"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 

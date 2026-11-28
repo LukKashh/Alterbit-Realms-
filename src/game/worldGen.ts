@@ -112,6 +112,7 @@ export interface VaultboxSlot {
   maxDurability?: number;
   rodInstanceId?: string;
   rodUpgradeLevel?: 1 | 2 | 3;
+  rodHandlingQuality?: 1 | 2 | 3 | 4 | 5;
   fishInstanceId?: string;
   fishWeightGrams?: number;
   fishSizeTier?: 'tiny' | 'small' | 'medium' | 'large' | 'huge';
@@ -563,10 +564,10 @@ export function generateWorld(
           fg[idx] = ITEM_IDS.BEDROCK;
           bg[idx] = ITEM_IDS.GP_CAVE_BACKGROUND;
         } else if (y >= 42) {
-          fg[idx] = ITEM_IDS.AIR;
+          fg[idx] = ITEM_IDS.WATER_SOURCE;
           bg[idx] = ITEM_IDS.BG_SKY;
           fluidType[idx] = 1;
-          fluidLevel[idx] = 7;
+          fluidLevel[idx] = 4;
         } else {
           fg[idx] = ITEM_IDS.AIR;
           bg[idx] = ITEM_IDS.BG_SKY;
@@ -836,6 +837,7 @@ export function generateMineShaft(shaftName: string, ownerName: string, duration
       for (let dx = -1; dx <= 1; dx++) {
         const pIdx = (y + pocketH - 2) * width + (cx + dx);
         if (fg[pIdx] === ITEM_IDS.AIR) {
+          fg[pIdx] = fKind === 2 ? ITEM_IDS.ACID_SOURCE : ITEM_IDS.WATER_SOURCE;
           fluidType[pIdx] = fKind;
           fluidLevel[pIdx] = 4;
         }

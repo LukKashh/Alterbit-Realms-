@@ -1,4 +1,5 @@
-import { ITEM_IDS } from './catalog.ts';
+import { getItemDef, ITEM_IDS } from './catalog.ts';
+import { PLAYER_HEIGHT, PLAYER_WIDTH, TILE_SIZE } from './constants.ts';
 import type { WorldState } from './worldGen.ts';
 import { ensureFluidArrays } from './fluids.ts';
 
@@ -7,15 +8,71 @@ import { ensureFluidArrays } from './fluids.ts';
 //    Zero magic numbers inside update loops — all parameters centralized here.
 // ============================================================================
 
-export type RodHandlingTier = 'poor' | 'average' | 'good' | 'excellent';
+export type RodHandlingTier = 'poor' | 'average' | 'good' | 'excellent' | 'master';
+export type RodHandlingQualityLevel = 1 | 2 | 3 | 4 | 5;
 export type LureStolenTrigger = 'on_bite' | 'on_hook';
 export type FishSizeTier = 'tiny' | 'small' | 'medium' | 'large' | 'huge';
 
+export const ROD_HANDLING_TIER_ORDER: ReadonlyArray<RodHandlingTier> = [
+  'poor',
+  'average',
+  'good',
+  'excellent',
+  'master',
+];
+
+export const ROD_HANDLING_TIER_LABELS: Record<RodHandlingTier, string> = {
+  poor: 'Lv 1 · Poor',
+  average: 'Lv 2 · Average',
+  good: 'Lv 3 · Good',
+  excellent: 'Lv 4 · Excellent',
+  master: 'Lv 5 · Master',
+};
+
+export function clampRodHandlingQuality(level?: number | null): RodHandlingQualityLevel {
+  const n = Math.round(Number(level) || 1);
+  if (n <= 1) return 1;
+  if (n === 2) return 2;
+  if (n === 3) return 3;
+  if (n === 4) return 4;
+  return 5;
+}
+
+export function handlingQualityLevelToTier(level?: number | null): RodHandlingTier {
+  const clamped = clampRodHandlingQuality(level);
+  return ROD_HANDLING_TIER_ORDER[clamped - 1];
+}
+
+export function handlingTierToQualityLevel(tier?: RodHandlingTier | null): RodHandlingQualityLevel {
+  const idx = tier ? ROD_HANDLING_TIER_ORDER.indexOf(tier) : 0;
+  return clampRodHandlingQuality(idx >= 0 ? idx + 1 : 1);
+}
+
+export const FISHING_CAST_MAX_RANGE_TILES = 2;
+
+export interface DepthWaitLimit {
+  minSec: number;
+  maxSec: number;
+}
+
+export type DepthWaitLimitsByDepth = Record<1 | 2 | 3 | 4 | 5 | 6, DepthWaitLimit>;
+
+export const DEFAULT_DEPTH_WAIT_LIMITS_SEC: DepthWaitLimitsByDepth = {
+  1: { minSec: 6, maxSec: 12 },
+  2: { minSec: 10, maxSec: 18 },
+  3: { minSec: 14, maxSec: 25 },
+  4: { minSec: 19, maxSec: 33 },
+  5: { minSec: 25, maxSec: 42 },
+  6: { minSec: 32, maxSec: 54 },
+};
+
 export interface FishingMinigameConfig {
-  /** Tunable: minimum base seconds waiting before a bite triggers */
+  /** Tunable: minimum base seconds waiting before a bite triggers (Depth 1 fallback) */
   base_wait_min_sec: number;
-  /** Tunable: maximum base seconds waiting before a bite triggers */
+  /** Tunable: maximum base seconds waiting before a bite triggers (Depth 1 fallback) */
   base_wait_max_sec: number;
+  /** Tunable: per-depth preset [minSec, maxSec] waiting limits — deeper depths wait strictly longer */
+  depth_wait_limits_sec: DepthWaitLimitsByDepth;
   /** Tunable: base reaction window seconds during STRIKE_WINDOW */
   base_strike_window_sec: number;
   /** Tunable: base probability [0..1] that the fish steals the lure */
@@ -42,8 +99,12 @@ export interface FishingMinigameConfig {
   reticle_drag: number;
   /** Tunable: max horizontal speed of the green target zone (track units / s) */
   reticle_max_speed: number;
-  /** Tunable: normalized [0..1] width of the green target zone per Rod Handling tier */
+  /** Tunable: normalized [0..1] width of the green target zone per Rod Handling quality tier (1..5) */
   handling_tier_zone_widths: Record<RodHandlingTier, number>;
+  /** Tunable: sideways maneuvering speed multiplier per Rod Handling quality tier (1..5) */
+  handling_tier_reticle_speed_multipliers: Record<RodHandlingTier, number>;
+  /** Tunable: reeling speed (to 100%) multiplier per Rod Handling quality tier (1..5) */
+  handling_tier_reeling_speed_multipliers: Record<RodHandlingTier, number>;
   /** Tunable: consume 1 lure/bait immediately on cast start (true per Alteria rule) */
   consume_lure_on_cast_start: boolean;
   /** Tunable: consume 1 lure if player cancels early during WAITING (when not already consumed on cast) */
@@ -55,26 +116,49 @@ export interface FishingMinigameConfig {
 }
 
 export const FISHING_MINIGAME_CONFIG: FishingMinigameConfig = {
-  base_wait_min_sec: 1.1,
-  base_wait_max_sec: 2.4,
+  base_wait_min_sec: 6,
+  base_wait_max_sec: 12,
+  depth_wait_limits_sec: {
+    1: { ...DEFAULT_DEPTH_WAIT_LIMITS_SEC[1] },
+    2: { ...DEFAULT_DEPTH_WAIT_LIMITS_SEC[2] },
+    3: { ...DEFAULT_DEPTH_WAIT_LIMITS_SEC[3] },
+    4: { ...DEFAULT_DEPTH_WAIT_LIMITS_SEC[4] },
+    5: { ...DEFAULT_DEPTH_WAIT_LIMITS_SEC[5] },
+    6: { ...DEFAULT_DEPTH_WAIT_LIMITS_SEC[6] },
+  },
   base_strike_window_sec: 2.8,
   base_lure_stolen_chance: 0.02,
   lure_stolen_trigger: 'on_hook',
-  initial_progress_ratio: 0.38,
+  initial_progress_ratio: 0.36,
   base_fill_rate_per_sec: 0.34,
-  base_drain_rate_per_sec: 0.11,
-  fish_run_drain_multiplier: 1.35,
-  fish_run_speed_multiplier: 1.32,
-  fish_run_duration_sec: 1.45,
-  fish_run_line_snap_stress_sec: 3.4,
+  base_drain_rate_per_sec: 0.14,
+  fish_run_drain_multiplier: 1.48,
+  fish_run_speed_multiplier: 1.48,
+  fish_run_duration_sec: 1.65,
+  fish_run_line_snap_stress_sec: 3.1,
   reticle_accel: 5.8,
   reticle_drag: 7.6,
   reticle_max_speed: 1.38,
   handling_tier_zone_widths: {
-    poor: 0.23,
-    average: 0.28,
-    good: 0.33,
-    excellent: 0.39,
+    poor: 0.22,
+    average: 0.27,
+    good: 0.32,
+    excellent: 0.37,
+    master: 0.43,
+  },
+  handling_tier_reticle_speed_multipliers: {
+    poor: 0.78,
+    average: 0.94,
+    good: 1.10,
+    excellent: 1.28,
+    master: 1.48,
+  },
+  handling_tier_reeling_speed_multipliers: {
+    poor: 0.78,
+    average: 0.94,
+    good: 1.10,
+    excellent: 1.28,
+    master: 1.48,
   },
   consume_lure_on_cast_start: true,
   consume_lure_on_early_cancel: false,
@@ -87,15 +171,17 @@ export const FISHING_MINIGAME_CONFIG: FishingMinigameConfig = {
 // ============================================================================
 
 export interface FishingModifiers {
-  /** Fraction of horizontal top bar width occupied by Green Target Zone (driven by Rod Handling tier) */
+  /** Fraction of horizontal top bar width occupied by Green Target Zone (driven by Rod Handling quality) */
   target_zone_width: number;
-  /** Dampens fish agility & acceleration bursts (driven by Rod Drag Strength & Reel Drag Boost) */
+  /** Multiplier on player sideways reticle accel & max speed (driven by Rod Handling quality 1..5 & rod power) */
+  reticle_speed_multiplier: number;
+  /** Dampens fish agility & acceleration bursts (driven by Rod Drag Strength & species size) */
   fish_resistance_damping: number;
-  /** Multiplier on catch progress fill speed while overlapping (driven by Rod Drag Strength & Reeling Speed) */
+  /** Multiplier on catch progress fill speed while overlapping (driven by Rod Handling quality 1..5 & Rod Drag Strength) */
   progress_fill_rate: number;
-  /** Multiplier on fish horizontal speed & sharpness (driven by fish difficulty & Rod Reeler Reflex) */
+  /** Multiplier on fish horizontal speed & sharpness (driven by species difficulty, species size & Rod Reeler Reflex) */
   fish_move_speed: number;
-  /** Multiplier on Fish Run trigger frequency (driven by fish tier & gear) */
+  /** Multiplier on Fish Run trigger frequency (driven by fish species, species size & gear) */
   fish_run_probability: number;
   /** Reaction window duration in seconds during STRIKE_WINDOW */
   strike_window_duration: number;
@@ -251,7 +337,7 @@ export const DEFAULT_FISHING_RODS: FishingRodProfile[] = [
     maxDepth: 3,
     reelerReflex: 0.90,
     dragStrength: 1.12,
-    handlingTier: 'average',
+    handlingTier: 'poor',
   },
   {
     rodType: 4,
@@ -260,7 +346,7 @@ export const DEFAULT_FISHING_RODS: FishingRodProfile[] = [
     maxDepth: 4,
     reelerReflex: 1.15,
     dragStrength: 1.32,
-    handlingTier: 'good',
+    handlingTier: 'poor',
   },
   {
     rodType: 5,
@@ -269,7 +355,7 @@ export const DEFAULT_FISHING_RODS: FishingRodProfile[] = [
     maxDepth: 5,
     reelerReflex: 1.40,
     dragStrength: 1.54,
-    handlingTier: 'good',
+    handlingTier: 'poor',
   },
   {
     rodType: 6,
@@ -278,7 +364,7 @@ export const DEFAULT_FISHING_RODS: FishingRodProfile[] = [
     maxDepth: 6,
     reelerReflex: 1.70,
     dragStrength: 1.80,
-    handlingTier: 'excellent',
+    handlingTier: 'poor',
   },
 ];
 
@@ -855,7 +941,8 @@ export function sanitizeFishingSystemConfig(raw?: Partial<FishingSystemConfig> |
           src.handlingTier === 'poor' ||
           src.handlingTier === 'average' ||
           src.handlingTier === 'good' ||
-          src.handlingTier === 'excellent'
+          src.handlingTier === 'excellent' ||
+          src.handlingTier === 'master'
             ? src.handlingTier
             : def.handlingTier;
         return {
@@ -921,6 +1008,21 @@ export function sanitizeFishingSystemConfig(raw?: Partial<FishingSystemConfig> |
 
   const mg = raw.minigame && typeof raw.minigame === 'object' ? raw.minigame : base.minigame;
   const hw = mg.handling_tier_zone_widths ?? base.minigame.handling_tier_zone_widths;
+  const hrs =
+    mg.handling_tier_reticle_speed_multipliers ??
+    base.minigame.handling_tier_reticle_speed_multipliers;
+  const hrl =
+    mg.handling_tier_reeling_speed_multipliers ??
+    base.minigame.handling_tier_reeling_speed_multipliers;
+  const rawDepthWaits = mg.depth_wait_limits_sec ?? base.minigame.depth_wait_limits_sec;
+  const depthWaits = {} as DepthWaitLimitsByDepth;
+  for (const d of [1, 2, 3, 4, 5, 6] as const) {
+    const defLim = base.minigame.depth_wait_limits_sec[d];
+    const srcLim = rawDepthWaits?.[d];
+    const minSec = Math.max(1, Math.min(120, Number(srcLim?.minSec) || defLim.minSec));
+    const maxSec = Math.max(minSec + 1, Math.min(180, Number(srcLim?.maxSec) || defLim.maxSec));
+    depthWaits[d] = { minSec, maxSec };
+  }
 
   return {
     rods,
@@ -929,11 +1031,27 @@ export function sanitizeFishingSystemConfig(raw?: Partial<FishingSystemConfig> |
     minigame: {
       ...base.minigame,
       ...mg,
+      depth_wait_limits_sec: depthWaits,
       handling_tier_zone_widths: {
         poor: Math.max(0.08, Math.min(0.5, Number(hw.poor) || base.minigame.handling_tier_zone_widths.poor)),
         average: Math.max(0.08, Math.min(0.5, Number(hw.average) || base.minigame.handling_tier_zone_widths.average)),
         good: Math.max(0.08, Math.min(0.5, Number(hw.good) || base.minigame.handling_tier_zone_widths.good)),
         excellent: Math.max(0.08, Math.min(0.5, Number(hw.excellent) || base.minigame.handling_tier_zone_widths.excellent)),
+        master: Math.max(0.08, Math.min(0.55, Number(hw.master) || base.minigame.handling_tier_zone_widths.master)),
+      },
+      handling_tier_reticle_speed_multipliers: {
+        poor: Math.max(0.4, Math.min(2.5, Number(hrs.poor) || base.minigame.handling_tier_reticle_speed_multipliers.poor)),
+        average: Math.max(0.4, Math.min(2.5, Number(hrs.average) || base.minigame.handling_tier_reticle_speed_multipliers.average)),
+        good: Math.max(0.4, Math.min(2.5, Number(hrs.good) || base.minigame.handling_tier_reticle_speed_multipliers.good)),
+        excellent: Math.max(0.4, Math.min(2.5, Number(hrs.excellent) || base.minigame.handling_tier_reticle_speed_multipliers.excellent)),
+        master: Math.max(0.4, Math.min(2.5, Number(hrs.master) || base.minigame.handling_tier_reticle_speed_multipliers.master)),
+      },
+      handling_tier_reeling_speed_multipliers: {
+        poor: Math.max(0.4, Math.min(2.5, Number(hrl.poor) || base.minigame.handling_tier_reeling_speed_multipliers.poor)),
+        average: Math.max(0.4, Math.min(2.5, Number(hrl.average) || base.minigame.handling_tier_reeling_speed_multipliers.average)),
+        good: Math.max(0.4, Math.min(2.5, Number(hrl.good) || base.minigame.handling_tier_reeling_speed_multipliers.good)),
+        excellent: Math.max(0.4, Math.min(2.5, Number(hrl.excellent) || base.minigame.handling_tier_reeling_speed_multipliers.excellent)),
+        master: Math.max(0.4, Math.min(2.5, Number(hrl.master) || base.minigame.handling_tier_reeling_speed_multipliers.master)),
       },
     },
   };
@@ -1059,9 +1177,11 @@ export function measureWaterColumnDepth(
     return { isWaterSurface: false, fluidType: 0, waterColumnTiles: 0, poolDepth: 0, connectedArea: 0 };
   }
 
-  // Surface check: tile directly above must not be liquid (and must be unobstructed or empty)
+  // Surface check: tile directly above must not be liquid and must not be a solid blocking tile
   const aboveLiquid = ty > 0 ? isTileLiquid(tx, ty - 1, targetFluid) : 0;
-  const isSurface = aboveLiquid === 0;
+  const aboveFgId = ty > 0 ? world.fg[(ty - 1) * w + tx] : 0;
+  const aboveSolid = aboveFgId !== 0 && getItemDef(aboveFgId)?.collision === 'solid';
+  const isSurface = aboveLiquid === 0 && !aboveSolid;
 
   // Count contiguous water column downward starting at (tx, ty): 1 tile = Depth 1, 2 = Depth 2, ...
   let columnTiles = 0;
@@ -1211,16 +1331,144 @@ export function rollSpeciesForDepth(
 }
 
 const SIZE_TIER_ORDER: FishSizeTier[] = ['tiny', 'small', 'medium', 'large', 'huge'];
-const SIZE_TIER_BANDS: Record<FishSizeTier, [number, number]> = {
-  tiny: [0.0, 0.20],
-  small: [0.20, 0.42],
-  medium: [0.42, 0.68],
-  large: [0.68, 0.88],
-  huge: [0.88, 1.0],
+
+export const FISH_SIZE_LABELS: Record<FishSizeTier, string> = {
+  tiny: 'Tiny',
+  small: 'Small',
+  medium: 'Medium',
+  large: 'Large',
+  huge: 'Huge',
 };
 
 /**
- * Rolls a fish's size tier and exact gram weight within its species [minWeightGrams, maxWeightGrams].
+ * 5 visual scale states for fish textures (all fit cleanly inside slot & modal containers).
+ */
+export const FISH_VISUAL_SIZE_SCALES: Record<FishSizeTier, number> = {
+  tiny: 0.56,
+  small: 0.68,
+  medium: 0.80,
+  large: 0.92,
+  huge: 1.00,
+};
+
+export function getFishVisualScale(sizeTier?: FishSizeTier | null): number {
+  if (!sizeTier) return FISH_VISUAL_SIZE_SCALES.medium;
+  return FISH_VISUAL_SIZE_SCALES[sizeTier] ?? FISH_VISUAL_SIZE_SCALES.medium;
+}
+
+export function getFishSizeLabel(sizeTier?: FishSizeTier | null): string {
+  if (!sizeTier) return FISH_SIZE_LABELS.medium;
+  return FISH_SIZE_LABELS[sizeTier] ?? FISH_SIZE_LABELS.medium;
+}
+
+/**
+ * Formats the Successful Catch display title strictly as:
+ *   `<Species Name> (<Size Label>) <0.00kg>`
+ * e.g. `Bluegill (Large) 0.85kg`
+ */
+export function formatFishCatchTitle(
+  name: string,
+  sizeTier?: FishSizeTier | null,
+  weightGrams?: number | null
+): string {
+  const label = getFishSizeLabel(sizeTier);
+  const weight = formatFishWeight(weightGrams);
+  return `${name} (${label}) ${weight}`;
+}
+
+export interface SpeciesWeightRange {
+  tier: FishSizeTier;
+  label: string;
+  minGrams: number;
+  maxGrams: number;
+}
+
+/**
+ * Returns the 5 species-specific gram ranges (`tiny`, `small`, `medium`, `large`, `huge`)
+ * partitioning a species' custom `[minWeightGrams, maxWeightGrams]` scale.
+ * Heavier trophy species use a slightly steeper top-heavy curve than small panfish.
+ */
+export function getSpeciesWeightRanges(
+  species: FishingFishSpecies
+): Record<FishSizeTier, SpeciesWeightRange> {
+  const minG = Math.max(1, Math.round(species.minWeightGrams));
+  const maxG = Math.max(minG + 4, Math.round(species.maxWeightGrams));
+  const span = maxG - minG;
+  // Species-specific skew exponent based on weight ratio & depth (1.00 for small panfish -> ~1.22 for giant apex fish)
+  const weightRatio = maxG / Math.max(1, minG);
+  const skew = Math.max(0.95, Math.min(1.24, 0.94 + Math.log10(Math.max(2, weightRatio)) * 0.14 + (species.depth - 1) * 0.02));
+  const cutFracs = [0, 0.20, 0.42, 0.68, 0.88, 1.0].map((f) => Math.pow(f, skew));
+
+  const bounds = cutFracs.map((f, idx) => {
+    if (idx === 0) return minG;
+    if (idx === cutFracs.length - 1) return maxG;
+    return Math.max(minG, Math.min(maxG, Math.round(minG + span * f)));
+  });
+
+  // Guarantee strictly monotonic non-overlapping ranges across all 5 tiers
+  for (let i = 1; i < bounds.length - 1; i++) {
+    if (bounds[i] <= bounds[i - 1]) {
+      bounds[i] = Math.min(maxG - (bounds.length - 1 - i), bounds[i - 1] + 1);
+    }
+  }
+
+  return {
+    tiny: { tier: 'tiny', label: 'Tiny', minGrams: bounds[0], maxGrams: bounds[1] },
+    small: { tier: 'small', label: 'Small', minGrams: bounds[1] + 1, maxGrams: bounds[2] },
+    medium: { tier: 'medium', label: 'Medium', minGrams: bounds[2] + 1, maxGrams: bounds[3] },
+    large: { tier: 'large', label: 'Large', minGrams: bounds[3] + 1, maxGrams: bounds[4] },
+    huge: { tier: 'huge', label: 'Huge', minGrams: bounds[4] + 1, maxGrams: bounds[5] },
+  };
+}
+
+/**
+ * Classifies an exact gram weight into its species-specific size tier (`tiny` .. `huge`).
+ */
+export function getFishSizeTierForWeight(
+  species: FishingFishSpecies,
+  weightGrams: number
+): FishSizeTier {
+  const ranges = getSpeciesWeightRanges(species);
+  const w = Math.round(weightGrams);
+  if (w <= ranges.tiny.maxGrams) return 'tiny';
+  if (w <= ranges.small.maxGrams) return 'small';
+  if (w <= ranges.medium.maxGrams) return 'medium';
+  if (w <= ranges.large.maxGrams) return 'large';
+  return 'huge';
+}
+
+/**
+ * Computes species-specific size difficulty multipliers for catching a fish.
+ * Larger sizes are strictly harder to catch, and species with higher base difficulty,
+ * deeper habitats, or heavier top-end weights escalate more steeply across Tiny -> Huge.
+ */
+export function computeSpeciesSizeDifficultyMultiplier(
+  species: FishingFishSpecies | null | undefined,
+  sizeTier?: FishSizeTier | null
+): { moveSpeedMult: number; runProbMult: number; dampingPenalty: number } {
+  const tierIdx = sizeTier ? SIZE_TIER_ORDER.indexOf(sizeTier) : 2;
+  const centeredStep = (tierIdx >= 0 ? tierIdx : 2) - 2; // -2 (tiny), -1 (small), 0 (medium), +1 (large), +2 (huge)
+  const spDifficulty = species?.difficulty ?? 1.0;
+  const spDepth = species?.depth ?? 1;
+  const weightSpanFactor = species
+    ? Math.min(1.5, Math.log10(Math.max(10, species.maxWeightGrams)) / 3.2)
+    : 0.7;
+
+  // Species-specific sensitivity slope: gentle for small D1 panfish (~0.06/step), steep for D5-D6 apex fish (~0.17/step)
+  const speciesSlope = 0.045 + spDifficulty * 0.036 + (spDepth - 1) * 0.011 + weightSpanFactor * 0.018;
+  const moveSpeedMult = Math.max(0.72, Math.min(1.55, 1 + centeredStep * speciesSlope));
+  const runProbMult = Math.max(0.65, Math.min(1.70, 1 + centeredStep * (speciesSlope * 1.25)));
+  const dampingPenalty = Math.max(0.78, Math.min(1.18, 1 - centeredStep * (speciesSlope * 0.45)));
+
+  return {
+    moveSpeedMult: Number(moveSpeedMult.toFixed(3)),
+    runProbMult: Number(runProbMult.toFixed(3)),
+    dampingPenalty: Number(dampingPenalty.toFixed(3)),
+  };
+}
+
+/**
+ * Rolls a fish's size tier and exact gram weight within its species' custom 5-tier weight ranges.
  * effectiveBigFishMagnet shifts probability mass upward from tiny/small into large/huge.
  */
 export function rollFishWeightAndTier(
@@ -1248,23 +1496,40 @@ export function rollFishWeightAndTier(
       break;
     }
   }
-  const [loFrac, hiFrac] = SIZE_TIER_BANDS[chosenTier];
+  const range = getSpeciesWeightRanges(species)[chosenTier];
   const innerT = Math.max(0, Math.min(1, rng()));
-  const frac = loFrac + (hiFrac - loFrac) * innerT;
-  const minG = Math.max(1, Math.round(species.minWeightGrams));
-  const maxG = Math.max(minG, Math.round(species.maxWeightGrams));
-  const weightGrams = Math.max(minG, Math.min(maxG, Math.round(minG + (maxG - minG) * frac)));
+  const weightGrams = Math.max(
+    range.minGrams,
+    Math.min(range.maxGrams, Math.round(range.minGrams + (range.maxGrams - range.minGrams) * innerT))
+  );
   return { weightGrams, sizeTier: chosenTier };
 }
 
 /**
- * Formats a fish weight cleanly in grams (< 1,000 g) or kilograms (>= 1,000 g).
+ * Validates that (tx, ty) is a surface water tile within <= 2 blocks (Chebyshev grid distance)
+ * of the player's standing anchor tile. Shared identically by client targeting and server cast validation.
+ */
+export function isWithinFishingCastRange(
+  player: { x: number; y: number; width?: number; height?: number },
+  tx: number,
+  ty: number,
+  maxRangeTiles = FISHING_CAST_MAX_RANGE_TILES
+): boolean {
+  const pw = player.width ?? PLAYER_WIDTH;
+  const ph = player.height ?? PLAYER_HEIGHT;
+  const anchorTx = Math.floor((player.x + pw * 0.5) / TILE_SIZE);
+  const anchorTy = Math.floor((player.y + ph - 1) / TILE_SIZE);
+  return Math.abs(tx - anchorTx) <= maxRangeTiles && Math.abs(ty - anchorTy) <= maxRangeTiles;
+}
+
+/**
+ * Formats a fish weight strictly in kilograms with 2 decimal places (e.g., 0.42kg, 14.65kg).
+ * Never displays grams directly.
  */
 export function formatFishWeight(grams: number | undefined | null): string {
   const g = Math.max(1, Math.round(Number(grams) || 0));
-  if (g < 1000) return `${g} g`;
   const kg = g / 1000;
-  return kg >= 100 ? `${kg.toFixed(1)} kg` : `${kg.toFixed(2)} kg`;
+  return `${kg.toFixed(2)}kg`;
 }
 
 /**
@@ -1299,12 +1564,14 @@ export function getIndividualFishGemValue(
 }
 
 /**
- * Computes the external FishingModifiers struct connecting Rods, Baits, Pool Area, and Species
- * cleanly into the decoupled FishingMinigameController.
+ * Computes the external FishingModifiers struct connecting Rods (including 5-level Handling Quality),
+ * Baits, Pool Area, and Species + Species-Specific Size Difficulty cleanly into FishingMinigameController.
  */
 export function buildFishingModifiers(params: {
   rod: FishingRodProfile;
   rodUpgradeLevel?: 1 | 2 | 3;
+  /** Individual rod Handling Quality level (1..5); fresh rods start at 1. */
+  rodHandlingQuality?: RodHandlingQualityLevel;
   bait: FishingBaitProfile;
   effectiveDepth: number;
   connectedArea: number;
@@ -1317,6 +1584,11 @@ export function buildFishingModifiers(params: {
   const upgIdx = Math.max(0, Math.min(2, (params.rodUpgradeLevel ?? 1) - 1));
   const upgMult = params.pullingMultiplierByUpgrade?.[upgIdx] ?? (upgIdx === 0 ? 1 : upgIdx === 1 ? 1.18 : 1.36);
 
+  const effectiveHandlingTier: RodHandlingTier =
+    typeof params.rodHandlingQuality === 'number'
+      ? handlingQualityLevelToTier(params.rodHandlingQuality)
+      : params.rod.handlingTier;
+
   const falloff = computeBaitDepthFalloff(
     params.effectiveDepth,
     params.bait.intendedDepth,
@@ -1325,32 +1597,49 @@ export function buildFishingModifiers(params: {
   const areaBonus = Math.min(0.45, Math.sqrt(Math.max(1, params.connectedArea)) * 0.04);
   const baitMatchBonus = falloff * (params.bait.pairRank === 2 ? 0.25 : 0.12);
 
-  // Higher Reeler Reflex = smoother, less sharp/quick fish movement -> lower fish_move_speed
-  const reflexDampen = Math.max(0.45, Math.min(1.25, 1.18 - params.rod.reelerReflex * 0.36));
+  // Higher Reeler Reflex = smoother, less erratic fish movement without flattening depth progression
+  const reflexDampen = Math.max(0.62, Math.min(1.25, 1.18 - params.rod.reelerReflex * 0.28));
   const speciesDiff = params.species?.difficulty ?? 1.0;
-  const sizeSpeedBoost =
-    params.sizeTier === 'huge'
-      ? 1.10
-      : params.sizeTier === 'large'
-        ? 1.05
-        : params.sizeTier === 'tiny'
-          ? 0.90
-          : 1.0;
+  const sizeDiff = computeSpeciesSizeDifficultyMultiplier(params.species, params.sizeTier);
 
   // Higher Drag Strength = faster catch progress fill & better resistance damping
   const effectiveDrag = params.rod.dragStrength * (1 + (upgMult - 1) * 0.35);
 
-  const baseZoneWidth = cfg.handling_tier_zone_widths[params.rod.handlingTier] ?? 0.28;
-  const zoneWidth = Math.max(0.16, Math.min(0.50, baseZoneWidth + upgIdx * 0.015));
+  // 5-Level Rod Handling Quality directly governs target zone width, sideways maneuvering speed, and reeling speed
+  const baseZoneWidth = cfg.handling_tier_zone_widths[effectiveHandlingTier] ?? 0.27;
+  const zoneWidth = Math.max(0.16, Math.min(0.54, baseZoneWidth + upgIdx * 0.015));
+
+  const handlingReticleMult =
+    cfg.handling_tier_reticle_speed_multipliers?.[effectiveHandlingTier] ?? 1.0;
+  const handlingReelingMult =
+    cfg.handling_tier_reeling_speed_multipliers?.[effectiveHandlingTier] ?? 1.0;
+
+  // Rod tier also contributes a subtle baseline power lift while Handling Quality Lv 1..5 drives the main scaling
+  const rodPowerFactor = 0.94 + (params.rod.rodType - 1) * 0.03;
+  const reticleSpeedMult = Math.max(0.55, Math.min(2.2, handlingReticleMult * rodPowerFactor));
+  const progressFillRate = Math.max(
+    0.55,
+    Math.min(3.2, (0.76 + effectiveDrag * 0.36) * handlingReelingMult)
+  );
+
+  const depthChallengeStep = Math.max(0, Math.min(5, Math.round(params.effectiveDepth || 1) - 1));
+  const depthSpeedScale = 1 + depthChallengeStep * 0.16;
+  const depthRunScale = 1 + depthChallengeStep * 0.18;
+  const baseFishSpeed = Math.max(0.45, speciesDiff * reflexDampen * sizeDiff.moveSpeedMult);
+  const baseRunProb = Math.max(
+    0.4,
+    (params.species?.fishRunBias ?? 1.0) * sizeDiff.runProbMult * (1.08 - params.rod.reelerReflex * 0.14)
+  );
 
   return {
     target_zone_width: Number(zoneWidth.toFixed(4)),
-    fish_resistance_damping: Number(Math.max(0.65, Math.min(2.6, effectiveDrag)).toFixed(3)),
-    progress_fill_rate: Number(Math.max(0.65, Math.min(2.8, 0.82 + effectiveDrag * 0.45)).toFixed(3)),
-    fish_move_speed: Number(Math.max(0.38, Math.min(2.1, speciesDiff * reflexDampen * sizeSpeedBoost)).toFixed(3)),
-    fish_run_probability: Number(
-      Math.max(0.25, Math.min(2.2, (params.species?.fishRunBias ?? 1.0) * (1.05 - params.rod.reelerReflex * 0.18))).toFixed(3)
+    reticle_speed_multiplier: Number(reticleSpeedMult.toFixed(3)),
+    fish_resistance_damping: Number(
+      Math.max(0.55, Math.min(2.6, effectiveDrag * sizeDiff.dampingPenalty)).toFixed(3)
     ),
+    progress_fill_rate: Number(progressFillRate.toFixed(3)),
+    fish_move_speed: Number(Math.min(3.6, baseFishSpeed * depthSpeedScale).toFixed(3)),
+    fish_run_probability: Number(Math.min(3.4, baseRunProb * depthRunScale).toFixed(3)),
     strike_window_duration: Number(
       Math.max(1.2, cfg.base_strike_window_sec + (params.rod.reelerReflex - 0.45) * 0.35).toFixed(2)
     ),
@@ -1360,17 +1649,38 @@ export function buildFishingModifiers(params: {
   };
 }
 
+export function getDepthWaitLimits(
+  config: FishingMinigameConfig,
+  effectiveDepth = 1
+): DepthWaitLimit {
+  const depthKey = Math.max(1, Math.min(6, Math.round(effectiveDepth || 1))) as 1 | 2 | 3 | 4 | 5 | 6;
+  const preset =
+    config.depth_wait_limits_sec?.[depthKey] ?? DEFAULT_DEPTH_WAIT_LIMITS_SEC[depthKey];
+  const minSec = Math.max(1, Number(preset?.minSec) || DEFAULT_DEPTH_WAIT_LIMITS_SEC[depthKey].minSec);
+  const maxSec = Math.max(minSec + 0.5, Number(preset?.maxSec) || DEFAULT_DEPTH_WAIT_LIMITS_SEC[depthKey].maxSec);
+  return { minSec, maxSec };
+}
+
+/**
+ * Rolls a random bite waiting time strictly within the preset [minSec, maxSec] limits for the cast depth.
+ * Deeper depths have strictly longer preset waiting ranges. Bait match & pool size gently bias the roll
+ * inside the preset interval without ever breaking below minSec or above maxSec.
+ */
 export function rollBiteWaitSeconds(
   config: FishingMinigameConfig,
   modifiers: FishingModifiers,
+  effectiveDepth = 1,
   rng: () => number = Math.random
 ): number {
-  const minW = Math.max(0.4, config.base_wait_min_sec);
-  const maxW = Math.max(minW, config.base_wait_max_sec);
-  const baseWait = minW + (maxW - minW) * rng();
-  const rate = Math.max(0.25, modifiers.bite_wait_rate);
-  const sensFactor = 1 - Math.max(0, Math.min(1, modifiers.small_bite_sensitivity)) * 0.12;
-  return Math.max(0.5, Number(((baseWait / rate) * sensFactor).toFixed(2)));
+  const { minSec, maxSec } = getDepthWaitLimits(config, effectiveDepth);
+  const rate = Math.max(0.7, Math.min(2.2, modifiers.bite_wait_rate || 1));
+  const sens = Math.max(0, Math.min(1, modifiers.small_bite_sensitivity || 0.5));
+  // Exponent > 1 slightly favors the lower half of [minSec, maxSec] when bait/pool rate is strong, while remaining 100% random inside [minSec, maxSec]
+  const skewExp = Math.max(0.8, Math.min(1.85, 0.92 + (rate - 1) * 0.45 + sens * 0.12));
+  const rawU = Math.max(0, Math.min(0.999999, rng()));
+  const biasedU = Math.pow(rawU, skewExp);
+  const rolled = minSec + (maxSec - minSec) * biasedU;
+  return Number(Math.max(minSec, Math.min(maxSec, rolled)).toFixed(2));
 }
 
 // ============================================================================
@@ -1466,6 +1776,9 @@ export class FishingMinigameController {
   private fishTargetPos = 0.5;
   private fishAiDecisionTimer = 0;
   private fishPauseTimer = 0;
+  private fishThrashPhase = 0;
+  private fishFeintTimer = 0;
+  private fishBehaviorMode: 'cruise' | 'dash' | 'feint' | 'thrash' = 'cruise';
 
   private reticlePos = 0.5;
   private reticleVel = 0;
@@ -1494,13 +1807,28 @@ export class FishingMinigameController {
       ? {
           ...opts.config,
           handling_tier_zone_widths: { ...opts.config.handling_tier_zone_widths },
+          handling_tier_reticle_speed_multipliers: {
+            ...FISHING_MINIGAME_CONFIG.handling_tier_reticle_speed_multipliers,
+            ...(opts.config.handling_tier_reticle_speed_multipliers ?? {}),
+          },
+          handling_tier_reeling_speed_multipliers: {
+            ...FISHING_MINIGAME_CONFIG.handling_tier_reeling_speed_multipliers,
+            ...(opts.config.handling_tier_reeling_speed_multipliers ?? {}),
+          },
         }
       : {
           ...FISHING_MINIGAME_CONFIG,
           handling_tier_zone_widths: { ...FISHING_MINIGAME_CONFIG.handling_tier_zone_widths },
+          handling_tier_reticle_speed_multipliers: {
+            ...FISHING_MINIGAME_CONFIG.handling_tier_reticle_speed_multipliers,
+          },
+          handling_tier_reeling_speed_multipliers: {
+            ...FISHING_MINIGAME_CONFIG.handling_tier_reeling_speed_multipliers,
+          },
         };
     this.modifiers = opts?.modifiers ?? {
       target_zone_width: this.config.handling_tier_zone_widths.average,
+      reticle_speed_multiplier: 1.0,
       fish_resistance_damping: 1.0,
       progress_fill_rate: 1.0,
       fish_move_speed: 1.0,
@@ -1531,6 +1859,14 @@ export class FishingMinigameController {
     this.config = {
       ...config,
       handling_tier_zone_widths: { ...config.handling_tier_zone_widths },
+      handling_tier_reticle_speed_multipliers: {
+        ...FISHING_MINIGAME_CONFIG.handling_tier_reticle_speed_multipliers,
+        ...(config.handling_tier_reticle_speed_multipliers ?? {}),
+      },
+      handling_tier_reeling_speed_multipliers: {
+        ...FISHING_MINIGAME_CONFIG.handling_tier_reeling_speed_multipliers,
+        ...(config.handling_tier_reeling_speed_multipliers ?? {}),
+      },
     };
   }
 
@@ -1608,16 +1944,10 @@ export class FishingMinigameController {
     this.fishRunStressSec = 0;
     this.catchProgress = 0;
 
-    const minW = Math.max(0.4, this.config.base_wait_min_sec);
-    const maxW = Math.max(minW, this.config.base_wait_max_sec);
-    const baseWait = minW + (maxW - minW) * this.rng();
-    const rate = Math.max(0.25, this.modifiers.bite_wait_rate);
-    // Small bite sensitivity slightly trims dead waits
-    const sensFactor = 1 - Math.max(0, Math.min(1, this.modifiers.small_bite_sensitivity)) * 0.12;
     this.waitRemainingSec =
       typeof opts.waitDurationSec === 'number' && opts.waitDurationSec >= 0
         ? opts.waitDurationSec
-        : Math.max(0.5, (baseWait / rate) * sensFactor);
+        : rollBiteWaitSeconds(this.config, this.modifiers, this.effectiveDepth, this.rng);
 
     this.phase = 'WAITING';
     this.lastEvent = 'cast_started';
@@ -1743,17 +2073,21 @@ export class FishingMinigameController {
       this.phase = 'REELING';
       this.catchProgress = Math.max(0.05, Math.min(0.95, this.config.initial_progress_ratio));
       this.fishPos = 0.5;
-      this.fishVel = (this.rng() < 0.5 ? -1 : 1) * 0.22;
+      const hookDepthStep = Math.max(0, Math.min(5, (this.effectiveDepth || 1) - 1));
+      this.fishVel = (this.rng() < 0.5 ? -1 : 1) * (0.34 + hookDepthStep * 0.08);
       this.fishFacing = this.fishVel >= 0 ? 1 : -1;
-      this.fishTargetPos = this.fishPos + this.fishFacing * 0.18;
-      this.fishAiDecisionTimer = 0.55;
+      this.fishTargetPos = Math.max(0.1, Math.min(0.9, this.fishPos + this.fishFacing * (0.24 + hookDepthStep * 0.04)));
+      this.fishAiDecisionTimer = Math.max(0.24, 0.45 - hookDepthStep * 0.04);
       this.fishPauseTimer = 0;
+      this.fishThrashPhase = this.rng() * Math.PI * 2;
+      this.fishFeintTimer = 0;
+      this.fishBehaviorMode = hookDepthStep >= 2 ? 'dash' : 'cruise';
       this.reticlePos = 0.5;
       this.reticleVel = 0;
       this.overlapping = true;
       this.fishRunActive = false;
       this.fishRunRemainingSec = 0;
-      this.fishRunCooldownSec = 2.0 + this.rng() * 1.5;
+      this.fishRunCooldownSec = Math.max(1.0, 2.2 - hookDepthStep * 0.22 + this.rng() * 1.1);
       this.fishRunStressSec = 0;
       const snap = this.getSnapshot();
       this.notifyFrameListeners(snap);
@@ -1833,96 +2167,168 @@ export class FishingMinigameController {
 
     // PHASE 4 (REELING) & PHASE 5 (LAND_READY — fish AI & tracking stay live!)
     if (this.phase === 'REELING' || this.phase === 'LAND_READY') {
-      // 1. Update Fish Run surges
+      const depthStep = Math.max(0, Math.min(5, (this.effectiveDepth || 1) - 1)); // 0 (D1) .. 5 (D6)
+      const depthSpeedMult = 1 + depthStep * 0.20; // 1.0x (D1) -> 2.0x (D6)
+      const depthAgilityMult = 1 + depthStep * 0.18; // sharper smooth counter-steering at deeper depths
+      const depthDecisionScale = Math.max(0.46, 1 - depthStep * 0.10);
+      const depthDrainMult = 1 + depthStep * 0.12; // 1.0x (D1) -> 1.6x (D6)
+
+      // 1. Update Fish Run surges (more frequent & aggressive at deeper depths)
       if (this.fishRunActive) {
         this.fishRunRemainingSec -= dt;
         if (this.fishRunRemainingSec <= 0) {
           this.fishRunActive = false;
           this.fishRunRemainingSec = 0;
           this.fishRunStressSec = 0;
-          this.fishRunCooldownSec = 2.4 + this.rng() * 2.2;
+          this.fishRunCooldownSec = Math.max(0.95, 2.3 - depthStep * 0.22 + this.rng() * 1.4);
           this.hooks.onFishRunEnd?.();
         }
       } else {
         this.fishRunCooldownSec -= dt;
         if (this.fishRunCooldownSec <= 0) {
-          const runChance = Math.min(0.75, 0.22 * Math.max(0.25, this.modifiers.fish_run_probability));
+          const runChance = Math.min(
+            0.88,
+            (0.28 + depthStep * 0.06) * Math.max(0.25, this.modifiers.fish_run_probability)
+          );
           if (this.rng() < runChance) {
             this.fishRunActive = true;
-            this.fishRunRemainingSec = Math.max(0.5, this.config.fish_run_duration_sec);
+            this.fishRunRemainingSec = Math.max(
+              0.65,
+              this.config.fish_run_duration_sec * (1 + depthStep * 0.08)
+            );
             this.fishRunStressSec = 0;
-            // Launch smooth cross-bar cruise away from current side
-            this.fishTargetPos = this.fishPos < 0.5 ? 0.78 + this.rng() * 0.16 : 0.06 + this.rng() * 0.16;
+            this.fishBehaviorMode = 'dash';
+            // Launch rapid cross-bar surge toward the far side away from the player reticle
+            const fleeRight = this.reticlePos <= 0.5 ? this.rng() < 0.72 : this.rng() < 0.28;
+            this.fishTargetPos = fleeRight
+              ? 0.80 + this.rng() * 0.15
+              : 0.05 + this.rng() * 0.15;
             this.fishPauseTimer = 0;
-            this.fishAiDecisionTimer = this.fishRunRemainingSec * 0.75;
+            this.fishFeintTimer = depthStep >= 2 && this.rng() < 0.45 ? this.fishRunRemainingSec * 0.48 : 0;
+            this.fishAiDecisionTimer = this.fishRunRemainingSec * 0.55;
             this.hooks.onFishRunStart?.();
           } else {
-            this.fishRunCooldownSec = 1.5 + this.rng() * 1.4;
+            this.fishRunCooldownSec = Math.max(0.8, 1.35 - depthStep * 0.12 + this.rng() * 0.9);
           }
         }
       }
 
-      // 2. Update Smooth Horizontal Fish AI on Top Bar [0..1]
+      // 2. Update Dynamic, Depth-Scaled Horizontal Fish AI on Top Bar [0..1]
       const damping = Math.max(0.5, this.modifiers.fish_resistance_damping);
-      const baseSpeed = (0.33 * Math.max(0.32, this.modifiers.fish_move_speed)) / Math.pow(damping, 0.38);
-      const speedMult = this.fishRunActive ? this.config.fish_run_speed_multiplier : 1.0;
-      const maxFishSpeed = Math.max(0.16, Math.min(1.15, baseSpeed * speedMult));
+      const baseSpeed =
+        (0.52 * Math.max(0.38, this.modifiers.fish_move_speed) * depthSpeedMult) /
+        Math.pow(damping, 0.34);
+      const runBoost = this.config.fish_run_speed_multiplier + depthStep * 0.06;
+      const speedMult = this.fishRunActive
+        ? runBoost
+        : this.fishBehaviorMode === 'dash'
+          ? 1.18
+          : this.fishBehaviorMode === 'thrash'
+            ? 1.12
+            : 1.0;
+      const maxFishSpeed = Math.max(0.28, Math.min(1.85, baseSpeed * speedMult));
+
+      this.fishThrashPhase += dt * (6.8 + depthStep * 1.35);
 
       if (this.fishPauseTimer > 0 && !this.fishRunActive) {
         this.fishPauseTimer -= dt;
-        this.fishVel *= Math.exp(-5.5 * dt);
+        this.fishVel *= Math.exp(-6.5 * dt);
       } else {
-        this.fishAiDecisionTimer -= dt;
-        const distToTarget = this.fishTargetPos - this.fishPos;
-        if (this.fishAiDecisionTimer <= 0 || Math.abs(distToTarget) < 0.035) {
-          const roll = this.rng();
-          if (!this.fishRunActive && roll < 0.22) {
-            // Brief natural glide pause
-            this.fishPauseTimer = 0.25 + this.rng() * 0.45;
-            this.fishAiDecisionTimer = this.fishPauseTimer + 0.45;
-          } else if (roll < 0.56) {
-            // Smooth cross-bar swim
-            this.fishTargetPos =
-              this.fishPos < 0.5 ? 0.55 + this.rng() * 0.36 : 0.09 + this.rng() * 0.36;
-            this.fishAiDecisionTimer = 0.65 + this.rng() * 0.85;
-          } else {
-            // Medium cruise adjustment
-            const offset = (this.rng() - 0.5) * 0.42;
-            this.fishTargetPos = Math.max(0.06, Math.min(0.94, this.fishPos + offset));
-            this.fishAiDecisionTimer = 0.50 + this.rng() * 0.70;
+        // Mid-swim feint reversal (fakes one direction then whips back smoothly!)
+        if (this.fishFeintTimer > 0) {
+          this.fishFeintTimer -= dt;
+          if (this.fishFeintTimer <= 0) {
+            const reverseSpan = 0.28 + depthStep * 0.06 + this.rng() * 0.24;
+            const revDir = this.fishVel >= 0 ? -1 : 1;
+            this.fishTargetPos = Math.max(0.05, Math.min(0.95, this.fishPos + revDir * reverseSpan));
+            this.fishBehaviorMode = 'dash';
           }
         }
+
+        this.fishAiDecisionTimer -= dt;
+        const distToTarget = this.fishTargetPos - this.fishPos;
+        if (this.fishAiDecisionTimer <= 0 || Math.abs(distToTarget) < 0.04) {
+          const roll = this.rng();
+          const pauseChance = Math.max(0.04, 0.15 - depthStep * 0.022);
+          const feintChance = 0.18 + depthStep * 0.06;
+          const thrashChance = 0.14 + depthStep * 0.05;
+
+          if (!this.fishRunActive && roll < pauseChance) {
+            // Brief deceptive glide pause before sudden burst
+            this.fishPauseTimer = (0.16 + this.rng() * 0.24) * depthDecisionScale;
+            this.fishBehaviorMode = 'cruise';
+            this.fishAiDecisionTimer = this.fishPauseTimer + 0.28 * depthDecisionScale;
+          } else if (roll < pauseChance + feintChance) {
+            // Feint & snap reversal: dart away then reverse midway
+            this.fishBehaviorMode = 'feint';
+            const goRight = this.fishPos < 0.5 ? this.rng() < 0.7 : this.rng() < 0.3;
+            this.fishTargetPos = goRight ? 0.68 + this.rng() * 0.26 : 0.06 + this.rng() * 0.26;
+            const dur = (0.48 + this.rng() * 0.42) * depthDecisionScale;
+            this.fishFeintTimer = dur * 0.46;
+            this.fishAiDecisionTimer = dur;
+          } else if (roll < pauseChance + feintChance + thrashChance) {
+            // Oscillating thrash / juke weave
+            this.fishBehaviorMode = 'thrash';
+            const awayFromReticle = this.fishPos >= this.reticlePos ? 1 : -1;
+            const span = 0.24 + this.rng() * 0.34;
+            this.fishTargetPos = Math.max(
+              0.06,
+              Math.min(0.94, this.fishPos + awayFromReticle * span)
+            );
+            this.fishAiDecisionTimer = (0.42 + this.rng() * 0.45) * depthDecisionScale;
+          } else {
+            // Long aggressive cross-bar dash
+            this.fishBehaviorMode = 'dash';
+            this.fishTargetPos =
+              this.fishPos < 0.5 ? 0.58 + this.rng() * 0.36 : 0.06 + this.rng() * 0.36;
+            this.fishAiDecisionTimer = (0.46 + this.rng() * 0.52) * depthDecisionScale;
+          }
+        }
+
         const delta = this.fishTargetPos - this.fishPos;
-        // Smooth proportional-easing desired velocity (never teleports or jerks sharply)
-        const desiredVel =
+        let desiredVel =
           Math.sign(delta) *
-          Math.min(maxFishSpeed, Math.abs(delta) * 2.6 + maxFishSpeed * 0.22);
-        const accelResponsiveness = (this.fishRunActive ? 6.2 : 4.2) * Math.max(0.55, this.modifiers.fish_move_speed / damping);
+          Math.min(maxFishSpeed, Math.abs(delta) * (3.2 + depthStep * 0.35) + maxFishSpeed * 0.36);
+
+        // Layer smooth oscillating thrash resistance when thrashing or in deeper waters
+        if (this.fishBehaviorMode === 'thrash' || (this.fishRunActive && depthStep >= 2)) {
+          const thrashAmp = (0.14 + depthStep * 0.045) * maxFishSpeed;
+          desiredVel += Math.sin(this.fishThrashPhase) * thrashAmp;
+          desiredVel = Math.max(-maxFishSpeed * 1.12, Math.min(maxFishSpeed * 1.12, desiredVel));
+        }
+
+        const accelResponsiveness =
+          (this.fishRunActive ? 8.2 : 5.6) *
+          depthAgilityMult *
+          Math.max(0.6, this.modifiers.fish_move_speed / Math.pow(damping, 0.7));
         this.fishVel += (desiredVel - this.fishVel) * Math.min(1, accelResponsiveness * dt);
       }
 
       this.fishPos += this.fishVel * dt;
       if (this.fishPos <= 0.03) {
         this.fishPos = 0.03;
-        this.fishVel = Math.abs(this.fishVel) * 0.35;
-        this.fishTargetPos = 0.25 + this.rng() * 0.55;
+        this.fishVel = Math.max(0.22, Math.abs(this.fishVel) * 0.55);
+        this.fishTargetPos = 0.35 + this.rng() * 0.55;
       } else if (this.fishPos >= 0.97) {
         this.fishPos = 0.97;
-        this.fishVel = -Math.abs(this.fishVel) * 0.35;
-        this.fishTargetPos = 0.15 + this.rng() * 0.55;
+        this.fishVel = -Math.max(0.22, Math.abs(this.fishVel) * 0.55);
+        this.fishTargetPos = 0.10 + this.rng() * 0.55;
       }
       if (Math.abs(this.fishVel) > 0.015) {
         this.fishFacing = this.fishVel >= 0 ? 1 : -1;
       }
 
       // 3. Update Player Green Target Zone via Momentum Physics (Left/Right accel + smooth drag)
+      // Sideways maneuvering speed scales directly with Rod Handling Quality (reticle_speed_multiplier).
+      const reticleSpeedMult = Math.max(0.35, this.modifiers.reticle_speed_multiplier ?? 1.0);
+      const effectiveAccel = this.config.reticle_accel * reticleSpeedMult;
       const dir = (this.inputRight ? 1 : 0) - (this.inputLeft ? 1 : 0);
       if (dir !== 0) {
         // Quick counter-steering boost when reversing direction so player reticle feels ultra-responsive
         if (dir * this.reticleVel < 0) {
-          this.reticleVel += dir * this.config.reticle_accel * 1.65 * dt;
+          this.reticleVel += dir * effectiveAccel * 1.65 * dt;
         } else {
-          this.reticleVel += dir * this.config.reticle_accel * dt;
+          this.reticleVel += dir * effectiveAccel * dt;
         }
       } else {
         // Smooth velocity damping — NEVER instantaneous stop
@@ -1931,7 +2337,7 @@ export class FishingMinigameController {
           this.reticleVel = 0;
         }
       }
-      const maxR = Math.max(0.1, this.config.reticle_max_speed);
+      const maxR = Math.max(0.1, this.config.reticle_max_speed * reticleSpeedMult);
       this.reticleVel = Math.max(-maxR, Math.min(maxR, this.reticleVel));
 
       const halfZone = Math.max(0.04, Math.min(0.45, this.modifiers.target_zone_width * 0.5));
@@ -1945,7 +2351,7 @@ export class FishingMinigameController {
         if (this.reticleVel > 0) this.reticleVel = 0;
       }
 
-      // 4. Overlap check & Catch Progress update
+      // 4. Overlap check & Catch Progress update (depth-scaled drain resistance when off-target)
       const dist = Math.abs(this.fishPos - this.reticlePos);
       this.overlapping = dist <= halfZone + 0.018;
 
@@ -1955,7 +2361,7 @@ export class FishingMinigameController {
         this.catchProgress = Math.min(1.0, this.catchProgress + fillRate * dt);
         this.fishRunStressSec = Math.max(0, this.fishRunStressSec - dt * 1.8);
       } else {
-        const drainMult = this.fishRunActive ? this.config.fish_run_drain_multiplier : 1.0;
+        const drainMult = (this.fishRunActive ? this.config.fish_run_drain_multiplier : 1.0) * depthDrainMult;
         const drainRate = this.config.base_drain_rate_per_sec * drainMult;
         this.catchProgress = Math.max(0.0, this.catchProgress - drainRate * dt);
         if (this.fishRunActive) {

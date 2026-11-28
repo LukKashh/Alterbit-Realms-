@@ -28,9 +28,36 @@ export const JUMP_BUFFER_TIME = 0.12;
 
 export const PUNCH_COOLDOWN_MS = 310;
 export const PLANT_DEFAULT_GROWTH_MS = 20_000;
-export const DROP_MAGNET_RADIUS = 69;
-export const DROP_PICKUP_RADIUS = 36;
+export const DROP_MAGNET_RADIUS = 0;
+export const DROP_PICKUP_RADIUS = 16;
+export const DROP_TOUCH_HALF_EXTENT = 14;
 export const MAX_INVENTORY_SLOTS = 20;
 export const MAX_WARDROBE_SLOTS = 20;
 export const MAX_INVENTORY_STACK = 500;
+
+export const INVENTORY_UPGRADE_STEP = 5;
+export const MAX_UPGRADED_INVENTORY_SLOTS = 50;
+export const INVENTORY_UPGRADE_COSTS: readonly number[] = [
+  150,  // 20 -> 25 slots
+  300,  // 25 -> 30 slots
+  500,  // 30 -> 35 slots
+  800,  // 35 -> 40 slots
+  1200, // 40 -> 45 slots
+  1800, // 45 -> 50 slots
+];
+
+export function clampMaxInventorySlots(rawSlots?: number | null): number {
+  if (typeof rawSlots !== 'number' || !Number.isFinite(rawSlots)) {
+    return MAX_INVENTORY_SLOTS;
+  }
+  const rounded = Math.round((rawSlots - MAX_INVENTORY_SLOTS) / INVENTORY_UPGRADE_STEP) * INVENTORY_UPGRADE_STEP + MAX_INVENTORY_SLOTS;
+  return Math.max(MAX_INVENTORY_SLOTS, Math.min(MAX_UPGRADED_INVENTORY_SLOTS, rounded));
+}
+
+export function getNextInventoryUpgradeCost(currentMaxSlots?: number | null): number | null {
+  const cur = clampMaxInventorySlots(currentMaxSlots);
+  if (cur >= MAX_UPGRADED_INVENTORY_SLOTS) return null;
+  const tierIdx = Math.max(0, Math.round((cur - MAX_INVENTORY_SLOTS) / INVENTORY_UPGRADE_STEP));
+  return INVENTORY_UPGRADE_COSTS[tierIdx] ?? INVENTORY_UPGRADE_COSTS[INVENTORY_UPGRADE_COSTS.length - 1];
+}
 

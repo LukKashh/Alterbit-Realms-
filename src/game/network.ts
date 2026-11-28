@@ -21,6 +21,7 @@ import type {
   FishSizeTier,
   FishingBitePayload,
   FishingModifiers,
+  RodHandlingQualityLevel,
 } from './fishing.ts';
 
 export type UserRole = 'player' | 'admin';
@@ -34,6 +35,8 @@ export interface InventorySlot {
   rodInstanceId?: string;
   /** Persisted individual rod upgrade level (1–3). */
   rodUpgradeLevel?: 1 | 2 | 3;
+  /** Persisted individual rod Handling Quality level (1–5, fresh rods start at 1). */
+  rodHandlingQuality?: RodHandlingQualityLevel;
   /** Stable identity for an individual caught fish instance (always unstackable: qty = 1). */
   fishInstanceId?: string;
   /** Exact individual fish weight in grams (e.g. 420 -> "420 g", 14650 -> "14.65 kg"). */
@@ -116,6 +119,7 @@ export interface WorldDrop {
   maxDurability?: number;
   rodInstanceId?: string;
   rodUpgradeLevel?: 1 | 2 | 3;
+  rodHandlingQuality?: RodHandlingQualityLevel;
   fishInstanceId?: string;
   fishWeightGrams?: number;
   fishSizeTier?: FishSizeTier;
@@ -243,6 +247,7 @@ export interface AuthUserProfile {
   activeBuffs: ActiveBuff[];
   unclaimedWl: number;
   hasClaimedStarterLootbox?: boolean;
+  maxInventorySlots?: number;
 }
 
 export interface PublicPlayerProfile {
@@ -409,6 +414,7 @@ export type ClientMessagePayload =
       rodInstanceId?: string;
       fishInstanceId?: string;
     }
+  | { type: 'upgrade_inventory_slots' }
   | {
       type: 'configure_vaultbox';
       tx: number;
@@ -507,6 +513,7 @@ export type ServerMessage =
       activeBuffs: ActiveBuff[];
       unclaimedWl: number;
       hasClaimedStarterLootbox?: boolean;
+      maxInventorySlots?: number;
       gameConfig: GameConfig;
       exchange: ExchangeSnapshot;
       announcements?: import('./announcements.ts').GameAnnouncement[];
@@ -612,6 +619,7 @@ export type ServerMessage =
       activeBuffs: ActiveBuff[];
       unclaimedWl: number;
       hasClaimedStarterLootbox?: boolean;
+      maxInventorySlots?: number;
       notice?: string;
     }
   | { type: 'player_profile'; profile: PublicPlayerProfile }

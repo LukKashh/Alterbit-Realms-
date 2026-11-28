@@ -1,5 +1,6 @@
 import {
   BEDROCK_ROWS,
+  DROP_TOUCH_HALF_EXTENT,
   MAX_REACH_TILES,
   PLANT_DEFAULT_GROWTH_MS,
   PLAYER_HEIGHT,
@@ -92,6 +93,30 @@ export function playerOverlapsTile(player: PlayerContext, tx: number, ty: number
   const top = ty * TILE_SIZE;
   const bottom = top + TILE_SIZE;
   return player.x < right && player.x + pw > left && player.y < bottom && player.y + ph > top;
+}
+
+/**
+ * Direct walk-over / body-touch collision check between the player hitbox and a floating world drop.
+ * No magnetic pull: the player must physically walk on top of / touch the floating item to collect it.
+ */
+export function isPlayerTouchingDrop(
+  player: { x: number; y: number; width?: number; height?: number },
+  drop: { x: number; y: number },
+  padPx = 0
+): boolean {
+  const pw = player.width ?? PLAYER_WIDTH;
+  const ph = player.height ?? PLAYER_HEIGHT;
+  const half = DROP_TOUCH_HALF_EXTENT + Math.max(0, padPx);
+  const dropLeft = drop.x - half;
+  const dropRight = drop.x + half;
+  const dropTop = drop.y - half;
+  const dropBottom = drop.y + half;
+  return (
+    player.x <= dropRight &&
+    player.x + pw >= dropLeft &&
+    player.y <= dropBottom &&
+    player.y + ph >= dropTop
+  );
 }
 
 export function getCoveringAreaLock(world: WorldState, tx: number, ty: number): AreaLockRecord | null {
@@ -848,7 +873,7 @@ export function sortInventorySlots<
   });
 }
 
-export type WardrobeCategoryKey = 'head' | 'face' | 'torso' | 'back' | 'hand' | 'legs' | 'feet';
+export type WardrobeCategoryKey = 'head' | 'face' | 'torso' | 'back' | 'hand' | 'legs' | 'feet' | 'bait';
 
 export const WARDROBE_EQUIP_CATEGORIES: ReadonlyArray<{
   key: WardrobeCategoryKey;
@@ -862,6 +887,25 @@ export const WARDROBE_EQUIP_CATEGORIES: ReadonlyArray<{
   { key: 'legs', label: 'Legs' },
   { key: 'feet', label: 'Feet' },
 ];
+
+export function isFishingRodItem(itemId?: number | null): boolean {
+  if (!itemId) return false;
+  return getItemDef(itemId)?.toolKind === 'rod';
+}
+
+export function isWearableHandTool(itemId?: number | null): boolean {
+  if (!itemId || itemId === ITEM_IDS.AIR || itemId === ITEM_IDS.FIST || itemId === ITEM_IDS.WRENCH) {
+    return false;
+  }
+  const def = getItemDef(itemId);
+  return Boolean(def && def.category === 'tool');
+}
+
+export function isBaitOrLureItem(itemId?: number | null): boolean {
+  if (!itemId) return false;
+  const def = getItemDef(itemId);
+  return Boolean(def && typeof def.baitIntendedDepth === 'number' && def.baitIntendedDepth >= 1);
+}
 
 export function isWardrobeItem(itemId: number): boolean {
   if (itemId === ITEM_IDS.AIR || itemId === ITEM_IDS.FIST || itemId === ITEM_IDS.WRENCH) {
@@ -882,6 +926,7 @@ export function isStandardBackpackItem(itemId: number): boolean {
 }
 
 export function getWardrobeSlotForItem(itemId: number): WearableSlot | null {
+  if (isBaitOrLureItem(itemId)) return 'bait';
   if (!isWardrobeItem(itemId)) return null;
   const def = getItemDef(itemId);
   if (!def) return null;
@@ -909,5 +954,6 @@ export function countWardrobeSlots(
   }
   return count;
 }
+
 
 

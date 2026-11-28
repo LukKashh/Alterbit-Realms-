@@ -41,9 +41,13 @@ import {
   type PlayerStatKey,
 } from '../src/game/catalog.ts';
 import {
+  clampMaxInventorySlots,
   DEFAULT_VIEW_SCALE,
+  getNextInventoryUpgradeCost,
+  INVENTORY_UPGRADE_STEP,
   MAX_INVENTORY_SLOTS,
   MAX_INVENTORY_STACK,
+  MAX_UPGRADED_INVENTORY_SLOTS,
   MAX_WARDROBE_SLOTS,
   MAX_WORLD_PLAYERS,
   PLANT_DEFAULT_GROWTH_MS,
@@ -82,7 +86,10 @@ import {
   getWardrobeSlotForItem,
   hasEditPermission,
   inBoundsWorld,
+  isBaitOrLureItem,
   isDoorBlock,
+  isFishingRodItem,
+  isPlayerTouchingDrop,
   isWardrobeItem,
   isWithinReach,
   resolveSplice,
@@ -143,8 +150,10 @@ import { getPixostaticMarketSnapshot } from '../src/game/pixobyteMarket.ts';
 import {
   appraiseFishGemValue,
   buildFishingModifiers,
+  clampRodHandlingQuality,
   computeAutoFloaterDepth,
   computeBaitDepthFalloff,
+  FISHING_CAST_MAX_RANGE_TILES,
   formatFishWeight,
   getBaitProfile,
   getDepthConfig,
@@ -152,6 +161,7 @@ import {
   getRodProfile,
   isBaitItem,
   isFishItem,
+  isWithinFishingCastRange,
   measureWaterColumnDepth,
   rollBiteWaitSeconds,
   rollFishWeightAndTier,
@@ -159,6 +169,7 @@ import {
   type FishSizeTier,
   type FishingBitePayload,
   type FishingModifiers,
+  type RodHandlingQualityLevel,
 } from '../src/game/fishing.ts';
 import {
   canManageAnnouncements,
@@ -221,6 +232,7 @@ export interface PlayerAccount {
   unclaimedWl: number;
   ownedWorldName?: string;
   hasClaimedStarterLootbox?: boolean;
+  maxInventorySlots?: number;
 }
 
 export interface CredentialRecord {
@@ -909,6 +921,7 @@ export class AuthoritativeWorldStore {
         slot.rodInstanceId = slot.rodInstanceId || crypto.randomUUID();
         const level = Number(slot.rodUpgradeLevel ?? 1);
         slot.rodUpgradeLevel = (Number.isInteger(level) && level >= 1 && level <= 3 ? level : 1) as 1 | 2 | 3;
+        slot.rodHandlingQuality = clampRodHandlingQuality(slot.rodHandlingQuality ?? 1);
       }
       if (def?.maxDurability && (slot.maxDurability === undefined || slot.maxDurability !== def.maxDurability)) {
         slot.maxDurability = def.maxDurability;
@@ -1229,6 +1242,7 @@ export class AuthoritativeWorldStore {
       activeBuffs: this.pruneAndGetBuffs(account),
       unclaimedWl: account.unclaimedWl ?? 0,
       hasClaimedStarterLootbox: Boolean(account.hasClaimedStarterLootbox),
+      maxInventorySlots: this.getMaxBackpackSlots(account),
     };
   }
 
@@ -1288,7 +1302,7 @@ export class AuthoritativeWorldStore {
       unclaimedWl: target.unclaimedWl ?? 0,
       ownedWorldName: ownedWorldName ?? null,
       inventoryCount: target.inventory.filter((s) => s && s.qty > 0).length,
-      inventorySlots: MAX_INVENTORY_SLOTS,
+      inventorySlots: this.getMaxBackpackSlots(target),
       equipped: target.equipped,
       stats: target.stats as Record<string, number>,
       claimedAchievementsCount: target.claimedAchievements.length,
@@ -1852,6 +1866,27 @@ export class AuthoritativeWorldStore {
       }
     }
     ensureFluidArrays(state);
+    for (let i = 0; i < state.fg.length; i++) {
+      const fgId = state.fg[i];
+      if (fgId === ITEM_IDS.WATER_SOURCE) {
+        state.fluidType![i] = 1;
+        state.fluidLevel![i] = 4;
+      } else if (fgId === ITEM_IDS.ACID_SOURCE) {
+        state.fluidType![i] = 2;
+        state.fluidLevel![i] = 4;
+      } else if (fgId === ITEM_IDS.AIR && (state.fluidLevel![i] ?? 0) > 0) {
+        if ((state.fluidLevel![i] ?? 0) >= 4 && (state.fluidType![i] ?? 0) > 0) {
+          state.fg[i] = state.fluidType![i] === 2 ? ITEM_IDS.ACID_SOURCE : ITEM_IDS.WATER_SOURCE;
+          state.fluidLevel![i] = 4;
+        } else {
+          state.fluidType![i] = 0;
+          state.fluidLevel![i] = 0;
+        }
+      } else if (fgId !== ITEM_IDS.AIR) {
+        state.fluidType![i] = 0;
+        state.fluidLevel![i] = 0;
+      }
+    }
 
     // Retire legacy lock blocks, Share Locks, BFG Auto-Collector, and Exchange Terminal tiles
     for (let i = 0; i < state.fg.length; i++) {
@@ -2439,6 +2474,10 @@ export class AuthoritativeWorldStore {
     return { removed, hadActiveCast, remainingCount };
   }
 
+  getMaxBackpackSlots(account: PlayerAccount): number {
+    return clampMaxInventorySlots(account.maxInventorySlots);
+  }
+
   getBackpackSlotCount(account: PlayerAccount): number {
     return countStandardBackpackSlots(account.inventory);
   }
@@ -2451,6 +2490,7 @@ export class AuthoritativeWorldStore {
     account: PlayerAccount,
     items: Array<{ itemId: number; qty: number }>
   ): { ok: true } | { ok: false; reason: string } {
+    const maxBackpackSlots = this.getMaxBackpackSlots(account);
     let usedBackpackSlots = this.getBackpackSlotCount(account);
     let usedWardrobeSlots = this.getWardrobeSlotCount(account);
     const virtualQtys = new Map<number, number>();
@@ -2463,7 +2503,7 @@ export class AuthoritativeWorldStore {
       const def = getItemDef(it.itemId);
       if (!def) return { ok: false, reason: 'Invalid item.' };
       const inWardrobe = isWardrobeItem(it.itemId);
-      const maxSlotsForLayer = inWardrobe ? MAX_WARDROBE_SLOTS : MAX_INVENTORY_SLOTS;
+      const maxSlotsForLayer = inWardrobe ? MAX_WARDROBE_SLOTS : maxBackpackSlots;
       const layerLabel = inWardrobe ? 'Wardrobe' : 'Backpack';
       if (def.maxDurability || def.toolKind === 'rod' || isFishItem(it.itemId)) {
         const curUsed = inWardrobe ? usedWardrobeSlots : usedBackpackSlots;
@@ -2511,7 +2551,7 @@ export class AuthoritativeWorldStore {
     if (!def) return { added: 0, remaining: cleanQty };
 
     const inWardrobe = isWardrobeItem(itemId);
-    const layerLimit = inWardrobe ? MAX_WARDROBE_SLOTS : MAX_INVENTORY_SLOTS;
+    const layerLimit = inWardrobe ? MAX_WARDROBE_SLOTS : this.getMaxBackpackSlots(account);
     const usedSlots = inWardrobe ? this.getWardrobeSlotCount(account) : this.getBackpackSlotCount(account);
 
     if (def.maxDurability || def.toolKind === 'rod' || isFishItem(itemId)) {
@@ -2547,7 +2587,13 @@ export class AuthoritativeWorldStore {
             qty: 1,
             durability: def.maxDurability,
             maxDurability: def.maxDurability,
-            ...(def.toolKind === 'rod' ? { rodInstanceId: crypto.randomUUID(), rodUpgradeLevel: 1 as const } : {}),
+            ...(def.toolKind === 'rod'
+              ? {
+                  rodInstanceId: crypto.randomUUID(),
+                  rodUpgradeLevel: 1 as const,
+                  rodHandlingQuality: 1 as const,
+                }
+              : {}),
           });
         }
       }
@@ -2587,10 +2633,11 @@ export class AuthoritativeWorldStore {
     existingInstanceId?: string
   ): { ok: true; slot: InventorySlot } | { ok: false; message: string } {
     const usedSlots = this.getBackpackSlotCount(account);
-    if (usedSlots >= MAX_INVENTORY_SLOTS) {
+    const maxSlots = this.getMaxBackpackSlots(account);
+    if (usedSlots >= maxSlots) {
       return {
         ok: false,
-        message: 'Backpack is full (20/20 slots)! Free a slot to store newly caught fish.',
+        message: `Backpack is full (${maxSlots}/${maxSlots} slots)! Free or upgrade your Backpack to store newly caught fish.`,
       };
     }
     const cleanWeight = Math.max(1, Math.round(weightGrams));
@@ -2757,6 +2804,7 @@ export class AuthoritativeWorldStore {
       ...(removedCopy.maxDurability !== undefined ? { maxDurability: removedCopy.maxDurability } : {}),
       ...(removedCopy.rodInstanceId ? { rodInstanceId: removedCopy.rodInstanceId } : {}),
       ...(removedCopy.rodUpgradeLevel ? { rodUpgradeLevel: removedCopy.rodUpgradeLevel } : {}),
+      ...(removedCopy.rodHandlingQuality ? { rodHandlingQuality: removedCopy.rodHandlingQuality } : {}),
       ...(removedCopy.fishInstanceId ? { fishInstanceId: removedCopy.fishInstanceId } : {}),
       ...(removedCopy.fishWeightGrams !== undefined ? { fishWeightGrams: removedCopy.fishWeightGrams } : {}),
       ...(removedCopy.fishSizeTier ? { fishSizeTier: removedCopy.fishSizeTier } : {}),
@@ -3141,6 +3189,10 @@ export class AuthoritativeWorldStore {
         tokenSource = { kind: 'farmable_harvest', tier: targetDef.farmableTier };
       }
       live.state.fg[idx] = ITEM_IDS.AIR;
+      if (live.state.fluidType && live.state.fluidLevel) {
+        live.state.fluidType[idx] = 0;
+        live.state.fluidLevel[idx] = 0;
+      }
       if (!suppressDrops) {
         account.stats.blocksBroken = (account.stats.blocksBroken ?? 0) + 1;
       }
@@ -3955,11 +4007,7 @@ export class AuthoritativeWorldStore {
       return { ok: false };
     }
 
-    const dist = Math.hypot(
-      drop.x - (playerState.x + PLAYER_WIDTH * 0.5),
-      drop.y - (playerState.y + PLAYER_HEIGHT * 0.5)
-    );
-    if (dist > this.gameConfig.mechanics.dropMagnetRadius + 44) {
+    if (!isPlayerTouchingDrop(playerState, drop, 10)) {
       return { ok: false };
     }
 
@@ -3992,7 +4040,7 @@ export class AuthoritativeWorldStore {
     if (res.added <= 0) {
       const inWardrobe = isWardrobeItem(drop.itemId);
       const curCount = inWardrobe ? this.getWardrobeSlotCount(account) : this.getBackpackSlotCount(account);
-      const maxSlots = inWardrobe ? MAX_WARDROBE_SLOTS : MAX_INVENTORY_SLOTS;
+      const maxSlots = inWardrobe ? MAX_WARDROBE_SLOTS : this.getMaxBackpackSlots(account);
       return {
         ok: false,
         reason: `${inWardrobe ? 'Wardrobe' : 'Backpack'} full (${curCount}/${maxSlots}) or stack maxed at ${MAX_INVENTORY_STACK}/500.`,
@@ -4006,6 +4054,7 @@ export class AuthoritativeWorldStore {
       if (targetSlot) {
         if (drop.rodInstanceId) targetSlot.rodInstanceId = drop.rodInstanceId;
         if (drop.rodUpgradeLevel) targetSlot.rodUpgradeLevel = drop.rodUpgradeLevel;
+        if (drop.rodHandlingQuality) targetSlot.rodHandlingQuality = clampRodHandlingQuality(drop.rodHandlingQuality);
         if (drop.durability !== undefined) targetSlot.durability = drop.durability;
         if (drop.maxDurability !== undefined) targetSlot.maxDurability = drop.maxDurability;
       }
@@ -4543,7 +4592,7 @@ export class AuthoritativeWorldStore {
       if (isUniqueGear) {
         const inWardrobe = isWardrobeItem(stored.itemId);
         const curUsed = inWardrobe ? this.getWardrobeSlotCount(account) : this.getBackpackSlotCount(account);
-        const maxSlots = inWardrobe ? MAX_WARDROBE_SLOTS : MAX_INVENTORY_SLOTS;
+        const maxSlots = inWardrobe ? MAX_WARDROBE_SLOTS : this.getMaxBackpackSlots(account);
         if (curUsed >= maxSlots) {
           return {
             ok: false,
@@ -4806,16 +4855,19 @@ export class AuthoritativeWorldStore {
     const playerState = live.players.get(account.id);
     if (!playerState) return { ok: false, message: 'Not in world.' };
 
-    const effectiveRodId =
-      rodItemId && getItemDef(rodItemId)?.toolKind === 'rod'
-        ? rodItemId
-        : account.equipped.hand && getItemDef(account.equipped.hand)?.toolKind === 'rod'
-          ? account.equipped.hand
-          : 0;
+    const wornHandId = account.equipped.hand;
+    if (!wornHandId || getItemDef(wornHandId)?.toolKind !== 'rod') {
+      return { ok: false, message: 'Equip a fishing rod in your Hand slot before casting.' };
+    }
+    const effectiveRodId = wornHandId;
 
     const rodSlot = account.inventory
       .filter((s) => s.itemId === effectiveRodId && s.qty >= 1 && (s.durability ?? 1) > 0)
-      .sort((a, b) => (b.rodUpgradeLevel ?? 1) - (a.rodUpgradeLevel ?? 1))[0];
+      .sort(
+        (a, b) =>
+          (b.rodHandlingQuality ?? 1) - (a.rodHandlingQuality ?? 1) ||
+          (b.rodUpgradeLevel ?? 1) - (a.rodUpgradeLevel ?? 1)
+      )[0];
     const rodDef = rodSlot ? getItemDef(rodSlot.itemId) : undefined;
     if (!rodSlot || rodDef?.toolKind !== 'rod') {
       return { ok: false, message: 'Equip a fishing rod in your Hand slot before casting.' };
@@ -4825,38 +4877,50 @@ export class AuthoritativeWorldStore {
     }
 
     // Mandatory Bait / Lure validation (cannot begin fishing without having Bait or Lure)
-    const cleanBaitId = typeof baitItemId === 'number' ? baitItemId : 0;
+    const cleanBaitId =
+      typeof baitItemId === 'number' && isBaitItem(baitItemId)
+        ? baitItemId
+        : typeof account.equipped.bait === 'number' && isBaitItem(account.equipped.bait)
+          ? account.equipped.bait
+          : 0;
     if (!isBaitItem(cleanBaitId)) {
-      return { ok: false, message: 'Select a Bait or Lure before casting! Purchase bait in the Gem Store.' };
+      return { ok: false, message: 'Equip a Bait or Lure in your Wardrobe Bait slot before casting!' };
     }
     const baitSlot = account.inventory.find((s) => s.itemId === cleanBaitId && s.qty >= 1);
     if (!baitSlot) {
-      return { ok: false, message: 'You are out of the selected Bait/Lure! Equip another bait to fish.' };
+      if (account.equipped.bait === cleanBaitId) {
+        delete account.equipped.bait;
+        this.savePlayer(account);
+      }
+      return { ok: false, message: 'You are out of the equipped Bait/Lure! Equip another bait in Wardrobe to fish.' };
     }
 
     if (!inBoundsWorld(live.state, tx, ty)) {
       return { ok: false, message: 'Target out of bounds.' };
     }
-    if (!isWithinReach({ id: account.id, x: playerState.x, y: playerState.y }, tx, ty, 4.5)) {
-      return { ok: false, message: 'Pool is too far away to cast.' };
+    if (
+      !isWithinFishingCastRange(
+        { x: playerState.x, y: playerState.y },
+        tx,
+        ty,
+        FISHING_CAST_MAX_RANGE_TILES
+      )
+    ) {
+      return { ok: false, message: 'Move within 2 blocks of the water surface to cast.' };
     }
 
-    let pool: LiquidPoolInfo = floodFillLiquidDepth(live.state, tx, ty);
-    let bobberTx = tx;
-    let bobberTy = ty;
-    if (pool.fluidType === 0 && ty + 1 < worldHeight(live.state)) {
-      const belowPool = floodFillLiquidDepth(live.state, tx, ty + 1);
-      if (belowPool.fluidType !== 0) {
-        pool = belowPool;
-        bobberTy = ty + 1;
-      }
+    const bobberTx = tx;
+    const bobberTy = ty;
+    const waterScan = measureWaterColumnDepth(live.state, bobberTx, bobberTy);
+    if (!waterScan.isWaterSurface || waterScan.fluidType !== 1 || waterScan.waterColumnTiles <= 0) {
+      return { ok: false, message: 'Tap a highlighted surface water tile within 2 blocks to cast!' };
     }
+    const pool: LiquidPoolInfo = floodFillLiquidDepth(live.state, bobberTx, bobberTy);
     if (pool.fluidType === 0 || pool.depthTier === 'none') {
-      return { ok: false, message: 'Cast your line into a Water tile!' };
+      return { ok: false, message: 'Cast your line into a surface Water tile!' };
     }
 
     // Measure exact vertical water column depth (1 water block in height = Depth 1, etc.)
-    const waterScan = measureWaterColumnDepth(live.state, bobberTx, bobberTy);
     const waterColumnDepth = Math.max(1, waterScan.waterColumnTiles);
 
     const fishingSys = this.gameConfig.fishing.system;
@@ -4875,6 +4939,11 @@ export class AuthoritativeWorldStore {
     if (fishingSys.minigame.consume_lure_on_cast_start) {
       if (!this.consumeInventory(account, cleanBaitId, 1)) {
         return { ok: false, message: 'You need at least 1 Bait or Lure to start fishing.' };
+      }
+      if (!account.inventory.some((s) => s.itemId === cleanBaitId && s.qty > 0)) {
+        if (account.equipped.bait === cleanBaitId) {
+          delete account.equipped.bait;
+        }
       }
       this.savePlayer(account);
     }
@@ -4932,9 +5001,11 @@ export class AuthoritativeWorldStore {
       };
     }
 
+    const handlingQuality: RodHandlingQualityLevel = clampRodHandlingQuality(rodSlot.rodHandlingQuality ?? 1);
     const modifiers = buildFishingModifiers({
       rod: rodCfg,
       rodUpgradeLevel: upgradeLevel,
+      rodHandlingQuality: handlingQuality,
       bait: baitCfg,
       effectiveDepth,
       connectedArea: waterScan.connectedArea,
@@ -4943,7 +5014,7 @@ export class AuthoritativeWorldStore {
       config: fishingSys.minigame,
       pullingMultiplierByUpgrade: this.gameConfig.fishing.pullingMultiplierByUpgrade,
     });
-    const waitDurationSec = rollBiteWaitSeconds(fishingSys.minigame, modifiers);
+    const waitDurationSec = rollBiteWaitSeconds(fishingSys.minigame, modifiers, effectiveDepth);
     const delayMs = Math.round(waitDurationSec * 1000);
 
     const now = Date.now();
@@ -6060,20 +6131,76 @@ export class AuthoritativeWorldStore {
     const def = getItemDef(itemId);
     const slot = getWardrobeSlotForItem(itemId);
     if (!def || !slot) {
-      return { ok: false, message: 'Item is not a wearable cosmetic or handheld tool.' };
+      return { ok: false, message: 'Item is not a wearable cosmetic, handheld tool, or fishing bait.' };
     }
     const owned = account.inventory.find((s) => s.itemId === itemId);
     if (!owned || owned.qty < 1) {
       return { ok: false, message: 'You do not own that item.' };
     }
+
+    if (slot === 'bait') {
+      if (!isFishingRodItem(account.equipped.hand)) {
+        return { ok: false, message: 'Equip a Fishing Rod in your Hand slot first to unlock the Bait slot.' };
+      }
+      if (account.equipped.bait === itemId) {
+        delete account.equipped.bait;
+        this.savePlayer(account);
+        return { ok: true, notice: `Returned ${def.name} to Backpack.` };
+      }
+      account.equipped.bait = itemId;
+      this.savePlayer(account);
+      return { ok: true, notice: `Equipped ${def.name} in Bait slot!` };
+    }
+
     if (account.equipped[slot] === itemId) {
       delete account.equipped[slot];
+      // If unequipping a Fishing Rod from Hand slot, vanish the Bait slot and return equipped bait to inventory
+      if (slot === 'hand' && isFishingRodItem(itemId) && account.equipped.bait) {
+        delete account.equipped.bait;
+      }
       this.savePlayer(account);
       return { ok: true, notice: `Unequipped ${def.name}.` };
     }
+
     account.equipped[slot] = itemId;
+    // If replacing a Fishing Rod in Hand slot with a non-rod tool, vanish the Bait slot
+    if (slot === 'hand' && !isFishingRodItem(itemId) && account.equipped.bait) {
+      delete account.equipped.bait;
+    }
     this.savePlayer(account);
     return { ok: true, notice: `Equipped ${def.name}!` };
+  }
+
+  handleUpgradeInventorySlots(
+    account: PlayerAccount
+  ): { ok: true; newMaxSlots: number; costGems: number; notice: string } | { ok: false; message: string } {
+    const curMax = this.getMaxBackpackSlots(account);
+    if (curMax >= MAX_UPGRADED_INVENTORY_SLOTS) {
+      return {
+        ok: false,
+        message: `Backpack is already at maximum capacity (${MAX_UPGRADED_INVENTORY_SLOTS} slots).`,
+      };
+    }
+    const costGems = getNextInventoryUpgradeCost(curMax);
+    if (costGems === null) {
+      return { ok: false, message: 'Maximum Backpack capacity reached.' };
+    }
+    if (account.gems < costGems) {
+      return {
+        ok: false,
+        message: `Need ${costGems} Gems to expand Backpack to ${curMax + INVENTORY_UPGRADE_STEP} slots (have ${account.gems} Gems).`,
+      };
+    }
+    account.gems -= costGems;
+    const newMaxSlots = Math.min(MAX_UPGRADED_INVENTORY_SLOTS, curMax + INVENTORY_UPGRADE_STEP);
+    account.maxInventorySlots = newMaxSlots;
+    this.savePlayer(account);
+    return {
+      ok: true,
+      newMaxSlots,
+      costGems,
+      notice: `Backpack upgraded to ${newMaxSlots} slots (+${INVENTORY_UPGRADE_STEP} slots)!`,
+    };
   }
 
   handleFriendAction(

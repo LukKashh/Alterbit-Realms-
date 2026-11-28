@@ -16,7 +16,7 @@ export type CollisionType = 'none' | 'solid' | 'platform';
 
 export type ItemRarity = 'common' | 'uncommon' | 'rare' | 'epic';
 
-export type WearableSlot = 'head' | 'face' | 'back' | 'torso' | 'hair' | 'hand' | 'legs' | 'feet';
+export type WearableSlot = 'head' | 'face' | 'back' | 'torso' | 'hair' | 'hand' | 'legs' | 'feet' | 'bait';
 
 export type ToolKind = 'fist' | 'wrench' | 'pickaxe' | 'rod' | 'hoe';
 

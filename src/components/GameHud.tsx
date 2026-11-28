@@ -12,7 +12,6 @@ import {
   Timer,
   Trash2,
   Wallet,
-  Zap,
   ZoomIn,
 } from 'lucide-react';
 import {
@@ -28,7 +27,14 @@ import {
   type PlayerStatKey,
   type StoreSection,
 } from '../game/catalog.ts';
-import { MAX_INVENTORY_SLOTS, MAX_WARDROBE_SLOTS } from '../game/constants.ts';
+import {
+  clampMaxInventorySlots,
+  getNextInventoryUpgradeCost,
+  INVENTORY_UPGRADE_STEP,
+  MAX_INVENTORY_SLOTS,
+  MAX_UPGRADED_INVENTORY_SLOTS,
+  MAX_WARDROBE_SLOTS,
+} from '../game/constants.ts';
 import {
   clampZoomMultiplier,
   DEFAULT_ZOOM_MULTIPLIER,
@@ -44,8 +50,10 @@ import {
   countStandardBackpackSlots,
   countWardrobeSlots,
   getWardrobeSlotForItem,
+  isFishingRodItem,
   isStandardBackpackItem,
   isWardrobeItem,
+  isWearableHandTool,
   masteryXpForNextLevel,
   VAULTBOX_UPGRADE_DIGIBITS_COST,
   VAULTBOX_UPGRADE_MIN_LEVEL,
@@ -54,11 +62,17 @@ import {
 } from '../game/rules.ts';
 import { isOpeningFrameTickLocked, openingFrameTick } from '../game/openingFrameTick.ts';
 import {
+  clampRodHandlingQuality,
   formatFishWeight,
   getBaitProfile,
+  getFishSpeciesProfile,
+  getFishVisualScale,
   getIndividualFishGemValue,
+  getRodProfile,
+  handlingQualityLevelToTier,
   isBaitItem,
   isFishItem,
+  ROD_HANDLING_TIER_LABELS,
   type FishingMinigameSnapshot,
 } from '../game/fishing.ts';
 import {
@@ -273,6 +287,8 @@ interface GameHudProps {
     rodInstanceId?: string;
     fishInstanceId?: string;
   }) => void;
+  maxInventorySlots?: number;
+  onUpgradeInventorySlots?: () => void;
   onConfigureVaultbox?: (
     tx: number,
     ty: number,
@@ -653,6 +669,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   onCancelWorldCoreVaultboxPlacement,
   onTrashInventoryItem: _onTrashInventoryItem,
   onDropInventoryItem,
+  maxInventorySlots = MAX_INVENTORY_SLOTS,
+  onUpgradeInventorySlots,
   onConfigureVaultbox,
   hasClaimedStarterLootbox: _hasClaimedStarterLootbox = false,
   onVendorAction,
@@ -665,8 +683,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   orientation,
   zoomMultiplier = DEFAULT_ZOOM_MULTIPLIER,
   onChangeZoomMultiplier,
-  contextAction = null,
-  onTriggerContextAction,
+  contextAction: _contextAction = null,
+  onTriggerContextAction: _onTriggerContextAction,
   showGhostPreview = true,
   showReachRing = true,
   onToggleGhostPreview,
@@ -677,6 +695,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   void _recentWorlds;
   void _onToggleFavoriteWorld;
   void _onTrashInventoryItem;
+  void _contextAction;
+  void _onTriggerContextAction;
   const trackedOrientation = useViewportOrientation();
   const activeOrientation: DeviceOrientation = orientation ?? trackedOrientation;
   const isPortrait = activeOrientation === 'portrait';
@@ -692,8 +712,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   const [unreadSystemTone, setUnreadSystemTone] = useState<'info' | 'gold' | 'emerald' | 'ruby'>('info');
   const lastSeenSystemSignatureRef = useRef<string>('');
   const [invView, setInvView] = useState<'backpack' | 'wardrobe'>('backpack');
-  const [bagFilter, setBagFilter] = useState<'all' | 'farmable' | 'seed' | 'block'>('all');
-  const [wardrobeFilter, setWardrobeFilter] = useState<'all' | 'wearable' | 'tool'>('all');
+  const [wardrobeAssortmentSlot, setWardrobeAssortmentSlot] = useState<'bait' | null>(null);
   const [confirmClearInv, setConfirmClearInv] = useState<boolean>(false);
   const [selectedInvSlotKey, setSelectedInvSlotKey] = useState<{
     itemId: number;
@@ -2390,46 +2409,6 @@ export const GameHud: React.FC<GameHudProps> = ({
           data-testid="hud-toolbar-container"
           className="pointer-events-auto order-2 flex flex-col items-center gap-1 self-center max-w-full"
         >
-          {/* Smart Context Action Pill (2.3: Interactable Highlight & Thumb-Friendly Trigger) */}
-          {mode === 'playing' &&
-            activePanel === 'none' &&
-            !inspectInfo &&
-            !vaultboxPlacementActive &&
-            contextAction && (
-              <button
-                type="button"
-                tabIndex={-1}
-                data-testid="hud-context-action-btn"
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  onTriggerContextAction?.();
-                }}
-                className={`pixel-box !rounded-[10px] px-3 py-1.5 flex items-center gap-2 text-[11px] font-bold cursor-pointer whitespace-nowrap transition-transform active:scale-95 ${
-                  contextAction.tone === 'emerald'
-                    ? '!border-[#34d399]/80 text-[#ecfdf5] shadow-[0_0_16px_rgba(52,211,153,0.28)]'
-                    : contextAction.tone === 'gold'
-                      ? '!border-[#f5b942]/80 text-[#fef3c7] shadow-[0_0_16px_rgba(245,185,66,0.25)]'
-                      : '!border-[#38bdf8]/80 text-[#ecf6ff] shadow-[0_0_16px_rgba(56,189,248,0.28)]'
-                }`}
-              >
-                <Zap
-                  className={`w-3.5 h-3.5 shrink-0 ${
-                    contextAction.tone === 'emerald'
-                      ? 'text-[#34d399]'
-                      : contextAction.tone === 'gold'
-                        ? 'text-[#f5b942]'
-                        : 'text-[#38bdf8]'
-                  }`}
-                />
-                <span className="font-pixel text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded-[5px] bg-[#060d1b]/90 border border-white/15">
-                  {contextAction.verb}
-                </span>
-                <span className="truncate max-w-[44vw] sm:max-w-[220px]">
-                  {contextAction.label}
-                </span>
-              </button>
-            )}
-
           {(selectedDef || (role === 'admin' && adminWorldEdit)) && (
             <div className="pixel-box !rounded-[8px] text-[10px] font-bold text-[#ecf6ff] px-2.5 py-[2px] whitespace-nowrap max-w-[92vw] truncate">
               {selectedDef ? selectedDef.name : 'System Edit Mode'}
@@ -2447,22 +2426,36 @@ export const GameHud: React.FC<GameHudProps> = ({
           >
             {hotbarItemIds.map((itemId, idx) => {
               const isPrimarySlot = idx === 0;
+              const primaryBaseToolId = isWearableHandTool(equipped.hand)
+                ? equipped.hand!
+                : ITEM_IDS.FIST;
               const effectiveId = isPrimarySlot
                 ? selectedItemId === ITEM_IDS.WRENCH
                   ? ITEM_IDS.WRENCH
-                  : ITEM_IDS.FIST
+                  : primaryBaseToolId
                 : itemId;
               const def = getItemDef(effectiveId);
               const invSlot = inventory.find((s) => s.itemId === effectiveId);
-              const isExemptTool = effectiveId === ITEM_IDS.FIST || effectiveId === ITEM_IDS.WRENCH;
+              const isExemptTool =
+                isPrimarySlot ||
+                effectiveId === ITEM_IDS.FIST ||
+                effectiveId === ITEM_IDS.WRENCH;
               const qty = isExemptTool ? null : getQty(effectiveId);
               const active = isPrimarySlot
-                ? selectedItemId === ITEM_IDS.FIST || selectedItemId === ITEM_IDS.WRENCH
+                ? selectedItemId === primaryBaseToolId || selectedItemId === ITEM_IDS.WRENCH
                 : selectedItemId === effectiveId;
-              const hasDurability = typeof invSlot?.maxDurability === 'number' && invSlot.maxDurability > 0;
+              const hasDurability =
+                typeof invSlot?.maxDurability === 'number' && invSlot.maxDurability > 0;
               const durRatio = hasDurability
-                ? Math.max(0, Math.min(1, (invSlot!.durability ?? invSlot!.maxDurability!) / invSlot!.maxDurability!))
+                ? Math.max(
+                    0,
+                    Math.min(
+                      1,
+                      (invSlot!.durability ?? invSlot!.maxDurability!) / invSlot!.maxDurability!
+                    )
+                  )
                 : 1;
+              const primaryToolLabel = getItemDef(primaryBaseToolId)?.name ?? 'Fist';
               return (
                 <button
                   key={`${idx}-${effectiveId}`}
@@ -2471,12 +2464,16 @@ export const GameHud: React.FC<GameHudProps> = ({
                   data-testid={`hotbar-slot-${idx + 1}`}
                   aria-label={
                     isPrimarySlot
-                      ? `Slot 1: ${selectedItemId === ITEM_IDS.WRENCH ? 'Wrench (Inspect)' : 'Fist (Tap again for Wrench)'}`
+                      ? `Slot 1: ${
+                          selectedItemId === ITEM_IDS.WRENCH
+                            ? `Wrench (Tap again for ${primaryToolLabel})`
+                            : `${primaryToolLabel} (Tap again for Wrench)`
+                        }`
                       : `Slot ${idx + 1}: ${def?.name ?? 'Empty'}`
                   }
                   title={
                     isPrimarySlot
-                      ? `${def?.name ?? 'Fist'} · Tap while selected to toggle Fist/Wrench`
+                      ? `${def?.name ?? primaryToolLabel} · Tap while active to toggle ${primaryToolLabel}/Wrench`
                       : def
                         ? `${def.name}${qty !== null ? ` (${formatHudNumber(qty)})` : ''}`
                         : `Slot ${idx + 1}: Empty`
@@ -2485,7 +2482,10 @@ export const GameHud: React.FC<GameHudProps> = ({
                     e.currentTarget.blur();
                     if (isPrimarySlot) {
                       if (onTapPrimarySlot) onTapPrimarySlot();
-                      else onSelectItem(selectedItemId === ITEM_IDS.FIST ? ITEM_IDS.WRENCH : ITEM_IDS.FIST);
+                      else
+                        onSelectItem(
+                          selectedItemId === primaryBaseToolId ? ITEM_IDS.WRENCH : primaryBaseToolId
+                        );
                       return;
                     }
                     setAssignSlot(idx);
@@ -2758,12 +2758,21 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* Connected Inventory UI: Backpack Layer <-> Player Wardrobe Panel */}
       {activePanel === 'backpack' && (() => {
+        const effectiveMaxInventorySlots = clampMaxInventorySlots(maxInventorySlots);
+        const nextUpgradeCost = getNextInventoryUpgradeCost(effectiveMaxInventorySlots);
+        const rodEquippedInHand = isFishingRodItem(equipped.hand);
+        const activeAssortment =
+          invView === 'wardrobe' && rodEquippedInHand ? wardrobeAssortmentSlot : null;
         const activeLayerSlots = inventory.filter(
           (s) =>
             s.qty > 0 &&
             s.itemId !== ITEM_IDS.FIST &&
             s.itemId !== ITEM_IDS.WRENCH &&
-            (invView === 'wardrobe' ? isWardrobeItem(s.itemId) : isStandardBackpackItem(s.itemId))
+            (invView === 'wardrobe'
+              ? activeAssortment === 'bait'
+                ? isBaitItem(s.itemId)
+                : isWardrobeItem(s.itemId)
+              : isStandardBackpackItem(s.itemId))
         );
         const activeSelectedSlot: InventorySlot | null = (() => {
           if (selectedInvSlotKey) {
@@ -2779,12 +2788,60 @@ export const GameHud: React.FC<GameHudProps> = ({
             );
             if (exact) return exact;
           }
-          if (selectedItemId !== ITEM_IDS.FIST && selectedItemId !== ITEM_IDS.WRENCH) {
+          if (
+            invView === 'backpack' &&
+            selectedItemId !== ITEM_IDS.FIST &&
+            selectedItemId !== ITEM_IDS.WRENCH
+          ) {
             const byId = activeLayerSlots.find((s) => s.itemId === selectedItemId);
             if (byId) return byId;
           }
           return null;
         })();
+
+        const activeSelectedDef = activeSelectedSlot ? getItemDef(activeSelectedSlot.itemId) : undefined;
+        const activeIsFish = activeSelectedSlot ? isFishItem(activeSelectedSlot.itemId) : false;
+        const activeIsBait = activeSelectedSlot ? isBaitItem(activeSelectedSlot.itemId) : false;
+        const activeIsRod = activeSelectedSlot ? isFishingRodItem(activeSelectedSlot.itemId) : false;
+        const activeFishSpecies =
+          activeSelectedSlot && activeIsFish
+            ? getFishSpeciesProfile(activeSelectedSlot.itemId, gameConfig.fishing?.system)
+            : null;
+        const activeFishWeightStr =
+          activeSelectedSlot && activeIsFish
+            ? formatFishWeight(activeSelectedSlot.fishWeightGrams ?? activeFishSpecies?.minWeightGrams ?? 500)
+            : null;
+        const activeFishGemVal =
+          activeSelectedSlot && activeIsFish
+            ? getIndividualFishGemValue(
+                activeSelectedSlot.itemId,
+                activeSelectedSlot.fishWeightGrams,
+                activeSelectedSlot.fishGemValue,
+                gameConfig.fishing?.system
+              )
+            : null;
+        const activeBaitProfile =
+          activeSelectedSlot && activeIsBait
+            ? getBaitProfile(activeSelectedSlot.itemId, gameConfig.fishing?.system)
+            : null;
+        const activeRodProfile =
+          activeSelectedSlot && activeIsRod
+            ? getRodProfile(activeSelectedSlot.itemId, gameConfig.fishing?.system)
+            : null;
+        const activeRodHandlingLv =
+          activeSelectedSlot && activeIsRod
+            ? clampRodHandlingQuality(activeSelectedSlot.rodHandlingQuality ?? 1)
+            : 1;
+        const activeRodHandlingLabel =
+          ROD_HANDLING_TIER_LABELS[handlingQualityLevelToTier(activeRodHandlingLv)];
+        const activeWardrobeCat = activeSelectedSlot
+          ? getWardrobeSlotForItem(activeSelectedSlot.itemId)
+          : null;
+        const activeIsEquippedInWardrobe = Boolean(
+          activeSelectedSlot &&
+            activeWardrobeCat &&
+            equipped[activeWardrobeCat] === activeSelectedSlot.itemId
+        );
 
         return (
         <div
@@ -2797,51 +2854,9 @@ export const GameHud: React.FC<GameHudProps> = ({
               : 'bottom-[84px] max-h-[calc(100dvh-8.5rem)]'
           } z-20 w-[min(28.5rem,calc(100vw-1rem))] pixel-wood-box p-3 flex flex-col gap-2 text-[#ecf6ff]`}
         >
+          {/* Top Header Bar: Cleaned out filter buttons, keeping Wardrobe, Admin Clear, Slot Counter + Upgrade, Drop Item, Admin Delete Slot, Close ❌ */}
           <div className="pixel-wood-header -mx-3 -mt-3 px-2.5 py-2 flex items-center justify-between gap-1.5 flex-wrap">
-            <div className="flex items-center gap-1 flex-wrap min-w-0">
-              {invView === 'backpack'
-                ? (
-                    [
-                      { id: 'all', label: 'All' },
-                      { id: 'farmable', label: 'Crops' },
-                      { id: 'seed', label: 'Seeds' },
-                      { id: 'block', label: 'Blocks' },
-                    ] as const
-                  ).map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setBagFilter(tab.id)}
-                      className={`px-1.5 py-0.5 rounded-[7px] text-[10px] font-bold cursor-pointer border transition-colors ${
-                        bagFilter === tab.id
-                          ? 'bg-[#114875] border-[#38bdf8] text-[#ffffff] shadow-[0_0_8px_rgba(56,189,248,0.28)]'
-                          : 'bg-[#081223]/80 border-[#284a70] text-[#96b7d8] hover:text-[#ecf6ff]'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))
-                : (
-                    [
-                      { id: 'all', label: 'All' },
-                      { id: 'wearable', label: 'Clothing' },
-                      { id: 'tool', label: 'Tools' },
-                    ] as const
-                  ).map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setWardrobeFilter(tab.id)}
-                      className={`px-1.5 py-0.5 rounded-[7px] text-[10px] font-bold cursor-pointer border transition-colors ${
-                        wardrobeFilter === tab.id
-                          ? 'bg-[#114875] border-[#38bdf8] text-[#ffffff] shadow-[0_0_8px_rgba(56,189,248,0.28)]'
-                          : 'bg-[#081223]/80 border-[#284a70] text-[#96b7d8] hover:text-[#ecf6ff]'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-
+            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
               {/* Toggle Button between Backpack & Player Wardrobe Panel */}
               <button
                 type="button"
@@ -2849,6 +2864,8 @@ export const GameHud: React.FC<GameHudProps> = ({
                 aria-pressed={invView === 'wardrobe'}
                 onClick={() => {
                   setConfirmClearInv(false);
+                  setWardrobeAssortmentSlot(null);
+                  setSelectedInvSlotKey(null);
                   setInvView((cur) => (cur === 'wardrobe' ? 'backpack' : 'wardrobe'));
                 }}
                 title={invView === 'wardrobe' ? 'Return to Backpack Inventory' : 'Switch to Player Wardrobe'}
@@ -2878,21 +2895,42 @@ export const GameHud: React.FC<GameHudProps> = ({
                   <Trash2 className="w-3 h-3" />
                 </button>
               )}
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
+
+              {/* Personal Inventory Capacity Counter & Upgrade Button */}
               <span
                 data-testid={invView === 'wardrobe' ? 'wardrobe-slot-counter' : 'backpack-slot-counter'}
                 className={`text-[10px] font-mono-num font-bold ${
-                  (invView === 'wardrobe' ? wardrobeSlotsUsed >= MAX_WARDROBE_SLOTS : bagSlotsUsed >= MAX_INVENTORY_SLOTS)
+                  (invView === 'wardrobe'
+                    ? wardrobeSlotsUsed >= MAX_WARDROBE_SLOTS
+                    : bagSlotsUsed >= effectiveMaxInventorySlots)
                     ? 'text-[#fca5a5]'
                     : 'text-[#6ee7b7]'
                 }`}
               >
                 {invView === 'wardrobe'
                   ? `${wardrobeSlotsUsed}/${MAX_WARDROBE_SLOTS}`
-                  : `${bagSlotsUsed}/${MAX_INVENTORY_SLOTS}`}
+                  : `${bagSlotsUsed}/${effectiveMaxInventorySlots}`}
               </span>
 
+              {invView === 'backpack' && nextUpgradeCost !== null && (
+                <button
+                  type="button"
+                  data-testid="inventory-upgrade-slots-btn"
+                  disabled={gems < nextUpgradeCost}
+                  onClick={() => onUpgradeInventorySlots?.()}
+                  title={`Expand personal Backpack capacity by +${INVENTORY_UPGRADE_STEP} slots (${effectiveMaxInventorySlots} → ${Math.min(MAX_UPGRADED_INVENTORY_SLOTS, effectiveMaxInventorySlots + INVENTORY_UPGRADE_STEP)}) for ${formatHudNumber(nextUpgradeCost)} Gems`}
+                  className="px-1.5 py-0.5 rounded-[6px] border text-[10px] font-bold cursor-pointer transition-colors inline-flex items-center gap-1 bg-[#1e1238] hover:bg-[#2d1b54] border-[#c084fc]/80 text-[#f3e8ff] disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
+                >
+                  <span>+{INVENTORY_UPGRADE_STEP} Slots</span>
+                  <span className="inline-flex items-center gap-0.5 font-mono-num text-[#fde68a]">
+                    <span>{formatHudNumber(nextUpgradeCost)}</span>
+                    <RedGemIcon className="w-2.5 h-2.5 shrink-0" />
+                  </span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
               {/* Drop Item button by the close inventory ❌: drops selected item in full quantity */}
               <button
                 type="button"
@@ -2949,6 +2987,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 ariaLabel="Close Backpack"
                 onClick={() => {
                   setConfirmClearInv(false);
+                  setWardrobeAssortmentSlot(null);
                   setActivePanel('none');
                 }}
               />
@@ -2990,200 +3029,322 @@ export const GameHud: React.FC<GameHudProps> = ({
             </div>
           )}
 
+          {/* Expanding Top Selected Item Info Window (Occupies the freed-up top area when an inventory tile is selected) */}
+          {activeSelectedSlot && activeSelectedDef && (
+            <div
+              data-testid="inventory-selected-item-info"
+              className="rounded-[9px] border border-[#38bdf8]/65 bg-gradient-to-b from-[#0b1f3a]/95 to-[#071426]/95 px-2.5 py-2 flex items-start justify-between gap-2.5 shadow-[inset_0_1px_0_rgba(186,230,253,0.2)]"
+            >
+              <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                <div className="w-11 h-11 rounded-[8px] border border-[#2d537e] bg-[#060f1e] flex items-center justify-center shrink-0 overflow-hidden">
+                  <img
+                    src={getItemIconUrl(activeSelectedSlot.itemId)}
+                    alt={activeSelectedDef.name}
+                    className="w-8 h-8 pixelated object-contain"
+                    style={
+                      activeIsFish
+                        ? { transform: `scale(${getFishVisualScale(activeSelectedSlot.fishSizeTier)})` }
+                        : undefined
+                    }
+                    referrerPolicy="no-referrer"
+                  />
+                </div>
+                <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-xs font-bold text-[#ecf6ff] truncate">
+                      {activeSelectedDef.name}
+                    </span>
+                    {!activeIsFish && (activeSelectedDef.stackLimit ?? 1) > 1 && (
+                      <span className="px-1.5 py-0.2 rounded-[4px] bg-[#091c34] border border-[#2b527e] text-[10px] font-mono-num font-bold text-[#7dd3fc]">
+                        ×{formatHudNumber(activeSelectedSlot.qty)}
+                      </span>
+                    )}
+                    {activeSelectedDef.farmableTier && (
+                      <span className="px-1.5 py-0.2 rounded-[4px] bg-[#062a26] border border-[#2dd4bf]/70 text-[9px] font-mono-num font-bold text-[#5eead4]">
+                        Tier {activeSelectedDef.farmableTier}
+                      </span>
+                    )}
+                    {activeWardrobeCat && (
+                      <span className="px-1.5 py-0.2 rounded-[4px] bg-[#1e1638] border border-[#a78bfa]/60 text-[9px] font-bold uppercase text-[#ddd6fe]">
+                        {activeWardrobeCat}
+                      </span>
+                    )}
+                    {activeSelectedDef.rarity && (
+                      <span className="text-[9px] font-bold uppercase tracking-wider text-[#fde68a]">
+                        {activeSelectedDef.rarity}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Item-specific telemetry: Fish (0.00kg, size, depth, gem value), Bait, Rod, Farmablock, Durability */}
+                  {activeIsFish && (
+                    <div className="text-[10px] font-mono-num font-bold text-[#6ee7b7] flex items-center gap-1.5 flex-wrap">
+                      <span>Weight: {activeFishWeightStr}</span>
+                      {activeSelectedSlot.fishSizeTier && (
+                        <span className="uppercase text-[#fde68a]">
+                          · {activeSelectedSlot.fishSizeTier}
+                        </span>
+                      )}
+                      <span>· Depth {activeSelectedSlot.caughtDepth ?? activeFishSpecies?.depth ?? 1}</span>
+                      {activeFishGemVal !== null && (
+                        <span className="text-[#fca5a5]">· Value: {activeFishGemVal} Gems</span>
+                      )}
+                    </div>
+                  )}
+
+                  {activeBaitProfile && (
+                    <div className="text-[10px] font-mono-num font-bold text-[#6ee7b7]">
+                      Intended Depth {activeBaitProfile.intendedDepth} · Big Fish +
+                      {Math.round(activeBaitProfile.bigFishMagnet * 100)}% · Exotic +
+                      {Math.round(activeBaitProfile.exoticFilter * 100)}%
+                    </div>
+                  )}
+
+                  {activeRodProfile && (
+                    <div className="text-[10px] font-mono-num font-bold text-[#7dd3fc]">
+                      Handling Quality: {activeRodHandlingLabel} (Lv {activeRodHandlingLv}/5) · Max Depth{' '}
+                      {activeRodProfile.maxDepth}
+                    </div>
+                  )}
+
+                  {typeof activeSelectedSlot.maxDurability === 'number' &&
+                    activeSelectedSlot.maxDurability > 0 && (
+                      <div className="text-[10px] font-mono-num text-[#fde68a]">
+                        Durability:{' '}
+                        {activeSelectedSlot.durability ?? activeSelectedSlot.maxDurability}/
+                        {activeSelectedSlot.maxDurability}
+                      </div>
+                    )}
+
+                  {activeSelectedDef.description && (
+                    <p className="text-[10px] text-[#96b7d8] leading-snug line-clamp-2">
+                      {activeSelectedDef.description}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Contextual Action Buttons inside the Selected Item Info Window */}
+              <div className="flex flex-col items-end gap-1 shrink-0">
+                {activeSelectedDef.category === 'consumable' && !isBaitItem(activeSelectedDef.id) && (
+                  <button
+                    type="button"
+                    data-testid="use-consumable-btn"
+                    onClick={() => {
+                      onUseConsumable(activeSelectedDef.id);
+                      setActivePanel('none');
+                    }}
+                    className="pixel-btn pixel-btn-emerald !py-1 !px-2.5 !text-[10px]"
+                  >
+                    Use
+                  </button>
+                )}
+                {((invView === 'wardrobe' && activeWardrobeCat) ||
+                  (invView === 'backpack' && isBaitItem(activeSelectedSlot.itemId) && rodEquippedInHand)) && (
+                  <button
+                    type="button"
+                    data-testid="wardrobe-info-equip-btn"
+                    onClick={() => {
+                      onEquipWearable(activeSelectedSlot.itemId);
+                      if (activeWardrobeCat === 'bait' && !activeIsEquippedInWardrobe) {
+                        setWardrobeAssortmentSlot(null);
+                      }
+                    }}
+                    className={`pixel-btn !py-1 !px-2.5 !text-[10px] ${
+                      activeIsEquippedInWardrobe ? 'pixel-btn-gold' : 'pixel-btn-primary'
+                    }`}
+                  >
+                    {activeIsEquippedInWardrobe ? 'Unequip' : 'Equip'}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {invView === 'backpack' ? (
-            <>
-              {selectedDef?.category === 'consumable' && (
-                <button
-                  type="button"
-                  data-testid="use-consumable-btn"
-                  onClick={() => {
-                    onUseConsumable(selectedDef.id);
-                    setActivePanel('none');
-                  }}
-                  className="pixel-btn pixel-btn-emerald !py-1.5 !px-3 !text-xs"
-                >
-                  Use {selectedDef.name}
-                </button>
-              )}
+            <div className="flex-1 min-h-0 overflow-y-auto pr-1">
               <div
                 data-testid="backpack-grid"
-                className="grid grid-cols-5 gap-1.5 overflow-y-auto pr-1"
+                className="grid grid-cols-5 gap-1.5 content-start"
               >
-                {(() => {
-                  const filteredSlots = inventory.filter((slot) => {
-                    if (slot.qty <= 0 || !isStandardBackpackItem(slot.itemId)) {
-                      return false;
-                    }
-                    const def = getItemDef(slot.itemId);
-                    if (!def) return false;
-                    if (bagFilter === 'farmable') {
-                      return def.category === 'farmable' || Boolean(def.farmableTier);
-                    }
-                    if (bagFilter === 'seed') {
-                      return def.category === 'seed';
-                    }
-                    if (bagFilter === 'block') {
-                      return (
-                        def.category === 'foreground' ||
-                        def.category === 'farmable' ||
-                        def.category === 'background'
-                      );
-                    }
-                    return true;
-                  });
+              {(() => {
+                const backpackSlots = inventory.filter(
+                  (slot) => slot.qty > 0 && isStandardBackpackItem(slot.itemId) && Boolean(getItemDef(slot.itemId))
+                );
 
-                  return Array.from({ length: MAX_INVENTORY_SLOTS }, (_, slotIdx) => {
-                    const slot = filteredSlots[slotIdx] ?? null;
-                    if (!slot) {
-                      return (
-                        <div
-                          key={`empty-slot-${slotIdx}`}
-                          data-testid={`backpack-empty-slot-${slotIdx}`}
-                          aria-hidden="true"
-                          className="h-[74px] rounded-[8px] border border-[#284a70]/55 bg-[#060f1f]/65"
-                        />
-                      );
-                    }
-                    const def = getItemDef(slot.itemId);
-                    if (!def) return null;
-                    const isExactSelectedSlot = Boolean(
-                      activeSelectedSlot &&
-                        ((slot.fishInstanceId &&
-                          activeSelectedSlot.fishInstanceId === slot.fishInstanceId) ||
-                          (!slot.fishInstanceId &&
-                            activeSelectedSlot.itemId === slot.itemId))
-                    );
-                    const isSelected =
-                      slot.fishInstanceId || slot.rodInstanceId
-                        ? isExactSelectedSlot
-                        : isExactSelectedSlot || selectedItemId === slot.itemId;
-                    const isFarmable = def.category === 'farmable';
-                    const isFish = isFishItem(slot.itemId);
-                    const isBait = isBaitItem(slot.itemId);
-                    const baitProfile = isBait ? getBaitProfile(slot.itemId, gameConfig.fishing?.system) : undefined;
-                    const isActiveBait = isBait && selectedBaitId === slot.itemId;
-                    const fishWeightStr =
-                      isFish && typeof slot.fishWeightGrams === 'number' && slot.fishWeightGrams > 0
-                        ? formatFishWeight(slot.fishWeightGrams)
-                        : null;
-                    const fishCatchGemVal = isFish
-                      ? getIndividualFishGemValue(
-                          slot.itemId,
-                          slot.fishWeightGrams,
-                          slot.fishGemValue,
-                          gameConfig.fishing?.system
-                        )
-                      : null;
+                return Array.from({ length: effectiveMaxInventorySlots }, (_, slotIdx) => {
+                  const slot = backpackSlots[slotIdx] ?? null;
+                  if (!slot) {
                     return (
-                      <button
-                        key={slot.fishInstanceId ?? slot.rodInstanceId ?? `${slot.itemId}-${slotIdx}`}
-                        type="button"
-                        data-testid={
-                          slot.fishInstanceId
-                            ? `backpack-fish-${slot.fishInstanceId}`
-                            : `backpack-slot-${slot.itemId}`
-                        }
-                        title={`${def.name}${
-                          isFish
-                            ? ` · ${fishWeightStr ?? '1x'}${slot.fishSizeTier ? ` (${slot.fishSizeTier})` : ''} · Depth ${slot.caughtDepth ?? 1} · Catch Value: ${fishCatchGemVal} Gems`
-                            : isBait
-                              ? ` (${formatHudNumber(slot.qty)}) · Intended Depth ${baitProfile?.intendedDepth ?? 1}`
-                              : ` (${formatHudNumber(slot.qty)})${isFarmable ? ` · T${def.farmableTier ?? 1}` : ''}`
-                        }`}
-                        onClick={() => {
-                          setSelectedInvSlotKey({
-                            itemId: slot.itemId,
-                            rodInstanceId: slot.rodInstanceId,
-                            fishInstanceId: slot.fishInstanceId,
-                          });
-                          if (isBait) {
-                            onSelectBait(slot.itemId);
-                          }
+                      <div
+                        key={`empty-slot-${slotIdx}`}
+                        data-testid={`backpack-empty-slot-${slotIdx}`}
+                        aria-hidden="true"
+                        className="h-[58px] sm:h-[64px] w-full rounded-[8px] border border-[#284a70]/55 bg-[#060f1f]/65"
+                      />
+                    );
+                  }
+                  const def = getItemDef(slot.itemId);
+                  if (!def) return null;
+                  const isExactSelectedSlot = Boolean(
+                    activeSelectedSlot &&
+                      ((slot.fishInstanceId &&
+                        activeSelectedSlot.fishInstanceId === slot.fishInstanceId) ||
+                        (!slot.fishInstanceId &&
+                          activeSelectedSlot.itemId === slot.itemId))
+                  );
+                  const isSelected =
+                    slot.fishInstanceId || slot.rodInstanceId
+                      ? isExactSelectedSlot
+                      : isExactSelectedSlot || selectedItemId === slot.itemId;
+                  const isFish = isFishItem(slot.itemId);
+                  const isBait = isBaitItem(slot.itemId);
+                  const isStackable = !isFish && (def.stackLimit ?? 1) > 1;
+                  const isEquippedBait = isBait && rodEquippedInHand && equipped.bait === slot.itemId;
+                  const fishSpecies = isFish
+                    ? getFishSpeciesProfile(slot.itemId, gameConfig.fishing?.system)
+                    : null;
+                  const fishWeightStr = isFish
+                    ? formatFishWeight(slot.fishWeightGrams ?? fishSpecies?.minWeightGrams ?? 500)
+                    : null;
+                  const fishScale = isFish ? getFishVisualScale(slot.fishSizeTier) : 1;
+                  return (
+                    <button
+                      key={slot.fishInstanceId ?? slot.rodInstanceId ?? `${slot.itemId}-${slotIdx}`}
+                      type="button"
+                      data-testid={
+                        slot.fishInstanceId
+                          ? `backpack-fish-${slot.fishInstanceId}`
+                          : `backpack-slot-${slot.itemId}`
+                      }
+                      aria-label={def.name}
+                      onClick={() => {
+                        setSelectedInvSlotKey({
+                          itemId: slot.itemId,
+                          rodInstanceId: slot.rodInstanceId,
+                          fishInstanceId: slot.fishInstanceId,
+                        });
+                        if (!isWearableHandTool(slot.itemId)) {
                           onSelectItem(slot.itemId);
                           const targetIdx =
                             assignSlot >= 1 && assignSlot < hotbarItemIds.length ? assignSlot : 1;
                           onAssignHotbar(targetIdx, slot.itemId);
-                        }}
-                        className={`relative h-[74px] rounded-[8px] border flex flex-col items-center justify-between p-1 cursor-pointer transition-colors ${
-                          isActiveBait
-                            ? 'bg-[#0b2e2e] border-[#34d399]'
-                            : isSelected
-                              ? 'bg-[#0c3559] border-[#38bdf8]'
-                              : isFish
-                                ? 'bg-[#081f38]/90 border-[#38bdf8]/65 hover:border-[#7dd3fc]'
-                                : isFarmable
-                                  ? 'bg-[#062a26]/85 border-[#2dd4bf]/70 hover:border-[#5eead4]'
-                                  : 'bg-[#091529]/90 border-[#284a70] hover:border-[#38bdf8]'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between w-full px-0.5">
-                          {isFarmable ? (
-                            <span className="text-[8px] font-mono-num font-bold text-[#fde68a]">
-                              T{def.farmableTier ?? 1}
-                            </span>
-                          ) : isFish ? (
-                            <span className="text-[8px] font-mono-num font-bold text-[#6ee7b7]">
-                              {fishCatchGemVal}G
-                            </span>
-                          ) : isBait ? (
-                            <span className="text-[8px] font-mono-num font-bold text-[#6ee7b7]">
-                              D{baitProfile?.intendedDepth ?? 1}
-                            </span>
-                          ) : (
-                            <span />
-                          )}
-                          <span className="text-[9px] font-mono-num font-bold text-[#ecf6ff]">
-                            {fishWeightStr ?? formatHudNumber(slot.qty)}
-                          </span>
-                        </div>
-                        <img
-                          src={getItemIconUrl(slot.itemId)}
-                          alt={def.name}
-                          className="w-9 h-9 sm:w-10 sm:h-10 pixelated"
-                          referrerPolicy="no-referrer"
-                        />
-                        <span className="text-[8px] font-bold text-[#dbeafe] truncate w-full text-center px-0.5 leading-tight">
-                          {def.name}
+                        }
+                      }}
+                      className={`relative h-[58px] sm:h-[64px] w-full min-w-0 rounded-[8px] border flex items-center justify-center p-1.5 cursor-pointer transition-colors overflow-hidden ${
+                        isEquippedBait
+                          ? 'bg-[#0b2e2e] border-[#34d399]'
+                          : isSelected
+                            ? 'bg-[#0c3559] border-[#38bdf8] shadow-[0_0_10px_rgba(56,189,248,0.28)]'
+                            : 'bg-[#091529]/90 border-[#284a70] hover:border-[#38bdf8]'
+                      }`}
+                    >
+                      <img
+                        src={getItemIconUrl(slot.itemId)}
+                        alt={def.name}
+                        className="w-8 h-8 sm:w-9 sm:h-9 object-contain pixelated shrink-0"
+                        style={isFish ? { transform: `scale(${fishScale})` } : undefined}
+                        referrerPolicy="no-referrer"
+                      />
+                      {isFish && fishWeightStr && (
+                        <span
+                          data-testid={`fish-slot-weight-${slot.fishInstanceId ?? slot.itemId}`}
+                          className="absolute bottom-0.5 right-1 px-1 rounded-[3px] bg-[#040c18]/85 text-[9px] font-mono-num font-bold text-[#6ee7b7] leading-tight"
+                        >
+                          {fishWeightStr}
                         </span>
-                      </button>
-                    );
-                  });
-                })()}
+                      )}
+                      {isStackable && (
+                        <span
+                          data-testid={`backpack-slot-qty-${slot.itemId}`}
+                          className="absolute bottom-0.5 right-1 px-1 rounded-[3px] bg-[#040c18]/88 text-[9px] font-mono-num font-bold text-[#ecf6ff] leading-tight"
+                        >
+                          {formatHudNumber(slot.qty)}
+                        </span>
+                      )}
+                    </button>
+                  );
+                });
+              })()}
               </div>
-            </>
+            </div>
           ) : (
-            <div data-testid="wardrobe-panel" className="flex flex-col gap-2 overflow-y-auto pr-0.5">
-              {/* Player Worn Set View: Live Preview + Tile Box for Each Wearable Category */}
+            <div data-testid="wardrobe-panel" className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto pr-1">
+              {/* Player Worn Set View: Live Preview + Tap-to-Unequip Worn Slots + Clickable Empty Bait Assortment Slot */}
               <WardrobeWornSetView
                 equipped={equipped}
+                activeAssortmentSlot={activeAssortment}
+                onSelectEmptySlot={(slotKey) => {
+                  if (slotKey === 'bait') {
+                    setWardrobeAssortmentSlot((cur) => (cur === 'bait' ? null : 'bait'));
+                    setSelectedInvSlotKey(null);
+                  }
+                }}
                 onUnequipSlot={(slotKey, itemId) => {
                   onEquipWearable(itemId);
-                  if (slotKey === 'hand' && selectedItemId === itemId) {
-                    onSelectItem(ITEM_IDS.FIST);
+                  if (slotKey === 'hand') {
+                    setWardrobeAssortmentSlot(null);
                   }
                 }}
               />
 
               <div className="hud-subpanel flex items-center justify-between gap-2 text-[10px] text-[#cbdcf0] px-2 py-1">
-                <span>Wearable Inventory · Tap to equip / unequip</span>
+                <span>
+                  {activeAssortment === 'bait'
+                    ? 'Acceptable Baits Assortment · Select a Bait & click Equip'
+                    : 'Wardrobe · Select item & click Equip · Tap worn slot to unequip'}
+                </span>
+                {activeAssortment === 'bait' && (
+                  <button
+                    type="button"
+                    data-testid="wardrobe-assortment-back-btn"
+                    onClick={() => {
+                      setWardrobeAssortmentSlot(null);
+                      setSelectedInvSlotKey(null);
+                    }}
+                    className="px-1.5 py-0.5 rounded-[5px] border border-[#38bdf8]/70 bg-[#0b2748] hover:bg-[#133b68] text-[9px] font-bold text-[#bae6fd] cursor-pointer shrink-0"
+                  >
+                    Back
+                  </button>
+                )}
               </div>
 
-              {/* Wearable Inventory Grid (Wearables, Clothing, Wings, Handheld Tools) */}
+              {/* Labelled Wardrobe Grid (or Acceptable Bait Assortment Grid when empty Bait slot is clicked) */}
               <div
-                data-testid="wardrobe-grid"
-                className="grid grid-cols-5 gap-1.5"
+                data-testid={activeAssortment === 'bait' ? 'wardrobe-bait-assortment-grid' : 'wardrobe-grid'}
+                className="grid grid-cols-4 sm:grid-cols-5 gap-1.5 content-start"
               >
                 {(() => {
                   const filteredWardrobe = inventory.filter((slot) => {
-                    if (slot.qty <= 0 || !isWardrobeItem(slot.itemId)) return false;
-                    const def = getItemDef(slot.itemId);
-                    if (!def) return false;
-                    if (wardrobeFilter === 'wearable') return def.category === 'wearable';
-                    if (wardrobeFilter === 'tool') return def.category === 'tool';
-                    return true;
+                    if (slot.qty <= 0) return false;
+                    if (!getItemDef(slot.itemId)) return false;
+                    if (activeAssortment === 'bait') {
+                      return isBaitItem(slot.itemId);
+                    }
+                    return isWardrobeItem(slot.itemId);
                   });
 
-                  return Array.from({ length: MAX_WARDROBE_SLOTS }, (_, slotIdx) => {
+                  if (activeAssortment === 'bait' && filteredWardrobe.length === 0) {
+                    return (
+                      <div className="col-span-4 sm:col-span-5 py-4 text-center text-[11px] text-[#96b7d8]">
+                        No Baits or Lures in inventory. Buy Bait in the Gem Store or Farm!
+                      </div>
+                    );
+                  }
+
+                  // Count duplicates so two or more items of the same kind receive distinct #1, #2 labels
+                  const itemTotals = new Map<number, number>();
+                  for (const s of filteredWardrobe) {
+                    itemTotals.set(s.itemId, (itemTotals.get(s.itemId) ?? 0) + 1);
+                  }
+                  const itemSeen = new Map<number, number>();
+
+                  const totalWardrobeGridSlots =
+                    activeAssortment === 'bait'
+                      ? Math.max(10, filteredWardrobe.length)
+                      : Math.max(MAX_WARDROBE_SLOTS, filteredWardrobe.length);
+
+                  return Array.from({ length: totalWardrobeGridSlots }, (_, slotIdx) => {
                     const slot = filteredWardrobe[slotIdx] ?? null;
                     if (!slot) {
                       return (
@@ -3191,12 +3352,16 @@ export const GameHud: React.FC<GameHudProps> = ({
                           key={`wardrobe-empty-slot-${slotIdx}`}
                           data-testid={`wardrobe-empty-slot-${slotIdx}`}
                           aria-hidden="true"
-                          className="h-[74px] rounded-[8px] border border-[#284a70]/55 bg-[#060f1f]/65"
+                          className="h-[78px] sm:h-[82px] w-full rounded-[8px] border border-[#284a70]/55 bg-[#060f1f]/65"
                         />
                       );
                     }
                     const def = getItemDef(slot.itemId);
                     if (!def) return null;
+                    const dupTotal = itemTotals.get(slot.itemId) ?? 1;
+                    const dupIndex = (itemSeen.get(slot.itemId) ?? 0) + 1;
+                    itemSeen.set(slot.itemId, dupIndex);
+
                     const slotCategory = getWardrobeSlotForItem(slot.itemId);
                     const isEquippedWearable = Boolean(
                       slotCategory && equipped[slotCategory] === slot.itemId
@@ -3208,82 +3373,71 @@ export const GameHud: React.FC<GameHudProps> = ({
                           (!slot.rodInstanceId &&
                             activeSelectedSlot.itemId === slot.itemId))
                     );
-                    const hasDur = typeof slot.maxDurability === 'number' && slot.maxDurability > 0;
-                    const durRatio = hasDur
-                      ? Math.max(
-                          0,
-                          Math.min(1, (slot.durability ?? slot.maxDurability!) / slot.maxDurability!)
-                        )
-                      : 1;
+                    const isStackable = (def.stackLimit ?? 1) > 1;
+                    const isRod = isFishingRodItem(slot.itemId);
+                    const rodHandlingLv = isRod
+                      ? clampRodHandlingQuality(slot.rodHandlingQuality ?? 1)
+                      : null;
+                    const itemDisplayLabel = dupTotal > 1 ? `${def.name} #${dupIndex}` : def.name;
                     return (
                       <button
                         key={slot.rodInstanceId ?? `${slot.itemId}-${slotIdx}`}
                         type="button"
-                        data-testid={`wardrobe-slot-${slot.itemId}`}
-                        title={`${def.name} · ${(slotCategory ?? 'gear').toUpperCase()}${
-                          slot.qty > 1 ? ` (${formatHudNumber(slot.qty)})` : ''
-                        }`}
+                        data-testid={`wardrobe-slot-${slot.itemId}${dupTotal > 1 ? `-${dupIndex}` : ''}`}
+                        aria-label={itemDisplayLabel}
+                        title={
+                          isRod && rodHandlingLv
+                            ? `${itemDisplayLabel} (Handling Lv ${rodHandlingLv}/5)`
+                            : itemDisplayLabel
+                        }
                         onClick={() => {
+                          // Select-only in Wardrobe & Assortment: user explicitly clicks Equip in the top info panel
                           setSelectedInvSlotKey({
                             itemId: slot.itemId,
                             rodInstanceId: slot.rodInstanceId,
                             fishInstanceId: slot.fishInstanceId,
                           });
-                          onEquipWearable(slot.itemId);
-                          if (def.category === 'tool') {
-                            if (isEquippedWearable) {
-                              if (selectedItemId === slot.itemId) {
-                                onSelectItem(ITEM_IDS.FIST);
-                              }
-                            } else {
-                              onSelectItem(slot.itemId);
-                              const targetIdx =
-                                assignSlot >= 1 && assignSlot < hotbarItemIds.length ? assignSlot : 1;
-                              onAssignHotbar(targetIdx, slot.itemId);
-                            }
-                          }
                         }}
-                        className={`relative h-[74px] rounded-[8px] border flex flex-col items-center justify-between p-1 cursor-pointer transition-colors ${
-                          isEquippedWearable
-                            ? 'bg-[#052e16]/85 border-[#34d399]'
-                            : isSelectedWardrobeSlot
-                              ? 'bg-[#0c3559] border-[#38bdf8]'
+                        className={`relative h-[78px] sm:h-[82px] w-full min-w-0 rounded-[8px] border flex flex-col items-center justify-between px-1 py-1.5 cursor-pointer transition-colors overflow-hidden ${
+                          isSelectedWardrobeSlot
+                            ? 'bg-[#0c3559] border-[#38bdf8] shadow-[0_0_10px_rgba(56,189,248,0.28)]'
+                            : isEquippedWearable
+                              ? 'bg-[#052e16]/85 border-[#34d399]'
                               : 'bg-[#091529]/90 border-[#284a70] hover:border-[#38bdf8]'
                         }`}
                       >
-                        <div className="flex items-center justify-between w-full px-0.5">
-                          <span className="text-[7px] font-bold uppercase text-[#7dd3fc]">
-                            {slotCategory ?? 'gear'}
+                        {dupTotal > 1 && (
+                          <span
+                            data-testid={`wardrobe-dup-badge-${slot.itemId}-${dupIndex}`}
+                            className="absolute top-0.5 left-0.5 px-1 rounded-[3px] bg-[#040c18]/90 border border-[#38bdf8]/65 text-[8px] font-mono-num font-bold text-[#7dd3fc] leading-tight"
+                          >
+                            #{dupIndex}
                           </span>
-                          {!hasDur && slot.qty > 1 && (
-                            <span className="text-[9px] font-mono-num font-bold text-[#ecf6ff]">
-                              {formatHudNumber(slot.qty)}
-                            </span>
-                          )}
-                        </div>
-                        <img
-                          src={getItemIconUrl(slot.itemId)}
-                          alt={def.name}
-                          className="w-9 h-9 sm:w-10 sm:h-10 pixelated"
-                          referrerPolicy="no-referrer"
-                        />
-                        <span className="text-[8px] font-bold text-[#dbeafe] truncate w-full text-center px-0.5 leading-tight">
-                          {def.name}
-                        </span>
-                        {hasDur && (
-                          <div className="absolute inset-x-1 bottom-1 h-1 bg-[#060d1b] rounded-full overflow-hidden">
-                            <div
-                              className={`h-full ${
-                                durRatio > 0.4
-                                  ? 'bg-[#34d399]'
-                                  : durRatio > 0.15
-                                    ? 'bg-[#f5b942]'
-                                    : 'bg-[#f87171]'
-                              }`}
-                              style={{ width: `${Math.round(durRatio * 100)}%` }}
-                            />
-                          </div>
                         )}
+                        {isRod && rodHandlingLv && (
+                          <span className="absolute top-0.5 right-0.5 px-1 rounded-[3px] bg-[#040c18]/90 border border-[#f5b942]/65 text-[8px] font-mono-num font-bold text-[#fde68a] leading-tight">
+                            Lv{rodHandlingLv}
+                          </span>
+                        )}
+                        {!isRod && isStackable && (
+                          <span className="absolute top-0.5 right-0.5 px-1 rounded-[3px] bg-[#040c18]/90 text-[8px] font-mono-num font-bold text-[#ecf6ff] leading-tight">
+                            ×{formatHudNumber(slot.qty)}
+                          </span>
+                        )}
+                        <div className="flex-1 flex items-center justify-center min-h-0">
+                          <img
+                            src={getItemIconUrl(slot.itemId)}
+                            alt={itemDisplayLabel}
+                            className="w-8 h-8 sm:w-9 sm:h-9 object-contain pixelated shrink-0"
+                            referrerPolicy="no-referrer"
+                          />
+                        </div>
+                        <span
+                          data-testid={`wardrobe-item-label-${slot.itemId}${dupTotal > 1 ? `-${dupIndex}` : ''}`}
+                          className="w-full text-center text-[8.5px] font-bold text-[#dceeff] leading-[1.1] line-clamp-2 break-words"
+                        >
+                          {itemDisplayLabel}
+                        </span>
                       </button>
                     );
                   });

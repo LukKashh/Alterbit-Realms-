@@ -13,6 +13,7 @@ import {
 } from '../game/worldGen.ts';
 import {
   formatFishWeight,
+  getFishVisualScale,
   getIndividualFishGemValue,
   isFishItem,
 } from '../game/fishing.ts';
@@ -430,7 +431,12 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
                   <img
                     src={getItemIconUrl(slot.itemId)}
                     alt={def?.name ?? 'Item'}
-                    className="w-6 h-6 pixelated"
+                    className="w-6 h-6 pixelated object-contain"
+                    style={
+                      isFish
+                        ? { transform: `scale(${getFishVisualScale(slot.fishSizeTier)})` }
+                        : undefined
+                    }
                     referrerPolicy="no-referrer"
                   />
                   {isFish && (
@@ -620,7 +626,12 @@ export const VaultboxPanel: React.FC<VaultboxPanelProps> = ({
               <img
                 src={getItemIconUrl(slot.itemId)}
                 alt={def?.name ?? 'Stored'}
-                className="w-6 h-6 pixelated"
+                className="w-6 h-6 pixelated object-contain"
+                style={
+                  isFish
+                    ? { transform: `scale(${getFishVisualScale(slot.fishSizeTier)})` }
+                    : undefined
+                }
                 referrerPolicy="no-referrer"
               />
               {isFish && (

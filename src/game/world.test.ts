@@ -514,19 +514,29 @@ test('dynamic fluids CA gravity, lateral flow, depth BFS tiers, and parkour/haza
     world.fg[tileIndexIn(world, 31, y)] = ITEM_IDS.GP_ROCK;
   }
 
-  // Place a Water Source at (25, 20) and step frontier
+  // Place a Water Source at (25, 20) and step frontier: water must remain a static 1-tile block without spilling
   world.fg[tileIndexIn(world, 25, 20)] = ITEM_IDS.WATER_SOURCE;
   const frontier = new Set<string>(['25,20']);
   let totalDeltas = 0;
-  for (let step = 0; step < 30; step++) {
+  for (let step = 0; step < 5; step++) {
     const deltas = stepFluidFrontier(world, frontier, 220);
     totalDeltas += deltas.length;
   }
-  assert.ok(totalDeltas > 0, 'Water source must produce fluid deltas');
-  assert.equal(world.fluidType![tileIndexIn(world, 25, 25)], 1, 'Water must fall to basin floor');
-  assert.ok(world.fluidLevel![tileIndexIn(world, 24, 25)] > 0, 'Water must spread laterally');
+  assert.ok(totalDeltas > 0, 'Water source must synchronize its own fluid cell');
+  assert.equal(world.fluidType![tileIndexIn(world, 25, 20)], 1, 'Water must occupy its placed tile');
+  assert.equal(world.fluidLevel![tileIndexIn(world, 25, 20)], 4, 'Water must be full tile height (level 4)');
+  assert.equal(world.fluidType![tileIndexIn(world, 25, 21)], 0, 'Water must not spill downward');
+  assert.equal(world.fluidType![tileIndexIn(world, 24, 20)], 0, 'Water must not spill laterally');
 
-  const pool = floodFillLiquidDepth(world, 25, 25);
+  // Fill a 4-deep vertical column of water tiles at x=25, y=20..23 to verify connected pool depth BFS
+  for (let y = 20; y <= 23; y++) {
+    const idx = tileIndexIn(world, 25, y);
+    world.fg[idx] = ITEM_IDS.WATER_SOURCE;
+    world.fluidType![idx] = 1;
+    world.fluidLevel![idx] = 4;
+  }
+
+  const pool = floodFillLiquidDepth(world, 25, 23);
   assert.equal(pool.fluidType, 1);
   assert.ok(pool.depth >= 4 && (pool.depthTier === 'deep' || pool.depthTier === 'abyssal'));
 

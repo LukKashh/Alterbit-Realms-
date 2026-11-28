@@ -114,8 +114,8 @@ export function floodFillLiquidDepth(
 }
 
 /**
- * Budgeted cellular automata step for Water (1) and Acid (2) across levels 0..4.
- * Processes only dirty frontier coordinates and returns incremental deltas.
+ * Synchronizes static 1-tile passable Water (1) and Acid (2) cells across dirty frontier coordinates.
+ * Fluids occupy only their placed tile at full height (level 4) without spilling or spreading.
  */
 export function stepFluidFrontier(
   world: WorldState,
@@ -129,20 +129,6 @@ export function stepFluidFrontier(
   const { fluidType, fluidLevel } = ensureFluidArrays(world);
   const changedMap = new Map<string, FluidDelta>();
 
-  const enqueueNeighbors = (tx: number, ty: number) => {
-    for (const [nx, ny] of [
-      [tx, ty],
-      [tx - 1, ty],
-      [tx + 1, ty],
-      [tx, ty - 1],
-      [tx, ty + 1],
-    ]) {
-      if (nx >= 0 && nx < w && ny >= 0 && ny < h) {
-        frontier.add(`${nx},${ny}`);
-      }
-    }
-  };
-
   const setFluidCell = (tx: number, ty: number, fType: number, fLevel: number) => {
     const idx = ty * w + tx;
     const clampedLevel = Math.max(0, Math.min(4, Math.floor(fLevel)));
@@ -152,7 +138,6 @@ export function stepFluidFrontier(
     fluidLevel[idx] = clampedLevel;
     const key = `${tx},${ty}`;
     changedMap.set(key, { tx, ty, fluidType: nextType, fluidLevel: clampedLevel });
-    enqueueNeighbors(tx, ty);
     return true;
   };
 
@@ -173,27 +158,9 @@ export function stepFluidFrontier(
     const idx = ty * w + tx;
     const fgId = world.fg[idx];
 
-    // Source blocks act as infinite dispensers when uncovered
     if (fgId === ITEM_IDS.WATER_SOURCE || fgId === ITEM_IDS.ACID_SOURCE) {
       const srcType = fgId === ITEM_IDS.ACID_SOURCE ? 2 : 1;
       setFluidCell(tx, ty, srcType, 4);
-      // Push down first, then sideways
-      if (ty + 1 < h) {
-        const belowFg = world.fg[(ty + 1) * w + tx];
-        if (!isForegroundSolid(belowFg) && belowFg !== ITEM_IDS.WATER_SOURCE && belowFg !== ITEM_IDS.ACID_SOURCE) {
-          const bLevel = fluidLevel[(ty + 1) * w + tx];
-          if (bLevel < 4) {
-            setFluidCell(tx, ty + 1, srcType, 4);
-          }
-        }
-      }
-      for (const nx of [tx - 1, tx + 1]) {
-        if (nx < 0 || nx >= w) continue;
-        const nIdx = ty * w + nx;
-        if (!isForegroundSolid(world.fg[nIdx]) && fluidLevel[nIdx] < 3) {
-          setFluidCell(nx, ty, srcType, 3);
-        }
-      }
       continue;
     }
 
@@ -205,60 +172,15 @@ export function stepFluidFrontier(
       continue;
     }
 
-    const curType = fluidType[idx];
-    const curLevel = fluidLevel[idx];
-    if (curType === 0 || curLevel <= 0) continue;
-
-    // 1. Fall downward if space below can accept fluid
-    if (ty + 1 < h) {
-      const belowIdx = (ty + 1) * w + tx;
-      const belowFg = world.fg[belowIdx];
-      if (!isForegroundSolid(belowFg)) {
-        const belowType = fluidType[belowIdx];
-        const belowLevel = fluidLevel[belowIdx];
-        if (belowType === 0 || (belowType === curType && belowLevel < 4)) {
-          const room = 4 - belowLevel;
-          const transfer = Math.min(curLevel, room);
-          if (transfer > 0) {
-            setFluidCell(tx, ty + 1, curType, belowLevel + transfer);
-            setFluidCell(tx, ty, curType, curLevel - transfer);
-            continue;
-          }
-        }
+    // Any pre-generated water/acid cell stays at full tile volume (4) in its own tile
+    if (fluidType[idx] > 0 && fluidLevel[idx] > 0) {
+      if (fluidLevel[idx] !== 4) {
+        setFluidCell(tx, ty, fluidType[idx], 4);
       }
-    }
-
-    // 2. Spread horizontally to equalize level across open neighbors
-    let remaining = fluidLevel[idx];
-    if (remaining <= 0) continue;
-
-    const candidates: Array<{ nx: number; level: number }> = [];
-    for (const nx of [tx - 1, tx + 1]) {
-      if (nx < 0 || nx >= w) continue;
-      const nIdx = ty * w + nx;
-      if (isForegroundSolid(world.fg[nIdx])) continue;
-      const nType = fluidType[nIdx];
-      const nLevel = fluidLevel[nIdx];
-      if (nType === 0 || (nType === curType && nLevel + 1 < remaining)) {
-        candidates.push({ nx, level: nLevel });
-      }
-    }
-
-    if (candidates.length > 0) {
-      // Favor lowest neighbor first
-      candidates.sort((a, b) => a.level - b.level);
-      for (const c of candidates) {
-        if (remaining > c.level + 1) {
-          const diff = Math.floor((remaining - c.level) / 2);
-          if (diff > 0) {
-            setFluidCell(c.nx, ty, curType, c.level + diff);
-            remaining -= diff;
-          }
-        }
-      }
-      setFluidCell(tx, ty, curType, remaining);
+      continue;
     }
   }
 
   return Array.from(changedMap.values());
 }
+

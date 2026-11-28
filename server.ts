@@ -552,6 +552,7 @@ async function startServer() {
       activeBuffs: store.pruneAndGetBuffs(account),
       unclaimedWl: account.unclaimedWl ?? 0,
       hasClaimedStarterLootbox: Boolean(account.hasClaimedStarterLootbox),
+      maxInventorySlots: store.getMaxBackpackSlots(account),
       notice,
     });
     if (isCloudSqlConfigured()) {
@@ -1046,6 +1047,16 @@ async function startServer() {
         type: 'drop_spawned',
         drop: res.drop,
       });
+      sendProfileUpdate(ws, account, res.notice);
+      return { ok: true };
+    }
+
+    if (msg.type === 'upgrade_inventory_slots') {
+      const res = store.handleUpgradeInventorySlots(account);
+      if (!res.ok) {
+        sendTo(ws, { type: 'world_error', message: res.message });
+        return { ok: false, errorMessage: res.message };
+      }
       sendProfileUpdate(ws, account, res.notice);
       return { ok: true };
     }
@@ -1763,6 +1774,7 @@ async function startServer() {
           activeBuffs: store.pruneAndGetBuffs(account),
           unclaimedWl: account.unclaimedWl ?? 0,
           hasClaimedStarterLootbox: Boolean(account.hasClaimedStarterLootbox),
+          maxInventorySlots: store.getMaxBackpackSlots(account),
           gameConfig: store.getGameConfig(),
           exchange: store.getExchangeSnapshot(),
           announcements: store.getAnnouncements(),

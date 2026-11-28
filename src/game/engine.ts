@@ -1,6 +1,5 @@
 import {
   DEFAULT_VIEW_SCALE,
-  DROP_PICKUP_RADIUS,
   MAX_PLAYER_ZOOM,
   MIN_PLAYER_ZOOM,
   PLAYER_HEIGHT,
@@ -46,8 +45,12 @@ import {
 import { ensureFluidArrays, type FluidDelta } from './fluids.ts';
 import {
   computeAutoFloaterDepth,
+  FISHING_CAST_MAX_RANGE_TILES,
+  getFishVisualScale,
   getRodProfile,
   isBaitItem,
+  isFishItem,
+  isWithinFishingCastRange,
   measureWaterColumnDepth,
   type FishingPhase,
 } from './fishing.ts';
@@ -82,6 +85,7 @@ import {
   hasEditPermission,
   inBoundsWorld,
   isDoorBlock,
+  isPlayerTouchingDrop,
   isWithinReach,
   tileIndexIn,
   VAULTBOX_PLACEMENT_RADIUS,
@@ -949,89 +953,52 @@ export class BlockgroveEngine {
     }
   }
 
-  private getEquippedOrSelectedRodId(): number | null {
-    const selDef = getItemDef(this.selectedItemId);
-    if (selDef?.toolKind === 'rod') return this.selectedItemId;
+  /**
+   * Returns the active fishing rod itemId ONLY when a Fishing Rod is both
+   * worn in `equipped.hand` AND currently selected in Slot 1 (`selectedItemId`).
+   */
+  private getActiveWornFishingRodId(): number | null {
     const handId = this.localEquipped?.hand;
-    if (handId && getItemDef(handId)?.toolKind === 'rod') return handId;
-    return null;
+    if (!handId || getItemDef(handId)?.toolKind !== 'rod') return null;
+    if (this.selectedItemId !== handId) return null;
+    return handId;
   }
 
-  private resolveWaterSurfaceTile(tx: number, ty: number): { tx: number; ty: number; waterDepth: number } | null {
-    if (!inBoundsWorld(this.world, tx, ty)) return null;
-    ensureFluidArrays(this.world);
-    const checkWater = (x: number, y: number): boolean => {
-      if (!inBoundsWorld(this.world, x, y)) return false;
-      const idx = tileIndexIn(this.world, x, y);
-      const fg = this.world.fg[idx];
-      return fg === ITEM_IDS.WATER_SOURCE || (this.world.fluidType?.[idx] === 1 && (this.world.fluidLevel?.[idx] ?? 0) > 0);
-    };
-    let surfaceY = ty;
-    if (!checkWater(tx, surfaceY)) {
-      // Allow clicking 1 tile above the water surface (natural aim at shoreline)
-      if (checkWater(tx, surfaceY + 1)) {
-        surfaceY = surfaceY + 1;
-      } else {
-        return null;
-      }
-    }
-    while (surfaceY > 0 && checkWater(tx, surfaceY - 1)) {
-      surfaceY -= 1;
-    }
-    const scan = measureWaterColumnDepth(this.world, tx, surfaceY);
-    if (scan.waterColumnTiles <= 0) return null;
-    return { tx, ty: surfaceY, waterDepth: scan.waterColumnTiles };
-  }
-
-  private findNearbyFishableSurface(): { tx: number; ty: number; waterDepth: number; effectiveDepth: number } | null {
-    const rodId = this.getEquippedOrSelectedRodId();
-    if (!rodId) return null;
+  /**
+   * Returns all valid surface water tiles within <= 2 blocks of the player.
+   * Shown and castable ONLY while a Fishing Rod is worn and actively selected.
+   */
+  private getFishableSurfaceTargets(): Array<{
+    tx: number;
+    ty: number;
+    waterDepth: number;
+    effectiveDepth: number;
+  }> {
+    const rodId = this.getActiveWornFishingRodId();
+    if (!rodId || this.localFishingPhase !== 'IDLE_READY') return [];
     const rodProfile = getRodProfile(rodId, this.gameConfig.fishing?.system);
     const rodMaxDepth = rodProfile?.maxDepth ?? 1;
+    const anchorTx = Math.floor((this.body.x + PLAYER_WIDTH * 0.5) / TILE_SIZE);
+    const anchorTy = Math.floor((this.body.y + PLAYER_HEIGHT - 1) / TILE_SIZE);
+    const targets: Array<{ tx: number; ty: number; waterDepth: number; effectiveDepth: number }> = [];
 
-    // 1. Prefer hovered tile if valid water within reach
-    if (this.mouseInCanvas) {
-      const hover = this.getTargetTileFromCursor();
-      const px = this.body.x + PLAYER_WIDTH * 0.5;
-      const py = this.body.y + PLAYER_HEIGHT * 0.5;
-      const dx = hover.tx * TILE_SIZE + TILE_SIZE * 0.5 - px;
-      const dy = hover.ty * TILE_SIZE + TILE_SIZE * 0.5 - py;
-      if (Math.hypot(dx, dy) <= 5.5 * TILE_SIZE) {
-        const surf = this.resolveWaterSurfaceTile(hover.tx, hover.ty);
-        if (surf) {
-          return {
-            ...surf,
-            effectiveDepth: computeAutoFloaterDepth(surf.waterDepth, rodMaxDepth),
-          };
-        }
-      }
-    }
-
-    // 2. Otherwise scan adjacent water surfaces in facing direction first
-    const ptx = Math.floor((this.body.x + PLAYER_WIDTH * 0.5) / TILE_SIZE);
-    const pty = Math.floor((this.body.y + PLAYER_HEIGHT * 0.6) / TILE_SIZE);
-    let best: { tx: number; ty: number; waterDepth: number; effectiveDepth: number; score: number } | null = null;
-    for (let ox = -4; ox <= 4; ox++) {
-      for (let oy = -2; oy <= 3; oy++) {
-        const cx = ptx + ox;
-        const cy = pty + oy;
+    for (let dy = -FISHING_CAST_MAX_RANGE_TILES; dy <= FISHING_CAST_MAX_RANGE_TILES; dy++) {
+      for (let dx = -FISHING_CAST_MAX_RANGE_TILES; dx <= FISHING_CAST_MAX_RANGE_TILES; dx++) {
+        const cx = anchorTx + dx;
+        const cy = anchorTy + dy;
         if (!inBoundsWorld(this.world, cx, cy)) continue;
-        const surf = this.resolveWaterSurfaceTile(cx, cy);
-        if (!surf) continue;
-        const dist = Math.hypot(surf.tx - ptx, surf.ty - pty);
-        if (dist > 4.6) continue;
-        const facingBonus = Math.sign(surf.tx - ptx) === this.body.facing ? -1.4 : 0;
-        const score = dist + facingBonus;
-        if (!best || score < best.score) {
-          best = {
-            ...surf,
-            effectiveDepth: computeAutoFloaterDepth(surf.waterDepth, rodMaxDepth),
-            score,
-          };
-        }
+        if (!isWithinFishingCastRange(this.body, cx, cy, FISHING_CAST_MAX_RANGE_TILES)) continue;
+        const scan = measureWaterColumnDepth(this.world, cx, cy);
+        if (!scan.isWaterSurface || scan.fluidType !== 1 || scan.waterColumnTiles <= 0) continue;
+        targets.push({
+          tx: cx,
+          ty: cy,
+          waterDepth: scan.waterColumnTiles,
+          effectiveDepth: computeAutoFloaterDepth(scan.waterColumnTiles, rodMaxDepth),
+        });
       }
     }
-    return best ? { tx: best.tx, ty: best.ty, waterDepth: best.waterDepth, effectiveDepth: best.effectiveDepth } : null;
+    return targets;
   }
 
   public setPlayerTyping(playerId: string, isTyping: boolean) {
@@ -1197,6 +1164,54 @@ export class BlockgroveEngine {
       );
     }
 
+    // Fill all 4 shared corners when both adjacent cardinal edges connect so a 4-tile corner intersection never leaves a gap
+    if (connectTop && connectLeft) {
+      if (clearSeamEdges) ctx.clearRect(drawX, drawY, edgePx, edgePx);
+      ctx.drawImage(src, borderSrc, borderSrc, borderSrc, borderSrc, drawX, drawY, edgePx, edgePx);
+    }
+    if (connectTop && connectRight) {
+      if (clearSeamEdges) ctx.clearRect(drawX + TILE_SIZE - edgePx, drawY, edgePx, edgePx);
+      ctx.drawImage(
+        src,
+        sw - borderSrc * 2,
+        borderSrc,
+        borderSrc,
+        borderSrc,
+        drawX + TILE_SIZE - edgePx,
+        drawY,
+        edgePx,
+        edgePx
+      );
+    }
+    if (connectBottom && connectLeft) {
+      if (clearSeamEdges) ctx.clearRect(drawX, drawY + TILE_SIZE - edgePx, edgePx, edgePx);
+      ctx.drawImage(
+        src,
+        borderSrc,
+        sh - borderSrc * 2,
+        borderSrc,
+        borderSrc,
+        drawX,
+        drawY + TILE_SIZE - edgePx,
+        edgePx,
+        edgePx
+      );
+    }
+    if (connectBottom && connectRight) {
+      if (clearSeamEdges) ctx.clearRect(drawX + TILE_SIZE - edgePx, drawY + TILE_SIZE - edgePx, edgePx, edgePx);
+      ctx.drawImage(
+        src,
+        sw - borderSrc * 2,
+        sh - borderSrc * 2,
+        borderSrc,
+        borderSrc,
+        drawX + TILE_SIZE - edgePx,
+        drawY + TILE_SIZE - edgePx,
+        edgePx,
+        edgePx
+      );
+    }
+
     if (ctx !== targetCtx && this.seamScratchCanvas) {
       targetCtx.drawImage(this.seamScratchCanvas, px, py, TILE_SIZE, TILE_SIZE);
     }
@@ -1300,6 +1315,8 @@ export class BlockgroveEngine {
 
     if (
       fgId !== ITEM_IDS.AIR &&
+      fgId !== ITEM_IDS.WATER_SOURCE &&
+      fgId !== ITEM_IDS.ACID_SOURCE &&
       fgId !== ITEM_IDS.ENTRANCE_PORTAL &&
       fgId !== ITEM_IDS.LANDLORD_NPC &&
       fgId !== ITEM_IDS.GREENS_VENDOR_NPC &&
@@ -2032,12 +2049,12 @@ export class BlockgroveEngine {
 
   private tryInteractFacing() {
     const { tx, ty } = this.getTargetTileFacing();
-    this.performTileInteraction(tx, ty);
+    this.performTileInteraction(tx, ty, undefined, false);
   }
 
   private tryInteractAtCursor() {
     const { tx, ty } = this.getTargetTileFromCursor();
-    this.performTileInteraction(tx, ty);
+    this.performTileInteraction(tx, ty, undefined, true);
   }
 
   private getTileInteractability(tx: number, ty: number) {
@@ -2208,7 +2225,8 @@ export class BlockgroveEngine {
   private performTileInteraction(
     tx: number,
     ty: number,
-    lockedStrokeMode?: 'place' | 'break' | 'plow' | 'interact'
+    lockedStrokeMode?: 'place' | 'break' | 'plow' | 'interact',
+    fromDirectTileTap = true
   ) {
     if (this.portalTransition?.kind === 'leave') return;
     if (this.punchTimer > 0) return;
@@ -2336,13 +2354,6 @@ export class BlockgroveEngine {
       return;
     }
 
-    const activeRodId =
-      selectedDef?.toolKind === 'rod'
-        ? activeItemId
-        : this.resolveWaterSurfaceTile(tx, ty)
-          ? this.getEquippedOrSelectedRodId()
-          : null;
-
     if (this.localFishingPhase !== 'IDLE_READY') {
       if (this.localFishingPhase === 'STRIKE_WINDOW' || this.localFishingPhase === 'LAND_READY') {
         this.punchTimer = 0.2;
@@ -2351,23 +2362,25 @@ export class BlockgroveEngine {
       return;
     }
 
+    const activeRodId = this.getActiveWornFishingRodId();
     if (activeRodId) {
-      const surf = this.resolveWaterSurfaceTile(tx, ty);
-      if (!surf) {
-        if (selectedDef?.toolKind === 'rod') {
-          this.punchTimer = 0.35;
-          this.queuePlayerAnnouncement('Cast your rod into water tiles to fish.', 'info');
-        }
+      // Strictly tap a highlighted surface water tile within 2 blocks to cast
+      if (!fromDirectTileTap) {
+        return;
+      }
+      const validTargets = this.getFishableSurfaceTargets();
+      const hitTarget = validTargets.find((t) => t.tx === tx && t.ty === ty);
+      if (!hitTarget) {
         return;
       }
       if (!this.selectedBaitItemId || !isBaitItem(this.selectedBaitItemId)) {
         this.punchTimer = 0.45;
-        this.queuePlayerAnnouncement('Equip or select Bait / Lure first — cannot fish without bait!', 'ruby');
+        this.queuePlayerAnnouncement('Equip a Bait / Lure in your Wardrobe Bait slot to cast!', 'ruby');
         return;
       }
       this.punchTimer = 0.45;
-      this.body.facing = surf.tx * TILE_SIZE + TILE_SIZE * 0.5 >= this.body.x + PLAYER_WIDTH * 0.5 ? 1 : -1;
-      this.callbacks.onCastFishing?.(surf.tx, surf.ty, activeRodId, this.selectedBaitItemId);
+      this.body.facing = hitTarget.tx * TILE_SIZE + TILE_SIZE * 0.5 >= this.body.x + PLAYER_WIDTH * 0.5 ? 1 : -1;
+      this.callbacks.onCastFishing?.(hitTarget.tx, hitTarget.ty, activeRodId, this.selectedBaitItemId);
       return;
     }
 
@@ -3135,9 +3148,7 @@ export class BlockgroveEngine {
       rp.renderY += (rp.y - rp.renderY) * rDamp;
     }
 
-    const px = this.body.x + PLAYER_WIDTH * 0.5;
-    const py = this.body.y + PLAYER_HEIGHT * 0.5;
-    const magnetRadius = this.gameConfig.mechanics.dropMagnetRadius;
+    // Direct walk-over / body-touch drop collection (no magnetic distance pull)
     const wallNow = Date.now();
     for (const drop of this.drops.values()) {
       if (
@@ -3148,15 +3159,8 @@ export class BlockgroveEngine {
       ) {
         continue;
       }
-      const dx = px - drop.x;
-      const dy = py - drop.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist < magnetRadius && dist > 1) {
-        drop.x += (dx / dist) * 180 * dt;
-        drop.y += (dy / dist) * 180 * dt;
-      }
       const retryAt = this.pickupRetryAt.get(drop.id) ?? 0;
-      if (dist <= DROP_PICKUP_RADIUS && nowMs >= retryAt) {
+      if (nowMs >= retryAt && isPlayerTouchingDrop(this.body, drop)) {
         this.pickupRetryAt.set(drop.id, nowMs + 1400);
         this.callbacks.onPickupDrop?.(drop.id);
       }
@@ -3529,37 +3533,13 @@ export class BlockgroveEngine {
 
     // 3a. Share Locks retired
 
-    // 3b. Dynamic Water & Acid fluid cells with subsurface shimmer & surface waves
+    // 3b. Water & Acid fluid blocks render on the frontmost world layer (after players) so players pass behind translucent water
     const ww = worldWidth(this.world);
     const wh = worldHeight(this.world);
     const tx0 = Math.max(0, Math.floor(cx / TILE_SIZE));
     const tx1 = Math.min(ww - 1, Math.ceil((cx + viewW) / TILE_SIZE));
     const ty0 = Math.max(0, Math.floor(cy / TILE_SIZE));
     const ty1 = Math.min(wh - 1, Math.ceil((cy + viewH) / TILE_SIZE));
-    if (this.world.fluidType && this.world.fluidLevel) {
-      for (let ty = ty0; ty <= ty1; ty++) {
-        for (let tx = tx0; tx <= tx1; tx++) {
-          const idx = ty * ww + tx;
-          const fLvl = this.world.fluidLevel[idx];
-          const fTyp = this.world.fluidType[idx];
-          if (fLvl > 0 && fTyp > 0) {
-            const fillH = Math.round((Math.min(4, fLvl) / 4) * TILE_SIZE);
-            const fx = tx * TILE_SIZE - cx;
-            const fy = ty * TILE_SIZE - cy + (TILE_SIZE - fillH);
-            ctx.fillStyle = fTyp === 2 ? 'rgba(84, 204, 48, 0.74)' : 'rgba(34, 138, 214, 0.70)';
-            ctx.fillRect(fx, fy, TILE_SIZE, fillH);
-            const waveOffset = Math.round(Math.sin(nowMs * 0.006 + tx * 0.9) * 2);
-            ctx.fillStyle = fTyp === 2 ? 'rgba(196, 255, 118, 0.88)' : 'rgba(158, 230, 255, 0.86)';
-            ctx.fillRect(fx, fy + waveOffset, TILE_SIZE, 4);
-            if (fillH > 16) {
-              const causticX = fx + 8 + Math.round(Math.sin(nowMs * 0.004 + ty) * 6);
-              ctx.fillStyle = fTyp === 2 ? 'rgba(220, 255, 160, 0.35)' : 'rgba(200, 245, 255, 0.32)';
-              ctx.fillRect(causticX, fy + 10, 14, 3);
-            }
-          }
-        }
-      }
-    }
 
     // 3c. Per-tile impact hit flash / squash & placement spring-pop animations
     for (const [key, anim] of this.tileAnims.entries()) {
@@ -3750,12 +3730,14 @@ export class BlockgroveEngine {
           !dropDef?.transparent;
 
         if (!isSolidFullBlock) {
-          // Non-block / non-background / hollow-background items: +20% (24 -> 29px)
-          const iconSize = 29;
+          // Non-block / non-background / hollow-background items: +20% (24 -> 29px), fishes scale across 5 visual size states
+          const iconSize = isFishItem(drop.itemId)
+            ? Math.max(16, Math.round(30 * getFishVisualScale(drop.fishSizeTier)))
+            : 29;
           const dx = Math.floor(drop.x - cx - iconSize * 0.5);
           const dy = Math.floor(drop.y - cy - iconSize * 0.5 + bob);
           ctx.fillStyle = 'rgba(6, 12, 20, 0.30)';
-          ctx.fillRect(dx + 3, Math.floor(drop.y - cy + 12), iconSize - 6, 3);
+          ctx.fillRect(dx + 3, Math.floor(drop.y - cy + 12), Math.max(8, iconSize - 6), 3);
 
           ctx.drawImage(getTileSprite(drop.itemId), dx, dy, iconSize, iconSize);
 
@@ -4154,6 +4136,125 @@ export class BlockgroveEngine {
         this.drawEntrancePortalEntity(ctx, activePortal.anchorX, activePortal.topY, cx, cy, nowMs, 'front');
       }
 
+      // 7a. Front-Layer Passable Translucent Water & Acid Blocks (rendered in front of players with 8-neighbor & 4-corner seamless merging)
+      const getFluidKindAt = (qtx: number, qty: number): 0 | 1 | 2 => {
+        if (qtx < 0 || qtx >= ww || qty < 0 || qty >= wh) return 0;
+        const qIdx = qty * ww + qtx;
+        const qFg = this.world.fg[qIdx];
+        if (qFg === ITEM_IDS.WATER_SOURCE) return 1;
+        if (qFg === ITEM_IDS.ACID_SOURCE) return 2;
+        const qTyp = this.world.fluidType?.[qIdx] ?? 0;
+        const qLvl = this.world.fluidLevel?.[qIdx] ?? 0;
+        if (qLvl > 0 && (qTyp === 1 || qTyp === 2)) return qTyp;
+        return 0;
+      };
+
+      ctx.save();
+      for (let ty = ty0; ty <= ty1; ty++) {
+        for (let tx = tx0; tx <= tx1; tx++) {
+          const fTyp = getFluidKindAt(tx, ty);
+          if (fTyp === 0) continue;
+
+          const fx = Math.round(tx * TILE_SIZE - cx);
+          const fy = Math.round(ty * TILE_SIZE - cy);
+          const isAcid = fTyp === 2;
+
+          const joinN = getFluidKindAt(tx, ty - 1) === fTyp;
+          const joinS = getFluidKindAt(tx, ty + 1) === fTyp;
+          const joinW = getFluidKindAt(tx - 1, ty) === fTyp;
+          const joinE = getFluidKindAt(tx + 1, ty) === fTyp;
+          const joinNW = getFluidKindAt(tx - 1, ty - 1) === fTyp;
+          const joinNE = getFluidKindAt(tx + 1, ty - 1) === fTyp;
+          const joinSW = getFluidKindAt(tx - 1, ty + 1) === fTyp;
+          const joinSE = getFluidKindAt(tx + 1, ty + 1) === fTyp;
+
+          // Full-tile translucent body fill (zero gap across all 4 edges & all 4 corners when merged)
+          ctx.fillStyle = isAcid ? 'rgba(34, 154, 48, 0.50)' : 'rgba(14, 132, 212, 0.48)';
+          ctx.fillRect(fx, fy, TILE_SIZE, TILE_SIZE);
+
+          // Subsurface depth tint gradient
+          ctx.fillStyle = isAcid ? 'rgba(20, 108, 34, 0.20)' : 'rgba(7, 89, 148, 0.20)';
+          ctx.fillRect(fx, fy + (joinN ? 0 : 12), TILE_SIZE, joinN ? TILE_SIZE : TILE_SIZE - 12);
+
+          // Continuous animated internal caustics across merged water volume
+          const waveA = Math.round(Math.sin(nowMs * 0.0035 + tx * 0.8 + ty * 0.6) * 5);
+          const waveB = Math.round(Math.cos(nowMs * 0.003 - tx * 0.65 + ty * 0.9) * 5);
+          ctx.fillStyle = isAcid ? 'rgba(190, 242, 100, 0.24)' : 'rgba(186, 230, 253, 0.24)';
+          ctx.fillRect(fx + 8 + waveA, fy + 16, 18, 3);
+          ctx.fillRect(fx + 32 + waveB, fy + 38, 16, 3);
+          ctx.fillStyle = isAcid ? 'rgba(236, 252, 203, 0.16)' : 'rgba(224, 242, 254, 0.16)';
+          ctx.fillRect(fx + 20 - waveB, fy + 27, 14, 2);
+
+          const rimThickness = 3;
+          const outlineColor = isAcid ? 'rgba(20, 83, 45, 0.72)' : 'rgba(12, 74, 110, 0.68)';
+          const highlightColor = isAcid ? 'rgba(163, 230, 53, 0.68)' : 'rgba(125, 211, 252, 0.68)';
+          const crestColor = isAcid ? 'rgba(217, 249, 157, 0.88)' : 'rgba(224, 242, 254, 0.88)';
+
+          // Top exposed surface wave & meniscus foam (only when not connected to fluid above)
+          if (!joinN) {
+            const surfWave = Math.round(Math.sin(nowMs * 0.0055 + tx * 0.95) * 1.5);
+            const crestY = Math.max(0, surfWave);
+            ctx.fillStyle = crestColor;
+            ctx.fillRect(fx, fy + crestY, TILE_SIZE, 3);
+            ctx.fillStyle = highlightColor;
+            ctx.fillRect(fx, fy + crestY + 3, TILE_SIZE, 3);
+          }
+
+          // Bottom exposed rim
+          if (!joinS) {
+            ctx.fillStyle = outlineColor;
+            ctx.fillRect(fx, fy + TILE_SIZE - rimThickness, TILE_SIZE, rimThickness);
+            ctx.fillStyle = highlightColor;
+            ctx.fillRect(fx, fy + TILE_SIZE - rimThickness - 1, TILE_SIZE, 1);
+          }
+
+          // Left exposed rim
+          if (!joinW) {
+            ctx.fillStyle = outlineColor;
+            ctx.fillRect(fx, fy, rimThickness, TILE_SIZE);
+            ctx.fillStyle = highlightColor;
+            ctx.fillRect(fx + rimThickness, fy, 1, TILE_SIZE);
+          }
+
+          // Right exposed rim
+          if (!joinE) {
+            ctx.fillStyle = outlineColor;
+            ctx.fillRect(fx + TILE_SIZE - rimThickness, fy, rimThickness, TILE_SIZE);
+            ctx.fillStyle = highlightColor;
+            ctx.fillRect(fx + TILE_SIZE - rimThickness - 1, fy, 1, TILE_SIZE);
+          }
+
+          // Inner concave corner accents ONLY when 2 cardinal neighbors are fluid but the diagonal is NOT fluid.
+          // When all 4 tiles around a corner are fluid (joinN && joinW && joinNW), NO corner border is drawn,
+          // completely eliminating any corner gap at 4-tile intersections.
+          if (joinN && joinW && !joinNW) {
+            ctx.fillStyle = outlineColor;
+            ctx.fillRect(fx, fy, rimThickness, rimThickness);
+            ctx.fillStyle = highlightColor;
+            ctx.fillRect(fx + rimThickness, fy + rimThickness, 1, 1);
+          }
+          if (joinN && joinE && !joinNE) {
+            ctx.fillStyle = outlineColor;
+            ctx.fillRect(fx + TILE_SIZE - rimThickness, fy, rimThickness, rimThickness);
+            ctx.fillStyle = highlightColor;
+            ctx.fillRect(fx + TILE_SIZE - rimThickness - 1, fy + rimThickness, 1, 1);
+          }
+          if (joinS && joinW && !joinSW) {
+            ctx.fillStyle = outlineColor;
+            ctx.fillRect(fx, fy + TILE_SIZE - rimThickness, rimThickness, rimThickness);
+            ctx.fillStyle = highlightColor;
+            ctx.fillRect(fx + rimThickness, fy + TILE_SIZE - rimThickness - 1, 1, 1);
+          }
+          if (joinS && joinE && !joinSE) {
+            ctx.fillStyle = outlineColor;
+            ctx.fillRect(fx + TILE_SIZE - rimThickness, fy + TILE_SIZE - rimThickness, rimThickness, rimThickness);
+            ctx.fillStyle = highlightColor;
+            ctx.fillRect(fx + TILE_SIZE - rimThickness - 1, fy + TILE_SIZE - rimThickness - 1, 1, 1);
+          }
+        }
+      }
+      ctx.restore();
+
       queuedPlayerTags.push({
         playerId: this.localPlayerId,
         name: this.localPlayerName,
@@ -4246,47 +4347,101 @@ export class BlockgroveEngine {
         }
       }
 
-      // World-space Castable Lure Icon + Auto Floater Depth Indicator when holding a Fishing Rod in IDLE_READY
-      if (this.localFishingPhase === 'IDLE_READY' && this.getEquippedOrSelectedRodId()) {
-        const spot = this.findNearbyFishableSurface();
-        if (spot) {
-          const lx = spot.tx * TILE_SIZE + TILE_SIZE * 0.5 - cx;
-          const ly = spot.ty * TILE_SIZE + TILE_SIZE * 0.35 - cy + Math.sin(nowMs * 0.006) * 2.5;
-          const hasBait = Boolean(this.selectedBaitItemId);
+      // Highlighted 2-block surface water tiles with animated pixel-art fish hook icon
+      // Shown ONLY when a Fishing Rod is both worn in Hand AND selected in Slot 1 during IDLE_READY.
+      if (this.localFishingPhase === 'IDLE_READY' && this.getActiveWornFishingRodId()) {
+        const targets = this.getFishableSurfaceTargets();
+        const hover = this.mouseInCanvas ? this.getTargetTileFromCursor() : null;
+        const hasBait = Boolean(this.selectedBaitItemId && isBaitItem(this.selectedBaitItemId));
+        for (const spot of targets) {
+          const isHovered = Boolean(hover && hover.tx === spot.tx && hover.ty === spot.ty);
+          const txLeft = Math.round(spot.tx * TILE_SIZE - cx);
+          const tyTop = Math.round(spot.ty * TILE_SIZE - cy);
+          const lx = txLeft + TILE_SIZE * 0.5;
+          const phaseOffset = spot.tx * 0.7 + spot.ty * 0.4;
+          const bob = Math.sin(nowMs * 0.0058 + phaseOffset) * 2.4;
+          const ly = tyTop + 10 + bob;
+
           ctx.save();
-          // Pulsing surface cast ring
-          ctx.strokeStyle = hasBait ? 'rgba(52, 211, 153, 0.85)' : 'rgba(248, 113, 113, 0.82)';
-          ctx.lineWidth = 1.6;
+          // Highlighted surface water tile frame
+          ctx.fillStyle = hasBait
+            ? isHovered
+              ? 'rgba(56, 189, 248, 0.28)'
+              : 'rgba(52, 211, 153, 0.14)'
+            : isHovered
+              ? 'rgba(248, 113, 113, 0.24)'
+              : 'rgba(248, 113, 113, 0.12)';
+          ctx.fillRect(txLeft + 1, tyTop + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+
+          ctx.strokeStyle = hasBait
+            ? isHovered
+              ? 'rgba(125, 211, 252, 0.98)'
+              : 'rgba(52, 211, 153, 0.78)'
+            : 'rgba(248, 113, 113, 0.78)';
+          ctx.lineWidth = isHovered ? 2 : 1.3;
+          ctx.strokeRect(txLeft + 1.5, tyTop + 1.5, TILE_SIZE - 3, TILE_SIZE - 3);
+
+          // Gentle water surface ripple oval
+          ctx.strokeStyle = hasBait ? 'rgba(167, 243, 208, 0.75)' : 'rgba(252, 165, 165, 0.65)';
+          ctx.lineWidth = 1.1;
+          const rippleRx = 7.5 + Math.sin(nowMs * 0.0065 + phaseOffset) * 1.4;
           ctx.beginPath();
-          ctx.ellipse(lx, ly + 8, 11 + Math.sin(nowMs * 0.008) * 1.5, 4.5, 0, 0, Math.PI * 2);
+          ctx.ellipse(lx, tyTop + TILE_SIZE - 7, rippleRx, 2.6, 0, 0, Math.PI * 2);
           ctx.stroke();
 
-          // Tappable Lure bobber emblem
-          ctx.fillStyle = '#0c1628';
+          // Animated metallic pixel-art fish hook icon floating on top of the tile
+          const hx = Math.round(lx);
+          const hy = Math.round(ly);
+          // Dark outline halo for high contrast against sky/water
+          ctx.strokeStyle = '#08111f';
+          ctx.lineWidth = 4.2;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
           ctx.beginPath();
-          ctx.arc(lx, ly, 7.5, 0, Math.PI * 2);
+          ctx.moveTo(hx + 2, hy - 6);
+          ctx.lineTo(hx + 2, hy + 4);
+          ctx.arc(hx - 1.5, hy + 4, 3.5, 0, Math.PI, false);
+          ctx.lineTo(hx - 5, hy + 1.5);
+          ctx.stroke();
+
+          // Bright metallic hook body (cyan-silver when ready with bait, rose when missing bait)
+          ctx.strokeStyle = hasBait ? (isHovered ? '#e0f2fe' : '#a7f3d0') : '#fca5a5';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(hx + 2, hy - 6);
+          ctx.lineTo(hx + 2, hy + 4);
+          ctx.arc(hx - 1.5, hy + 4, 3.5, 0, Math.PI, false);
+          ctx.lineTo(hx - 5, hy + 1.5);
+          ctx.stroke();
+
+          // Hook eyelet ring at top & tiny barb spark
+          ctx.fillStyle = '#08111f';
+          ctx.beginPath();
+          ctx.arc(hx + 2, hy - 7.5, 2.6, 0, Math.PI * 2);
           ctx.fill();
-          ctx.fillStyle = hasBait ? '#34d399' : '#f87171';
+          ctx.fillStyle = hasBait ? '#38bdf8' : '#f87171';
           ctx.beginPath();
-          ctx.arc(lx, ly, 5.5, Math.PI, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#f8fafc';
-          ctx.beginPath();
-          ctx.arc(lx, ly, 5.5, 0, Math.PI);
+          ctx.arc(hx + 2, hy - 7.5, 1.4, 0, Math.PI * 2);
           ctx.fill();
 
-          // Depth badge (shows effectiveDepth / waterDepth when capped by rod)
-          const depthText =
-            spot.waterDepth > spot.effectiveDepth
-              ? `D${spot.effectiveDepth}/${spot.waterDepth}`
-              : `D${spot.effectiveDepth}`;
-          ctx.font = COSMIC_CANVAS_FONTS.mono(9, 700);
-          ctx.textAlign = 'center';
-          ctx.fillStyle = 'rgba(8, 16, 30, 0.86)';
-          const tw = ctx.measureText(depthText).width + 8;
-          ctx.fillRect(Math.round(lx - tw * 0.5), Math.round(ly - 21), Math.round(tw), 12);
-          ctx.fillStyle = hasBait ? '#6ee7b7' : '#fca5a5';
-          ctx.fillText(depthText, Math.round(lx), Math.round(ly - 12));
+          // Barb tip highlight
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(hx - 6, hy + 1, 2, 2);
+
+          // Compact depth indicator when hovered so water tiles remain clean
+          if (isHovered) {
+            const depthText =
+              spot.waterDepth > spot.effectiveDepth
+                ? `D${spot.effectiveDepth}/${spot.waterDepth}`
+                : `D${spot.effectiveDepth}`;
+            ctx.font = COSMIC_CANVAS_FONTS.mono(9, 700);
+            ctx.textAlign = 'center';
+            const tw = ctx.measureText(depthText).width + 8;
+            ctx.fillStyle = 'rgba(8, 16, 30, 0.90)';
+            ctx.fillRect(Math.round(lx - tw * 0.5), Math.round(tyTop - 15), Math.round(tw), 12);
+            ctx.fillStyle = hasBait ? '#7dd3fc' : '#fca5a5';
+            ctx.fillText(depthText, Math.round(lx), Math.round(tyTop - 6));
+          }
           ctx.restore();
         }
       }

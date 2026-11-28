@@ -7,12 +7,18 @@ import {
   PLAYER_LOGICAL_H,
   PLAYER_LOGICAL_W,
 } from '../../game/playerSpriteHD.ts';
-import { WARDROBE_EQUIP_CATEGORIES, type WardrobeCategoryKey } from '../../game/rules.ts';
+import {
+  isFishingRodItem,
+  WARDROBE_EQUIP_CATEGORIES,
+  type WardrobeCategoryKey,
+} from '../../game/rules.ts';
 import { subscribeTextureUpdates } from '../../game/textureOverrides.ts';
 
 interface WardrobeWornSetViewProps {
   equipped: EquippedWearables;
   onUnequipSlot: (slot: WardrobeCategoryKey, itemId: number) => void;
+  activeAssortmentSlot?: WardrobeCategoryKey | null;
+  onSelectEmptySlot?: (slot: WardrobeCategoryKey) => void;
 }
 
 const CategoryPlaceholderIcon: React.FC<{ slot: WardrobeCategoryKey }> = ({ slot }) => {
@@ -61,12 +67,20 @@ const CategoryPlaceholderIcon: React.FC<{ slot: WardrobeCategoryKey }> = ({ slot
           <path d="M3 4h4v5l2 1v2H3V4zm6 0h4v5l2 1v2H9V4z" fill="#7dd3fc" />
         </svg>
       );
+    case 'bait':
+      return (
+        <svg viewBox="0 0 16 16" className="w-4 h-4 opacity-60" aria-hidden="true">
+          <path d="M8 2a2 2 0 100 4 2 2 0 000-4zm0 4v5a2.5 2.5 0 005 0V9l-2 1.5" stroke="#34d399" strokeWidth="1.5" fill="none" />
+        </svg>
+      );
   }
 };
 
 export const WardrobeWornSetView: React.FC<WardrobeWornSetViewProps> = ({
   equipped,
   onUnequipSlot,
+  activeAssortmentSlot = null,
+  onSelectEmptySlot,
 }) => {
   const safeEquipped: EquippedWearables = equipped ?? {};
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -121,11 +135,16 @@ export const WardrobeWornSetView: React.FC<WardrobeWornSetViewProps> = ({
     return () => window.cancelAnimationFrame(rafId);
   }, [equipped, textureRev]);
 
-  const equippedCount = WARDROBE_EQUIP_CATEGORIES.reduce(
+  const equippedHandId = safeEquipped.hand;
+  const rodEquipped = isFishingRodItem(equippedHandId);
+  const activeCategories: ReadonlyArray<{ key: WardrobeCategoryKey; label: string }> = rodEquipped
+    ? [...WARDROBE_EQUIP_CATEGORIES, { key: 'bait', label: 'Bait' }]
+    : WARDROBE_EQUIP_CATEGORIES;
+
+  const equippedCount = activeCategories.reduce(
     (acc, cat) => (safeEquipped[cat.key] ? acc + 1 : acc),
     0
   );
-  const equippedHandId = safeEquipped.hand;
 
   return (
     <div
@@ -140,7 +159,7 @@ export const WardrobeWornSetView: React.FC<WardrobeWornSetViewProps> = ({
           data-testid="wardrobe-worn-count"
           className="text-[10px] font-mono-num font-bold text-[#6ee7b7]"
         >
-          {equippedCount}/{WARDROBE_EQUIP_CATEGORIES.length} Equipped
+          {equippedCount}/{activeCategories.length} Equipped
         </span>
       </div>
 
@@ -171,38 +190,53 @@ export const WardrobeWornSetView: React.FC<WardrobeWornSetViewProps> = ({
           ) : null}
         </div>
 
-        {/* Category Tile Grid: one Tile box per Wearable/Tool category */}
+        {/* Category Tile Grid: one Tile box per Wearable/Tool category (+ conditional Bait slot when a Fishing Rod is equipped) */}
         <div
           data-testid="wardrobe-worn-tiles"
           className="flex-1 grid grid-cols-4 gap-1"
         >
-          {WARDROBE_EQUIP_CATEGORIES.map((cat) => {
+          {activeCategories.map((cat) => {
             const itemId = safeEquipped[cat.key];
             const def = itemId ? getItemDef(itemId) : undefined;
             const isEquipped = Boolean(itemId && def);
+            const isBaitSlot = cat.key === 'bait';
+            const isAssortmentSelectable = !isEquipped && isBaitSlot && Boolean(onSelectEmptySlot);
+            const isAssortmentActive = isAssortmentSelectable && activeAssortmentSlot === cat.key;
             return (
               <button
                 key={cat.key}
                 type="button"
                 data-testid={`worn-tile-${cat.key}`}
-                disabled={!isEquipped}
+                disabled={!isEquipped && !isAssortmentSelectable}
                 aria-label={
                   isEquipped && def
                     ? `${cat.label}: ${def.name} (Click to unequip)`
-                    : `${cat.label}: Empty`
+                    : isAssortmentSelectable
+                      ? `${cat.label}: Empty (Click to browse acceptable baits)`
+                      : `${cat.label}: Empty`
                 }
                 title={
                   isEquipped && def
-                    ? `${cat.label}: ${def.name} — Click to unequip`
-                    : `${cat.label}: Empty`
+                    ? `${cat.label}: ${def.name} — Tap to unequip`
+                    : isAssortmentSelectable
+                      ? 'Bait Slot — Tap to open acceptable Baits assortment'
+                      : `${cat.label}: Empty`
                 }
                 onClick={() => {
-                  if (itemId) onUnequipSlot(cat.key, itemId);
+                  if (itemId) {
+                    onUnequipSlot(cat.key, itemId);
+                  } else if (isAssortmentSelectable) {
+                    onSelectEmptySlot?.(cat.key);
+                  }
                 }}
                 className={`relative h-[46px] rounded-[7px] border flex flex-col items-center justify-between p-1 transition-colors ${
                   isEquipped
                     ? 'bg-[#052e16]/80 border-[#34d399]/85 hover:border-[#f5b942] cursor-pointer'
-                    : 'bg-[#060f1f]/75 border-[#284a70]/65 text-[#7fa3c9] cursor-default'
+                    : isAssortmentActive
+                      ? 'bg-[#083344]/95 border-[#38bdf8] text-[#e0f2fe] ring-1 ring-[#38bdf8]/60 cursor-pointer'
+                      : isAssortmentSelectable
+                        ? 'bg-[#072629]/85 border-[#2dd4bf]/80 hover:border-[#38bdf8] text-[#5eead4] cursor-pointer'
+                        : 'bg-[#060f1f]/75 border-[#284a70]/65 text-[#7fa3c9] cursor-default'
                 }`}
               >
                 <div className="flex-1 flex items-center justify-center min-h-0">
@@ -219,7 +253,13 @@ export const WardrobeWornSetView: React.FC<WardrobeWornSetViewProps> = ({
                 </div>
                 <span
                   className={`text-[7px] font-bold uppercase tracking-wide leading-none ${
-                    isEquipped ? 'text-[#a7f3d0]' : 'text-[#7fa3c9]'
+                    isEquipped
+                      ? 'text-[#a7f3d0]'
+                      : isAssortmentActive
+                        ? 'text-[#bae6fd]'
+                        : isBaitSlot
+                          ? 'text-[#5eead4]'
+                          : 'text-[#7fa3c9]'
                   }`}
                 >
                   {cat.label}
@@ -232,3 +272,4 @@ export const WardrobeWornSetView: React.FC<WardrobeWornSetViewProps> = ({
     </div>
   );
 };
+

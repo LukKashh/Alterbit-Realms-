@@ -1,20 +1,14 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Anchor, X } from 'lucide-react';
-import { getItemDef } from '../../game/catalog.ts';
 import { getItemIconUrl } from '../../game/pixelArt.ts';
 import {
   getMinigameReelIconDataUrl,
-  getMinigameTrophyCrestDataUrl,
   getMinigameWaterTrackBgDataUrl,
   getMysteryFishDataUrl,
 } from '../../game/fishingArt.ts';
 import {
-  formatFishWeight,
-  getBaitProfile,
-  getDepthConfig,
-  getFishSpeciesProfile,
-  getIndividualFishGemValue,
-  isBaitItem,
+  formatFishCatchTitle,
+  getFishVisualScale,
   type FishSizeTier,
   type FishingMinigameSnapshot,
   type FishingSystemConfig,
@@ -47,49 +41,8 @@ interface FishingMinigameHudProps {
   onDismissCaughtFish?: () => void;
 }
 
-const SIZE_TIER_BADGE_STYLES: Record<
-  FishSizeTier,
-  { label: string; bg: string; border: string; text: string }
-> = {
-  tiny: {
-    label: 'TINY',
-    bg: 'bg-[#0f1f38]',
-    border: 'border-[#64748b]',
-    text: 'text-[#cbd5e1]',
-  },
-  small: {
-    label: 'SMALL',
-    bg: 'bg-[#0c2944]',
-    border: 'border-[#38bdf8]',
-    text: 'text-[#bae6fd]',
-  },
-  medium: {
-    label: 'MEDIUM',
-    bg: 'bg-[#072e22]',
-    border: 'border-[#34d399]',
-    text: 'text-[#6ee7b7]',
-  },
-  large: {
-    label: 'LARGE',
-    bg: 'bg-[#2e1b05]',
-    border: 'border-[#f59e0b]',
-    text: 'text-[#fde68a]',
-  },
-  huge: {
-    label: 'HUGE TROPHY',
-    bg: 'bg-[#3b0a28]',
-    border: 'border-[#f472b6]',
-    text: 'text-[#fbcfe8]',
-  },
-};
-
 export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
   snapshot,
-  rodEquipped,
-  inventory,
-  selectedBaitId,
-  fishingSystem,
-  onSelectBait,
   onInputLeftChange,
   onInputRightChange,
   onActionPress,
@@ -114,7 +67,6 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
 
   const isActive = phase !== 'IDLE_READY';
   const showDualBars = phase === 'REELING' || phase === 'LAND_READY';
-  const showBaitQuickBar = rodEquipped || isActive;
 
   // Direct 60fps DOM refs so Mystery Fish & Sonar Capture Bracket glide at 60fps with zero React jitter
   const targetZoneRef = useRef<HTMLDivElement | null>(null);
@@ -168,62 +120,6 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
       }
     });
   }, [showDualBars, onSubscribeFrame]);
-
-  // All owned Baits/Lures in Backpack sorted by intended depth & tier
-  const ownedBaits = useMemo(() => {
-    return inventory
-      .filter((s) => isBaitItem(s.itemId) && s.qty > 0)
-      .sort((a, b) => a.itemId - b.itemId);
-  }, [inventory]);
-
-  const [baitPageOffset, setBaitPageOffset] = useState(0);
-  const MAX_VISIBLE_BAIT_SLOTS = 4;
-
-  // Keep selected bait visible in the Bait Selection Bar
-  const visibleBaitSlots = useMemo(() => {
-    if (ownedBaits.length <= MAX_VISIBLE_BAIT_SLOTS) return ownedBaits;
-    const clampedOffset = Math.max(
-      0,
-      Math.min(ownedBaits.length - MAX_VISIBLE_BAIT_SLOTS, baitPageOffset)
-    );
-    return ownedBaits.slice(clampedOffset, clampedOffset + MAX_VISIBLE_BAIT_SLOTS);
-  }, [ownedBaits, baitPageOffset]);
-
-  const activeBaitSlot = useMemo(() => {
-    return (
-      ownedBaits.find((s) => s.itemId === selectedBaitId) ??
-      ownedBaits[0] ??
-      null
-    );
-  }, [ownedBaits, selectedBaitId]);
-
-  const activeBaitDef = activeBaitSlot ? getItemDef(activeBaitSlot.itemId) : undefined;
-  const activeBaitProfile = activeBaitSlot
-    ? getBaitProfile(activeBaitSlot.itemId, fishingSystem)
-    : null;
-
-  const handleCycleBait = (dir: -1 | 1) => {
-    if (ownedBaits.length === 0 || showDualBars) return;
-    const curIdx = ownedBaits.findIndex((s) => s.itemId === selectedBaitId);
-    const nextIdx =
-      curIdx < 0
-        ? 0
-        : (curIdx + dir + ownedBaits.length) % ownedBaits.length;
-    const nextSlot = ownedBaits[nextIdx];
-    if (nextSlot) {
-      onSelectBait(nextSlot.itemId);
-      if (ownedBaits.length > MAX_VISIBLE_BAIT_SLOTS) {
-        const targetOffset = Math.max(
-          0,
-          Math.min(
-            ownedBaits.length - MAX_VISIBLE_BAIT_SLOTS,
-            nextIdx - Math.floor(MAX_VISIBLE_BAIT_SLOTS / 2)
-          )
-        );
-        setBaitPageOffset(targetOffset);
-      }
-    }
-  };
 
   // Keyboard bindings for desktop play: A/D or Left/Right steer reticle during REELING/LAND_READY;
   // Space/Enter triggers contextual Hook/Land button in STRIKE_WINDOW / LAND_READY.
@@ -294,7 +190,7 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [caughtFishSummary, onDismissCaughtFish]);
 
-  if (!showBaitQuickBar && !isActive && !caughtFishSummary) return null;
+  if (!isActive && !caughtFishSummary) return null;
 
   const zoneWidthPct = Math.max(8, Math.min(55, targetZoneWidth * 100));
   const zoneLeftPct = Math.max(0, Math.min(100 - zoneWidthPct, reticlePos * 100 - zoneWidthPct / 2));
@@ -305,28 +201,21 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
   const mysteryFishUrl = getMysteryFishDataUrl();
   const waterTrackBgUrl = getMinigameWaterTrackBgDataUrl(effectiveDepth);
   const reelIconUrl = getMinigameReelIconDataUrl();
-  const trophyCrestUrl = getMinigameTrophyCrestDataUrl();
-
-  const caughtSpecies = caughtFishSummary
-    ? getFishSpeciesProfile(caughtFishSummary.itemId, fishingSystem)
-    : null;
-  const caughtDef = caughtFishSummary ? getItemDef(caughtFishSummary.itemId) : undefined;
-  const caughtDepthCfg = caughtFishSummary
-    ? getDepthConfig(caughtFishSummary.caughtDepth, fishingSystem)
-    : null;
-  const caughtTierStyle =
-    SIZE_TIER_BADGE_STYLES[caughtFishSummary?.sizeTier ?? 'medium'] ??
-    SIZE_TIER_BADGE_STYLES.medium;
-  const resolvedCatchGemValue = caughtFishSummary
-    ? caughtFishSummary.isInstantCatch
-      ? (caughtFishSummary.gemValue ?? 0)
-      : getIndividualFishGemValue(
-          caughtFishSummary.itemId,
-          caughtFishSummary.weightGrams,
-          caughtFishSummary.gemValue,
-          fishingSystem
+  const caughtFishDisplayTitle = caughtFishSummary
+    ? !caughtFishSummary.isInstantCatch &&
+      typeof caughtFishSummary.weightGrams === 'number' &&
+      caughtFishSummary.weightGrams > 0
+      ? formatFishCatchTitle(
+          caughtFishSummary.name,
+          caughtFishSummary.sizeTier,
+          caughtFishSummary.weightGrams
         )
-    : 0;
+      : caughtFishSummary.name
+    : '';
+  const caughtFishSpriteScale =
+    caughtFishSummary && !caughtFishSummary.isInstantCatch
+      ? getFishVisualScale(caughtFishSummary.sizeTier)
+      : 0.85;
 
   return (
     <div
@@ -539,112 +428,6 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
         </div>
       )}
 
-      {/* TIER 2B: CUSTOM ANGLER'S TACKLE BOX BAIT SELECTION BAR WHEN EQUIPPED WITH A ROD */}
-      {showBaitQuickBar && (
-        <div
-          data-testid="fishing-bait-quickbar"
-          className="fixed bottom-20 sm:bottom-[86px] left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 px-3.5 py-2 rounded-[11px] bg-gradient-to-b from-[#102544]/96 via-[#0a1830]/96 to-[#061020]/96 border-2 border-[#38bdf8]/80 shadow-[0_10px_28px_rgba(2,8,20,0.8),inset_0_1px_0_rgba(186,230,253,0.3)] pointer-events-auto"
-        >
-          {/* Brass Tackle Box Corner Latches */}
-          <span className="absolute top-1 left-1 w-1.5 h-1.5 rounded-[1px] bg-[#f59e0b]" />
-          <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-[1px] bg-[#f59e0b]" />
-
-          {/* Active Bait Info Header: Custom Reel Emblem + Name + Depth + Big Fish & Exotic Modifiers */}
-          <div className="w-full flex items-center justify-between gap-2.5 px-1 text-[10px] leading-tight border-b border-[#1e3f66] pb-1">
-            <span className="flex items-center gap-1 font-bold uppercase tracking-wider text-[#fde68a]">
-              {reelIconUrl && (
-                <img
-                  src={reelIconUrl}
-                  alt=""
-                  aria-hidden="true"
-                  className="w-3.5 h-3.5 shrink-0"
-                  style={{ imageRendering: 'pixelated' }}
-                />
-              )}
-              <span>{activeBaitDef ? activeBaitDef.name : 'Tackle Box · Bait'}</span>
-            </span>
-            {activeBaitProfile ? (
-              <span className="px-1.5 py-0.5 rounded-[4px] bg-[#071529] border border-[#254b75] font-mono tabular-nums text-[9px] text-[#6ee7b7]">
-                Best D{activeBaitProfile.intendedDepth} · Big +
-                {Math.round(activeBaitProfile.bigFishMagnet * 100)}% · Exotic +
-                {Math.round(activeBaitProfile.exoticFilter * 100)}%
-              </span>
-            ) : (
-              <span className="text-[9px] text-[#fca5a5]">Equip Bait to Cast</span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            {ownedBaits.length > 1 && (
-              <button
-                type="button"
-                data-testid="bait-cycle-prev"
-                disabled={showDualBars}
-                onClick={() => handleCycleBait(-1)}
-                title="Previous Bait / Lure"
-                className="w-6 h-11 rounded-[6px] bg-[#09172c] hover:bg-[#122a4d] border border-[#2d547e] text-[#93c5fd] flex items-center justify-center cursor-pointer disabled:opacity-40"
-              >
-                <ChevronLeft size={14} />
-              </button>
-            )}
-
-            {ownedBaits.length === 0 ? (
-              <div className="px-2.5 py-1.5 rounded-[7px] bg-[#1e1024]/85 border border-[#f87171]/60 text-[11px] text-[#fecaca] whitespace-nowrap">
-                No Bait/Lure in Backpack — Buy in Gem Store
-              </div>
-            ) : (
-              visibleBaitSlots.map((slot) => {
-                const def = getItemDef(slot.itemId);
-                const profile = getBaitProfile(slot.itemId, fishingSystem);
-                const isSelected = slot.itemId === (activeBaitSlot?.itemId ?? selectedBaitId);
-                const lockedMidCatch = showDualBars;
-                return (
-                  <button
-                    key={slot.itemId}
-                    type="button"
-                    disabled={lockedMidCatch}
-                    data-testid={`bait-quick-slot-${slot.itemId}`}
-                    title={`${def?.name ?? 'Bait'} (Best at Depth ${profile?.intendedDepth ?? 1}) · Big Fish +${Math.round((profile?.bigFishMagnet ?? 0) * 100)}% · Exotic +${Math.round((profile?.exoticFilter ?? 0) * 100)}% · ${slot.qty} left`}
-                    onClick={() => onSelectBait(slot.itemId)}
-                    className={`relative w-11 h-11 rounded-[8px] border-2 flex items-center justify-center transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                      isSelected
-                        ? 'bg-gradient-to-b from-[#133b5e] to-[#0a233c] border-[#34d399] shadow-[0_0_12px_rgba(52,211,153,0.45),inset_0_0_6px_rgba(52,211,153,0.25)] scale-[1.03]'
-                        : 'bg-[#081529] border-[#26466d] hover:border-[#38bdf8]'
-                    }`}
-                  >
-                    <img
-                      src={getItemIconUrl(slot.itemId)}
-                      alt={def?.name ?? 'Bait'}
-                      className="w-7 h-7 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
-                      style={{ imageRendering: 'pixelated' }}
-                    />
-                    <span className="absolute top-0.5 left-1 text-[8px] font-mono tabular-nums font-bold text-[#7dd3fc] drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)]">
-                      D{profile?.intendedDepth ?? 1}
-                    </span>
-                    <span className="absolute bottom-0.5 right-1 text-[9px] font-mono tabular-nums font-bold text-[#fde68a] drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)]">
-                      {slot.qty}
-                    </span>
-                  </button>
-                );
-              })
-            )}
-
-            {ownedBaits.length > 1 && (
-              <button
-                type="button"
-                data-testid="bait-cycle-next"
-                disabled={showDualBars}
-                onClick={() => handleCycleBait(1)}
-                title="Next Bait / Lure"
-                className="w-6 h-11 rounded-[6px] bg-[#09172c] hover:bg-[#122a4d] border border-[#2d547e] text-[#93c5fd] flex items-center justify-center cursor-pointer disabled:opacity-40"
-              >
-                <ChevronRight size={14} />
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
       {/* TIER 2C: BOTTOM-RIGHT CUSTOM ARCADE REEL ACTION MODULE */}
       {isActive && (
         <div className="fixed bottom-24 sm:bottom-20 right-4 sm:right-6 pointer-events-auto">
@@ -741,179 +524,72 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
         </div>
       )}
 
-      {/* TIER 3: CUSTOM TROPHY PLAQUE SUCCESSFUL CATCH WINDOW MODAL (Reveals Species, Sprite, Weight & Individual Catch Value) */}
+      {/* TIER 3: MINIMALIST SUCCESSFUL CATCH WINDOW (Size-scaled Fish Sprite + Species (Size) 0.00kg ONLY) */}
       {caughtFishSummary && (
         <div
           data-testid="fishing-catch-modal"
           role="dialog"
           aria-modal="true"
           aria-label="Successful Catch"
-          className="fixed inset-0 z-40 flex items-center justify-center bg-[#030914]/78 backdrop-blur-[2px] p-4 pointer-events-auto"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-[#030914]/76 backdrop-blur-[2px] p-4 pointer-events-auto"
           onClick={() => onDismissCaughtFish?.()}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-[372px] rounded-[14px] border-2 border-[#f59e0b] bg-gradient-to-b from-[#11284a] via-[#0a1931] to-[#060f1e] p-4 text-[#ecf6ff] shadow-[0_20px_54px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(253,230,138,0.4)] flex flex-col gap-3"
+            className="relative w-full max-w-[308px] rounded-[14px] border-2 border-[#f59e0b] bg-gradient-to-b from-[#11284a] via-[#0a1931] to-[#060f1e] p-4 text-[#ecf6ff] shadow-[0_20px_54px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(253,230,138,0.4)] flex flex-col items-center gap-3.5"
           >
-            {/* 4 Ornate Golden Plaque Corner Rivets */}
+            {/* 4 Corner Rivets */}
             <span className="absolute top-2 left-2 w-1.5 h-1.5 rounded-[1px] bg-[#fde047]" />
             <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-[1px] bg-[#fde047]" />
             <span className="absolute bottom-2 left-2 w-1.5 h-1.5 rounded-[1px] bg-[#fde047]" />
             <span className="absolute bottom-2 right-2 w-1.5 h-1.5 rounded-[1px] bg-[#fde047]" />
 
-            {/* Trophy Header with Custom Pixel-Art Angler's Guild Crest */}
-            <div className="flex items-center justify-between gap-2 border-b border-[#274d78] pb-2.5 px-1">
-              <div className="flex items-center gap-2">
-                {trophyCrestUrl && (
-                  <img
-                    src={trophyCrestUrl}
-                    alt=""
-                    aria-hidden="true"
-                    className="w-6 h-6 shrink-0"
-                    style={{ imageRendering: 'pixelated' }}
-                  />
-                )}
-                <div className="flex flex-col">
-                  <span className="font-pixel text-[11px] uppercase tracking-wider text-[#fde047]">
-                    {caughtFishSummary.isInstantCatch ? 'Instant Salvage!' : 'Successful Catch!'}
-                  </span>
-                  <span className="text-[10px] text-[#7dd3fc]">
-                    {caughtFishSummary.isInstantCatch
-                      ? 'Sunken treasure pulled from the depths'
-                      : 'Species identity & catch value revealed'}
-                  </span>
-                </div>
-              </div>
-              <button
-                type="button"
-                aria-label="Close Catch Window"
-                onClick={() => onDismissCaughtFish?.()}
-                className="w-6 h-6 rounded-[6px] bg-[#10243f] hover:bg-[#19355c] border border-[#355d8a] text-[#bae6fd] flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
+            <button
+              type="button"
+              aria-label="Close Catch Window"
+              onClick={() => onDismissCaughtFish?.()}
+              className="absolute top-2.5 right-2.5 w-6 h-6 rounded-[6px] bg-[#10243f] hover:bg-[#19355c] border border-[#355d8a] text-[#bae6fd] flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
 
-            {/* Revealed Fish Showcase Pedestal */}
-            <div className="flex items-center gap-3.5 rounded-[10px] border-2 border-[#38bdf8]/65 bg-gradient-to-b from-[#091c36] to-[#051020] p-3 shadow-[inset_0_0_18px_rgba(56,189,248,0.18)]">
-              <div
-                className="relative w-16 h-16 rounded-[10px] border-2 border-[#fde047]/80 flex items-center justify-center shrink-0 shadow-[0_0_16px_rgba(250,204,21,0.25)] overflow-hidden"
+            {/* Size-Scaled Fish Texture Frame */}
+            <div
+              className="mt-1 relative w-24 h-24 rounded-[12px] border-2 border-[#fde047]/80 flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(250,204,21,0.22)] overflow-hidden"
+              style={{
+                backgroundImage: waterTrackBgUrl ? `url(${waterTrackBgUrl})` : undefined,
+                backgroundSize: 'cover',
+                imageRendering: 'pixelated',
+              }}
+            >
+              <img
+                data-testid="fishing-catch-sprite"
+                src={getItemIconUrl(caughtFishSummary.itemId)}
+                alt={caughtFishDisplayTitle}
+                className="w-20 h-20 object-contain drop-shadow-[0_3px_8px_rgba(0,0,0,0.92)]"
                 style={{
-                  backgroundImage: waterTrackBgUrl ? `url(${waterTrackBgUrl})` : undefined,
-                  backgroundSize: 'cover',
                   imageRendering: 'pixelated',
+                  transform: `scale(${caughtFishSpriteScale})`,
                 }}
-              >
-                <img
-                  src={getItemIconUrl(caughtFishSummary.itemId)}
-                  alt={caughtFishSummary.name}
-                  className="w-12 h-12 object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]"
-                  style={{ imageRendering: 'pixelated' }}
-                />
-                <span className="absolute top-0.5 left-0.5 px-1 py-0.2 rounded-[4px] bg-[#071529]/90 border border-[#38bdf8] text-[8px] font-mono font-bold text-[#7dd3fc]">
-                  D{caughtFishSummary.caughtDepth}
-                </span>
-              </div>
-
-              <div className="flex flex-col gap-1 min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {caughtFishSummary.sizeTier && (
-                    <span
-                      data-testid="fishing-catch-size-tier"
-                      className={`px-1.5 py-0.5 rounded-[5px] border text-[9px] font-bold tracking-wider uppercase ${caughtTierStyle.bg} ${caughtTierStyle.border} ${caughtTierStyle.text}`}
-                    >
-                      {caughtTierStyle.label}
-                    </span>
-                  )}
-                  <span className="px-1.5 py-0.5 rounded-[5px] border border-[#335c87] bg-[#0d223d] text-[9px] font-bold uppercase tracking-wider text-[#93c5fd]">
-                    {(caughtSpecies?.rarity ?? caughtDef?.rarity ?? 'common').toUpperCase()}
-                  </span>
-                </div>
-                <h3
-                  data-testid="fishing-catch-name"
-                  className="text-base font-extrabold text-[#ffffff] leading-tight truncate"
-                >
-                  {caughtFishSummary.name}
-                </h3>
-                <p className="text-[11px] text-[#94b8db] leading-snug line-clamp-2">
-                  {caughtSpecies?.description ??
-                    caughtDef?.description ??
-                    'Freshly landed from the waters of Alteria.'}
-                </p>
-              </div>
+              />
             </div>
 
-            {/* Caught Fish Telemetry Grid */}
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              {typeof caughtFishSummary.weightGrams === 'number' &&
-                caughtFishSummary.weightGrams > 0 && (
-                  <div className="rounded-[8px] border border-[#23456b] bg-[#081529] px-2.5 py-2 flex flex-col">
-                    <span className="text-[10px] uppercase tracking-wider text-[#7da2c8]">
-                      Caught Weight
-                    </span>
-                    <span
-                      data-testid="fishing-catch-weight"
-                      className="font-mono tabular-nums text-sm font-bold text-[#fde68a]"
-                    >
-                      {formatFishWeight(caughtFishSummary.weightGrams)}
-                    </span>
-                    {caughtSpecies && (
-                      <span className="text-[9px] font-mono text-[#6488ad]">
-                        Range: {formatFishWeight(caughtSpecies.minWeightGrams)} –{' '}
-                        {formatFishWeight(caughtSpecies.maxWeightGrams)}
-                      </span>
-                    )}
-                  </div>
-                )}
+            {/* Minimalist Catch Title: Species (Size) 0.00kg */}
+            <h3
+              data-testid="fishing-catch-name"
+              className="text-center text-sm sm:text-base font-extrabold text-[#ffffff] leading-snug tracking-tight px-2"
+            >
+              {caughtFishDisplayTitle}
+            </h3>
 
-              <div className="rounded-[8px] border border-[#23456b] bg-[#081529] px-2.5 py-2 flex flex-col">
-                <span className="text-[10px] uppercase tracking-wider text-[#7da2c8]">
-                  Depth Zone
-                </span>
-                <span
-                  data-testid="fishing-catch-depth"
-                  className="font-mono tabular-nums text-sm font-bold text-[#7dd3fc]"
-                >
-                  Depth {caughtFishSummary.caughtDepth}
-                </span>
-                <span className="text-[9px] text-[#6488ad] truncate">
-                  {caughtDepthCfg?.label.replace(/^Depth \d+\s*·\s*/, '') ?? 'Ocean Column'}
-                </span>
-              </div>
-
-              <div className="rounded-[8px] border border-[#23456b] bg-[#081529] px-2.5 py-2 flex flex-col">
-                <span className="text-[10px] uppercase tracking-wider text-[#7da2c8]">
-                  Individual Catch Value
-                </span>
-                <span
-                  data-testid="fishing-catch-value"
-                  className="font-mono tabular-nums text-sm font-bold text-[#6ee7b7]"
-                >
-                  {resolvedCatchGemValue} Gems
-                </span>
-                <span className="text-[9px] text-[#6488ad]">1 Dedicated Slot (Unstackable)</span>
-              </div>
-
-              <div className="rounded-[8px] border border-[#23456b] bg-[#081529] px-2.5 py-2 flex flex-col">
-                <span className="text-[10px] uppercase tracking-wider text-[#7da2c8]">
-                  Size Class
-                </span>
-                <span className="font-mono text-sm font-bold text-[#ecf6ff] capitalize">
-                  {caughtFishSummary.sizeTier ??
-                    (caughtFishSummary.isInstantCatch ? 'Salvage' : 'Medium')}
-                </span>
-                <span className="text-[9px] text-[#6488ad]">Unique Specimen ID</span>
-              </div>
-            </div>
-
-            {/* Action Button */}
+            {/* Clean Dismiss Button */}
             <button
               type="button"
               data-testid="fishing-catch-modal-close"
               onClick={() => onDismissCaughtFish?.()}
-              className="w-full py-2.5 rounded-[10px] border-2 border-[#fde047] bg-gradient-to-b from-[#22c55e] via-[#16a34a] to-[#15803d] hover:brightness-110 active:scale-[0.99] text-white font-pixel text-xs uppercase tracking-wider shadow-[0_6px_18px_rgba(22,163,74,0.5)] cursor-pointer"
+              className="w-full py-2 rounded-[10px] border-2 border-[#fde047] bg-gradient-to-b from-[#22c55e] via-[#16a34a] to-[#15803d] hover:brightness-110 active:scale-[0.99] text-white font-pixel text-xs uppercase tracking-wider shadow-[0_6px_18px_rgba(22,163,74,0.45)] cursor-pointer"
             >
-              Collect Catch
+              Collect
             </button>
           </div>
         </div>

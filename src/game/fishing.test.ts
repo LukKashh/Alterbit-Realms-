@@ -10,21 +10,33 @@ import {
   rollMatteragenYield,
 } from './catalog.ts';
 import {
+  DEFAULT_DEPTH_WAIT_LIMITS_SEC,
   DEFAULT_FISHING_BAITS,
   DEFAULT_FISHING_DEPTHS,
   DEFAULT_FISHING_RODS,
   FISHING_MINIGAME_CONFIG,
   FishingMinigameController,
+  buildFishingModifiers,
   computeAdjustedSpeciesChances,
   computeAutoFloaterDepth,
   computeBaitDepthFalloff,
+  computeSpeciesSizeDifficultyMultiplier,
+  formatFishCatchTitle,
   formatFishWeight,
+  getDepthWaitLimits,
+  getFishSizeTierForWeight,
+  getFishSpeciesProfile,
+  getFishVisualScale,
+  getSpeciesWeightRanges,
+  isWithinFishingCastRange,
   measureWaterColumnDepth,
+  rollBiteWaitSeconds,
   rollFishWeightAndTier,
 } from './fishing.ts';
+import { DROP_MAGNET_RADIUS, PLAYER_HEIGHT, PLAYER_WIDTH, TILE_SIZE } from './constants.ts';
 import { ensureFluidArrays } from './fluids.ts';
 import { generateWorld } from './worldGen.ts';
-import { tileIndexIn } from './rules.ts';
+import { isPlayerTouchingDrop, isWearableHandTool, tileIndexIn } from './rules.ts';
 
 test('6 pre-existing rods, water column depth (1 block = D1), and auto floater depth capping', () => {
   assert.equal(DEFAULT_FISHING_RODS.length, 6);
@@ -125,9 +137,9 @@ test('20 real-world fish species across D1-D6 match exact per-depth counts, sum 
   const oarfishFiltered = filteredChances.find((c) => c.species.itemId === ITEM_IDS.FISH_GIANT_OARFISH)!.chancePct;
   assert.ok(oarfishFiltered > oarfishBase, 'Exotic Filter must boost rarer fish bite share');
 
-  // Weight formatting in grams and kg
-  assert.equal(formatFishWeight(420), '420 g');
-  assert.equal(formatFishWeight(14650), '14.65 kg');
+  // Weight formatting always in 0.00kg format (never grams directly)
+  assert.equal(formatFishWeight(420), '0.42kg');
+  assert.equal(formatFishWeight(14650), '14.65kg');
 
   // Big Fish Magnet shifts weight upward on average
   const sp = d4.species[0];
@@ -200,6 +212,7 @@ test('FishingMinigameController enforces 5 FSM phases, horizontal momentum retic
   // Simulate staying overlapped until 100% -> enters LAND_READY without auto-catching
   ctrl.updateModifiers({
     target_zone_width: 0.9, // Wide enough to keep fish continuously overlapped for test determinism
+    reticle_speed_multiplier: 1.0,
     fish_resistance_damping: 1.5,
     progress_fill_rate: 4.0,
     fish_move_speed: 0.3,
@@ -461,5 +474,420 @@ test('Inventory Drop Item spawns full-quantity floating WorldDrop with 3s self-p
   assert.equal(restoredTiny?.fishGemValue, bluegillTiny.slot.fishGemValue);
   assert.equal(restoredHuge?.fishGemValue, bluegillHuge.slot.fishGemValue);
 });
+
+test('Wardrobe Bait slot only allows equipping bait when a Fishing Rod is equipped, vanishes on rod unequip, and Backpack slots can be upgraded', async () => {
+  const { AuthoritativeWorldStore } = await import('../../server/worldStore.ts');
+  const store = new AuthoritativeWorldStore();
+  const suffix = Date.now().toString(36).slice(-5).toUpperCase();
+  const reg = store.registerAccount({
+    email: `baittest_${suffix.toLowerCase()}@alteria.test`,
+    username: `BT${suffix}`,
+    password: 'StrongPass123!',
+  });
+  assert.equal(reg.ok, true);
+  if (!reg.ok) return;
+  const account = reg.account;
+
+  const rodId = DEFAULT_FISHING_RODS[0].itemId;
+  const baitId = ITEM_IDS.BAIT_D1_EARTHWORM;
+  store.addInventoryPartial(account, rodId, 1);
+  store.addInventoryPartial(account, baitId, 4);
+
+  // 1. Cannot equip bait in Wardrobe when no Fishing Rod is equipped in hand
+  const failNoRod = store.handleEquipWearable(account, baitId);
+  assert.equal(failNoRod.ok, false);
+  assert.equal(account.equipped.bait, undefined);
+
+  // 2. Equip Fishing Rod in hand -> now Bait slot is available and Bait can be equipped
+  const eqRod = store.handleEquipWearable(account, rodId);
+  assert.equal(eqRod.ok, true);
+  assert.equal(account.equipped.hand, rodId);
+
+  const eqBait = store.handleEquipWearable(account, baitId);
+  assert.equal(eqBait.ok, true);
+  assert.equal(account.equipped.bait, baitId);
+
+  // 3. Unequipping the Fishing Rod automatically clears the Wardrobe Bait slot while keeping the bait in inventory
+  const uneqRod = store.handleEquipWearable(account, rodId);
+  assert.equal(uneqRod.ok, true);
+  assert.equal(account.equipped.hand, undefined);
+  assert.equal(account.equipped.bait, undefined, 'Bait slot must vanish and clear when rod is unequipped');
+  assert.equal(
+    account.inventory.find((s) => s.itemId === baitId)?.qty,
+    4,
+    'Bait quantity must remain safely in inventory when rod is unequipped'
+  );
+
+  // 4. Personal Inventory capacity upgrade expands maxInventorySlots from 20 -> 25 -> 30
+  account.gems = 1000;
+  assert.equal(store.getMaxBackpackSlots(account), 20);
+  const up1 = store.handleUpgradeInventorySlots(account);
+  assert.equal(up1.ok, true);
+  assert.equal(store.getMaxBackpackSlots(account), 25);
+  assert.equal(account.gems, 850);
+
+  const up2 = store.handleUpgradeInventorySlots(account);
+  assert.equal(up2.ok, true);
+  assert.equal(store.getMaxBackpackSlots(account), 30);
+  assert.equal(account.gems, 550);
+});
+
+test('5-Level Rod Handling Quality (Lv 1..5) starts at Level 1 on all 6 fresh rods and scales sideways speed, reeling speed, and zone width', () => {
+  // All 6 fresh rods default to Handling Quality Level 1 ('poor')
+  for (const rod of DEFAULT_FISHING_RODS) {
+    assert.equal(rod.handlingTier, 'poor', `${rod.name} fresh default must start at Level 1 ('poor')`);
+  }
+
+  const rod = DEFAULT_FISHING_RODS[2];
+  const bait = DEFAULT_FISHING_BAITS[0];
+  const species = getFishSpeciesProfile(ITEM_IDS.FISH_BLUEGILL)!;
+
+  const modsByLevel = ([1, 2, 3, 4, 5] as const).map((level) =>
+    buildFishingModifiers({
+      rod,
+      rodHandlingQuality: level,
+      bait,
+      effectiveDepth: 1,
+      connectedArea: 12,
+      species,
+      sizeTier: 'medium',
+    })
+  );
+
+  for (let i = 1; i < modsByLevel.length; i++) {
+    assert.ok(
+      modsByLevel[i].target_zone_width > modsByLevel[i - 1].target_zone_width,
+      `Handling Lv ${i + 1} zone width must exceed Lv ${i}`
+    );
+    assert.ok(
+      modsByLevel[i].reticle_speed_multiplier > modsByLevel[i - 1].reticle_speed_multiplier,
+      `Handling Lv ${i + 1} sideways maneuvering speed must exceed Lv ${i}`
+    );
+    assert.ok(
+      modsByLevel[i].progress_fill_rate > modsByLevel[i - 1].progress_fill_rate,
+      `Handling Lv ${i + 1} reeling speed must exceed Lv ${i}`
+    );
+  }
+
+  // Verify actual sideways reticle velocity in FishingMinigameController increases with Handling Quality Lv 1 -> Lv 5
+  const measureReticleSpeed = (mods: (typeof modsByLevel)[number]) => {
+    const ctrl = new FishingMinigameController({ modifiers: mods, rng: () => 0.99 });
+    ctrl.startCast({ bobberTx: 10, bobberTy: 10, effectiveDepth: 1, facing: 1, waitDurationSec: 0.5 });
+    ctrl.triggerBite({
+      kind: 'fish',
+      itemId: species.itemId,
+      name: species.name,
+      depth: 1,
+      weightGrams: 350,
+      sizeTier: 'medium',
+      difficulty: species.difficulty,
+      fishRunBias: species.fishRunBias,
+    });
+    ctrl.pressActionButton();
+    ctrl.setTrackInput(false, true);
+    ctrl.step(0.08);
+    return ctrl.getSnapshot().reticleVel;
+  };
+
+  assert.ok(
+    measureReticleSpeed(modsByLevel[4]) > measureReticleSpeed(modsByLevel[0]),
+    'Handling Lv 5 must achieve higher sideways reticle maneuvering velocity than Lv 1'
+  );
+});
+
+test('Species-specific 5-tier fish weight ranges, species-specific size difficulty, 5 visual size scales, and minimalist catch title', () => {
+  for (const depthCfg of DEFAULT_FISHING_DEPTHS) {
+    for (const sp of depthCfg.species) {
+      const ranges = getSpeciesWeightRanges(sp);
+      assert.equal(ranges.tiny.minGrams, sp.minWeightGrams);
+      assert.equal(ranges.huge.maxGrams, sp.maxWeightGrams);
+      assert.equal(ranges.small.minGrams, ranges.tiny.maxGrams + 1);
+      assert.equal(ranges.medium.minGrams, ranges.small.maxGrams + 1);
+      assert.equal(ranges.large.minGrams, ranges.medium.maxGrams + 1);
+      assert.equal(ranges.huge.minGrams, ranges.large.maxGrams + 1);
+      assert.equal(getFishSizeTierForWeight(sp, sp.minWeightGrams), 'tiny');
+      assert.equal(getFishSizeTierForWeight(sp, sp.maxWeightGrams), 'huge');
+    }
+  }
+
+  // Size difficulty scales monotonically Tiny -> Huge and escalates steeper for apex species than D1 panfish
+  const bluegill = getFishSpeciesProfile(ITEM_IDS.FISH_BLUEGILL)!;
+  const oarfish = getFishSpeciesProfile(ITEM_IDS.FISH_GIANT_OARFISH)!;
+  const bgTiny = computeSpeciesSizeDifficultyMultiplier(bluegill, 'tiny');
+  const bgHuge = computeSpeciesSizeDifficultyMultiplier(bluegill, 'huge');
+  const oarTiny = computeSpeciesSizeDifficultyMultiplier(oarfish, 'tiny');
+  const oarHuge = computeSpeciesSizeDifficultyMultiplier(oarfish, 'huge');
+  assert.ok(bgHuge.moveSpeedMult > bgTiny.moveSpeedMult);
+  assert.ok(bgHuge.runProbMult > bgTiny.runProbMult);
+  assert.ok(
+    oarHuge.moveSpeedMult - oarTiny.moveSpeedMult > bgHuge.moveSpeedMult - bgTiny.moveSpeedMult,
+    'Giant Oarfish size difficulty span must escalate more steeply than Bluegill'
+  );
+
+  // 5 distinct visual scale states strictly increasing Tiny -> Huge and <= 1.0
+  const scales = (['tiny', 'small', 'medium', 'large', 'huge'] as const).map((t) => getFishVisualScale(t));
+  for (let i = 1; i < scales.length; i++) {
+    assert.ok(scales[i] > scales[i - 1], `Visual scale ${i} must exceed ${i - 1}`);
+  }
+  assert.ok(scales[0] >= 0.5 && scales[4] <= 1.0);
+
+  // Minimalist Successful Catch title format: Species (Size) 0.00kg
+  assert.equal(formatFishCatchTitle('Bluegill', 'large', 850), 'Bluegill (Large) 0.85kg');
+  assert.equal(formatFishCatchTitle('Giant Oarfish', 'huge', 184250), 'Giant Oarfish (Huge) 184.25kg');
+});
+
+test('2-block surface water fishing cast range, wearable hand tool check, and server worn-rod & range enforcement', async () => {
+  // Player standing with feet inside tile (10, 10)
+  const player = { x: 10 * TILE_SIZE, y: 11 * TILE_SIZE - PLAYER_HEIGHT };
+  assert.equal(isWithinFishingCastRange(player, 12, 10), true, '2 blocks right must be within range');
+  assert.equal(isWithinFishingCastRange(player, 8, 12), true, '2 blocks diagonally must be within range');
+  assert.equal(isWithinFishingCastRange(player, 13, 10), false, '3 blocks right must be rejected');
+  assert.equal(isWithinFishingCastRange(player, 10, 13), false, '3 blocks down must be rejected');
+
+  // Wearable hand tools (rods, pickaxes, hoes) vs non-wearable tools/items
+  assert.equal(isWearableHandTool(ITEM_IDS.TOY_OF_A_ROD), true);
+  assert.equal(isWearableHandTool(ITEM_IDS.UNIVERSAL_MASTER_ROD), true);
+  assert.equal(isWearableHandTool(ITEM_IDS.FIST), false);
+  assert.equal(isWearableHandTool(ITEM_IDS.WRENCH), false);
+  assert.equal(isWearableHandTool(ITEM_IDS.BAIT_D1_EARTHWORM), false);
+  assert.equal(isWearableHandTool(ITEM_IDS.GP_DIRT), false);
+
+  // Server enforces worn rod + 2-block range on cast
+  const { AuthoritativeWorldStore } = await import('../../server/worldStore.ts');
+  const store = new AuthoritativeWorldStore();
+  const suffix = Date.now().toString(36).slice(-5).toUpperCase();
+  const reg = store.registerAccount({
+    email: `castcheck_${suffix.toLowerCase()}@alteria.test`,
+    username: `CC${suffix}`,
+    password: 'StrongPass123!',
+  });
+  assert.equal(reg.ok, true);
+  if (!reg.ok) return;
+  const account = reg.account;
+  const joined = store.joinWorld(account, `CASTCHK${suffix}`);
+  assert.equal(joined.ok, true);
+  if (!joined.ok) return;
+  const live = joined.world;
+
+  ensureFluidArrays(live.state);
+  const px = 20;
+  const py = 20;
+  const p = live.players.get(account.id)!;
+  p.x = px * TILE_SIZE;
+  p.y = (py + 1) * TILE_SIZE - PLAYER_HEIGHT;
+
+  // Place clean surface water tiles at (22, 20) [within 2 blocks] and (23, 20) [3 blocks away]
+  for (const wx of [22, 23]) {
+    live.state.fg[tileIndexIn(live.state, wx, py - 1)] = ITEM_IDS.AIR;
+    live.state.fluidType![tileIndexIn(live.state, wx, py - 1)] = 0;
+    live.state.fluidLevel![tileIndexIn(live.state, wx, py - 1)] = 0;
+    live.state.fg[tileIndexIn(live.state, wx, py)] = ITEM_IDS.AIR;
+    live.state.fluidType![tileIndexIn(live.state, wx, py)] = 1;
+    live.state.fluidLevel![tileIndexIn(live.state, wx, py)] = 8;
+  }
+
+  store.addInventoryPartial(account, ITEM_IDS.TOY_OF_A_ROD, 1);
+  store.addInventoryPartial(account, ITEM_IDS.BAIT_D1_EARTHWORM, 5);
+
+  // Fresh rod in backpack gets Handling Quality Level 1
+  const freshRodSlot = account.inventory.find((s) => s.itemId === ITEM_IDS.TOY_OF_A_ROD);
+  assert.equal(freshRodSlot?.rodHandlingQuality, 1);
+
+  // Casting without wearing the rod in hand must fail
+  const notWornRes = store.handleCastFishing(
+    live,
+    account,
+    22,
+    py,
+    ITEM_IDS.TOY_OF_A_ROD,
+    ITEM_IDS.BAIT_D1_EARTHWORM
+  );
+  assert.equal(notWornRes.ok, false, 'Casting without equipping the fishing rod in hand must be rejected');
+
+  // Wear rod and bait
+  assert.equal(store.handleEquipWearable(account, ITEM_IDS.TOY_OF_A_ROD).ok, true);
+  assert.equal(store.handleEquipWearable(account, ITEM_IDS.BAIT_D1_EARTHWORM).ok, true);
+
+  // Casting 3 blocks away must fail
+  const tooFarRes = store.handleCastFishing(
+    live,
+    account,
+    23,
+    py,
+    ITEM_IDS.TOY_OF_A_ROD,
+    ITEM_IDS.BAIT_D1_EARTHWORM
+  );
+  assert.equal(tooFarRes.ok, false, 'Casting to surface water 3 blocks away must be rejected');
+
+  // Casting 2 blocks away must succeed
+  const okCastRes = store.handleCastFishing(
+    live,
+    account,
+    22,
+    py,
+    ITEM_IDS.TOY_OF_A_ROD,
+    ITEM_IDS.BAIT_D1_EARTHWORM
+  );
+  assert.equal(okCastRes.ok, true, 'Casting to surface water within 2 blocks with worn rod must succeed');
+});
+
+test('Depth-scaled preset bite wait limits (D1..D6 strictly longer) and stronger fish resistance & bar movement per depth', () => {
+  const rod = DEFAULT_FISHING_RODS[5];
+  const bait = DEFAULT_FISHING_BAITS[0];
+  const species = getFishSpeciesProfile(ITEM_IDS.FISH_BLUEGILL)!;
+  const baseMods = buildFishingModifiers({
+    rod,
+    rodHandlingQuality: 3,
+    bait,
+    effectiveDepth: 1,
+    connectedArea: 10,
+    species,
+    sizeTier: 'medium',
+  });
+
+  // Preset limits increase strictly with each deeper depth, and rolled waits stay strictly inside [minSec, maxSec]
+  let prevMin = 0;
+  let prevMax = 0;
+  for (const depth of [1, 2, 3, 4, 5, 6] as const) {
+    const lim = getDepthWaitLimits(FISHING_MINIGAME_CONFIG, depth);
+    assert.deepEqual(lim, DEFAULT_DEPTH_WAIT_LIMITS_SEC[depth]);
+    assert.ok(lim.minSec > prevMin, `Depth ${depth} min wait must exceed Depth ${depth - 1}`);
+    assert.ok(lim.maxSec > prevMax, `Depth ${depth} max wait must exceed Depth ${depth - 1}`);
+    assert.ok(lim.minSec >= 6, 'Wait times must be substantially longer than old 1-2s waits');
+
+    for (const r of [0.0, 0.25, 0.5, 0.85, 0.999]) {
+      const rolled = rollBiteWaitSeconds(FISHING_MINIGAME_CONFIG, baseMods, depth, () => r);
+      assert.ok(
+        rolled >= lim.minSec && rolled <= lim.maxSec,
+        `Depth ${depth} rolled wait ${rolled}s must stay within [${lim.minSec}, ${lim.maxSec}]`
+      );
+    }
+    prevMin = lim.minSec;
+    prevMax = lim.maxSec;
+  }
+
+  // Fish movement speed & run probability scale strictly higher for every deeper depth
+  const modsByDepth = ([1, 2, 3, 4, 5, 6] as const).map((d) =>
+    buildFishingModifiers({
+      rod,
+      rodHandlingQuality: 3,
+      bait,
+      effectiveDepth: d,
+      connectedArea: 10,
+      species,
+      sizeTier: 'medium',
+    })
+  );
+  for (let i = 1; i < modsByDepth.length; i++) {
+    assert.ok(
+      modsByDepth[i].fish_move_speed > modsByDepth[i - 1].fish_move_speed,
+      `Depth ${i + 1} fish_move_speed must exceed Depth ${i}`
+    );
+    assert.ok(
+      modsByDepth[i].fish_run_probability > modsByDepth[i - 1].fish_run_probability,
+      `Depth ${i + 1} fish_run_probability must exceed Depth ${i}`
+    );
+  }
+
+  // Simulated average fish velocity inside FishingMinigameController is significantly faster at Depth 6 than Depth 1
+  const measureAvgFishSpeed = (depth: 1 | 6) => {
+    let seed = 42;
+    const detRng = () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+    const ctrl = new FishingMinigameController({
+      modifiers: modsByDepth[depth - 1],
+      rng: detRng,
+    });
+    ctrl.startCast({ bobberTx: 10, bobberTy: 10, effectiveDepth: depth, facing: 1, waitDurationSec: 0.5 });
+    ctrl.triggerBite({
+      kind: 'fish',
+      itemId: species.itemId,
+      name: species.name,
+      depth,
+      weightGrams: 400,
+      sizeTier: 'medium',
+      difficulty: species.difficulty,
+      fishRunBias: species.fishRunBias,
+    });
+    ctrl.pressActionButton();
+    let totalAbsVel = 0;
+    const steps = 60;
+    for (let s = 0; s < steps; s++) {
+      ctrl.step(0.05);
+      if (ctrl.getPhase() !== 'REELING') break;
+      totalAbsVel += Math.abs(ctrl.getSnapshot().fishVel);
+    }
+    return totalAbsVel / steps;
+  };
+
+  assert.ok(
+    measureAvgFishSpeed(6) > measureAvgFishSpeed(1) * 1.35,
+    'Depth 6 fish bar movement must be substantially faster and more challenging than Depth 1'
+  );
+});
+
+test('Floating item collection disables magnetic pull and strictly requires direct walk-over body touch', async () => {
+  assert.equal(DROP_MAGNET_RADIUS, 0, 'Magnetic pull radius must be disabled (0)');
+
+  const player = { x: 10 * TILE_SIZE, y: 10 * TILE_SIZE };
+  const centerX = player.x + PLAYER_WIDTH * 0.5;
+  const centerY = player.y + PLAYER_HEIGHT * 0.5;
+
+  // Drop 1 tile away (60px from center, outside player body + 14px drop half-extent = 38px) must NOT touch
+  assert.equal(
+    isPlayerTouchingDrop(player, { x: centerX + 60, y: centerY }),
+    false,
+    'Floating drop 1 tile away must NOT trigger magnetic/distant pickup'
+  );
+  // Drop directly overlapped by player walking over it MUST touch
+  assert.equal(
+    isPlayerTouchingDrop(player, { x: centerX + 10, y: centerY + 20 }),
+    true,
+    'Walking directly over floating drop must trigger direct touch pickup'
+  );
+
+  // Server handlePickupDrop enforces direct touch overlap (rejects distant drop, accepts walk-over drop)
+  const { AuthoritativeWorldStore } = await import('../../server/worldStore.ts');
+  const store = new AuthoritativeWorldStore();
+  const suffix = Date.now().toString(36).slice(-5).toUpperCase();
+  const reg = store.registerAccount({
+    email: `touchdrop_${suffix.toLowerCase()}@alteria.test`,
+    username: `TD${suffix}`,
+    password: 'StrongPass123!',
+  });
+  assert.equal(reg.ok, true);
+  if (!reg.ok) return;
+  const account = reg.account;
+  const joined = store.joinWorld(account, `TOUCH${suffix}`);
+  assert.equal(joined.ok, true);
+  if (!joined.ok) return;
+  const live = joined.world;
+  const ps = live.players.get(account.id)!;
+
+  const dropId = 'test_direct_touch_drop';
+  live.drops.set(dropId, {
+    id: dropId,
+    itemId: ITEM_IDS.GP_DIRT,
+    qty: 5,
+    x: ps.x + PLAYER_WIDTH * 0.5 + 85, // Well within old magnet+44 (113px), but NOT touching player body!
+    y: ps.y + PLAYER_HEIGHT * 0.5,
+  });
+
+  const farAttempt = store.handlePickupDrop(live, account, dropId);
+  assert.equal(farAttempt.ok, false, 'Server must reject pickup when player is not directly touching the drop');
+  assert.equal(live.drops.has(dropId), true);
+
+  // Move player directly on top of the drop -> pickup succeeds
+  ps.x += 80;
+  const touchAttempt = store.handlePickupDrop(live, account, dropId);
+  assert.equal(touchAttempt.ok, true, 'Server must collect drop when player walks directly over it');
+  assert.equal(live.drops.has(dropId), false);
+});
+
+
+
+
 
 

@@ -591,6 +591,7 @@ export interface EquippedWearables {
   hand?: number;
   legs?: number;
   feet?: number;
+  bait?: number;
 }
 
 export type WearableBodyPart = 'head' | 'hair' | 'face' | 'torso' | 'back' | 'hand' | 'legs' | 'feet';
