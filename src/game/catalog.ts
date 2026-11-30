@@ -1,509 +1,21 @@
-export type ItemCategory =
-  | 'tool'
-  | 'foreground'
-  | 'farmable'
-  | 'background'
-  | 'seed'
-  | 'interactive'
-  | 'lock'
-  | 'wearable'
-  | 'fluid'
-  | 'material'
-  | 'consumable'
-  | 'misc';
+import {
+  BAIT_CATALOG_SEEDS,
+  ITEM_IDS,
+  type ItemDefinition,
+  type ItemRarity,
+} from './catalogIds.ts';
+import {
+  FURNACE_RECIPES,
+  ORE_CRUSHER_RECIPES,
+} from './catalogRecipes.ts';
+import {
+  GEM_STORE_LISTINGS,
+  type GemStoreRandomPool,
+} from './catalogStore.ts';
 
-export type CollisionType = 'none' | 'solid' | 'platform';
-
-export type ItemRarity = 'common' | 'uncommon' | 'rare' | 'epic';
-
-export type WearableSlot = 'head' | 'face' | 'back' | 'torso' | 'hair' | 'hand' | 'legs' | 'feet' | 'bait';
-
-export type ToolKind = 'fist' | 'wrench' | 'pickaxe' | 'rod' | 'hoe';
-
-export type BiomeBranch = 'starter' | 'desert' | 'arctic' | 'cave' | 'tech';
-
-export type BuffType = 'move_speed' | 'break_speed' | 'luck';
-
-export type WorldSceneryTheme =
-  | 'baseline'
-  | 'deep_space_station'
-  | 'apocalyptic_asteroid_rain'
-  | 'event_horizon';
-
-export interface SceneryThemeSpec {
-  theme: WorldSceneryTheme;
-  orbItemId: number;
-  name: string;
-  shortLabel: string;
-  description: string;
-  accentHex: string;
-  secondaryHex: string;
-}
-
-export interface BuffEffect {
-  buffType: BuffType;
-  label: string;
-  bonusPct: number;
-  durationMs: number;
-}
-
-export interface DropEntry {
-  itemId: number;
-  chance: number; // 0..1
-  minQty: number;
-  maxQty: number;
-}
-
-export interface ItemDefinition {
-  id: number;
-  key: string;
-  name: string;
-  description: string;
-  category: ItemCategory;
-  rarity: ItemRarity;
-  stackLimit: number;
-  collision: CollisionType;
-  breakable: boolean;
-  hardness: number;
-  placeable: boolean;
-  tradeable: boolean;
-  gemValue: number;
-  xpValue: number;
-  storePrice?: number;
-  producesTileId?: number;
-  growthTimeMs?: number;
-  seedId?: number;
-  wearableSlot?: WearableSlot;
-  lockRadius?: number;
-  drops?: DropEntry[];
-  colorPrimary: string;
-  colorSecondary: string;
-  colorAccent: string;
-  transparent?: boolean;
-  growPixelRarity?: number;
-  hardnessVerified?: boolean;
-  seedDropChance?: number | null;
-  seedDropChanceVerified?: boolean;
-  gemValueVerified?: boolean;
-  treeHarvestYield?: { minBlocks: number; maxBlocks: number; seedChance: number };
-  treeHarvestYieldVerified?: boolean;
-  bonusHarvestDrops?: DropEntry[];
-  bonusHarvestDropsVerified?: boolean;
-  referenceNote?: string;
-  economyValue?: number | null;
-  spliceIngredients?: [number, number];
-  biomeBranch?: BiomeBranch;
-  fluidKind?: 'water' | 'acid';
-  surfaceEffect?: 'ice' | 'bounce' | 'hazard';
-  toolKind?: ToolKind;
-  toolPower?: number;
-  rodType?: 1 | 2 | 3 | 4 | 5 | 6;
-  rodUpgradeLevels?: readonly [1, 2, 3];
-  fishDepthProfile?: { minDepthLevel: number; maxDepthLevel: number; preferredDepthLevel: number };
-  maxDurability?: number;
-  repairMaterialId?: number;
-  repairQty?: number;
-  buffEffect?: BuffEffect;
-  farmableTier?: 1 | 2 | 3 | 4 | 5;
-  fuelCellVolume?: 1 | 2 | 3 | 4 | 5;
-  baitIntendedDepth?: 1 | 2 | 3 | 4 | 5 | 6;
-  fishDepth?: 1 | 2 | 3 | 4 | 5 | 6;
-  seedMedium?: 'pot' | 'plowed_soil';
-  worldXpValue?: number;
-  cropSellAlterbits?: number;
-  cropGemPrice?: number;
-  cropAlterbitPrice?: number;
-  undroppable?: boolean;
-}
-
-// Stable numeric item & tile IDs (Unified GrowPixel + Core Primitives + Locks + Vending + Wearables)
-export const ITEM_IDS = {
-  AIR: 0,
-  FIST: 1,
-  WRENCH: 2,
-  BG_SKY: 3,
-
-  // Abyssal Bedrock (10) & Entrance Portal (100) & World Core & Vending
-  BEDROCK: 10,
-  ENTRANCE_PORTAL: 100,
-  WORLD_CORE: 153,
-  LANDLORD_NPC: 154,
-  WORLD_BLAST: 155,
-  GREENS_VENDOR_NPC: 156,
-  STARTER_LOOTBOX: 157,
-  PIXOBYTE_DIGICHANGE: 158,
-  VENDING_MACHINE: 103,
-
-  // Fluids & Parkour (110..119)
-  WATER_SOURCE: 110,
-  ACID_SOURCE: 111,
-  BOUNCE_PAD: 112,
-
-  // Machines (120)
-  STONE_FURNACE: 120,
-
-  // 7 Tiered Pickaxes, Farming Hoe & 6 Tiered Fishing Rods (130..143)
-  WOODEN_BRANCHAXE: 130,
-  STONETIP_PICKAXE: 131,
-  COOPER_PICKAXE: 132,
-  FARMING_HOE: 133,
-  IRON_PICKAXE: 134,
-  TOY_OF_A_ROD: 135,
-  RUSTY_DUSTY_ROD: 136,
-  HOBBYIST_FISHING_ROD: 137,
-  COMPETITIVE_FISHING_ROD: 138,
-  REINFORCED_STRONGMAN_ROD: 139,
-  UNIVERSAL_MASTER_ROD: 140,
-  TITANIUM_PICKAXE: 141,
-  CRSTALIC_PICKAXE: 142,
-  UNIVERSIUM_PICKAXE: 143,
-
-  // Exclusive Mining Materials & Ingots (200..219)
-  COAL_FUEL: 200,
-  COPPER_FRAGMENT: 201,
-  IRON_FRAGMENT: 202,
-  CRYSTAL_FRAGMENT: 203,
-  OBSIDIAN_FRAGMENT: 204,
-  COPPER_INGOT: 210,
-  IRON_INGOT: 211,
-  CRYSTAL_INGOT: 212,
-  OBSIDIAN_INGOT: 213,
-
-  // 12 Depth-Tiered Fishing Baits & Lures (240..251 — 2 per Depth D1..D6)
-  BAIT_D1_EARTHWORM: 240,
-  BAIT_D1_GOLDEN_CRICKET: 241,
-  BAIT_D2_MINNOW_JIG: 242,
-  BAIT_D2_SHIMMER_SPINNER: 243,
-  BAIT_D3_SAND_SHRIMP: 244,
-  BAIT_D3_EMERALD_SPOON: 245,
-  BAIT_D4_SQUID_STRIP: 246,
-  BAIT_D4_LUMINOUS_PLUG: 247,
-  BAIT_D5_LANTERN_GRUB: 248,
-  BAIT_D5_ABYSSAL_CRANK: 249,
-  BAIT_D6_VIPERFISH_CHUNK: 250,
-  BAIT_D6_CELESTIAL_LURE: 251,
-
-  // 20 Real-World Depth-Based Fish Species (260..279 — D1:3, D2:2, D3:2, D4:5, D5:4, D6:4)
-  FISH_BLUEGILL: 260,
-  FISH_YELLOW_PERCH: 261,
-  FISH_RAINBOW_TROUT: 262,
-  FISH_ATLANTIC_MACKEREL: 263,
-  FISH_RED_SNAPPER: 264,
-  FISH_MAHI_MAHI: 265,
-  FISH_YELLOWFIN_TUNA: 266,
-  FISH_ATLANTIC_COD: 267,
-  FISH_PACIFIC_HALIBUT: 268,
-  FISH_SWORDFISH: 269,
-  FISH_OPAH: 270,
-  FISH_GIANT_OARFISH: 271,
-  FISH_SABLEFISH: 272,
-  FISH_FANGTOOTH: 273,
-  FISH_BLACK_SWALLOWER: 274,
-  FISH_DEEP_SEA_ANGLERFISH: 275,
-  FISH_BLOBFISH: 276,
-  FISH_VAMPIRE_SQUID: 277,
-  FISH_FRILLED_SHARK: 278,
-  FISH_COELACANTH: 279,
-
-  // Wearables & Cosmetics (401..413)
-  WEAR_GOLD_CROWN: 401,
-  WEAR_EXPLORER_HAT: 402,
-  WEAR_CYBER_VISOR: 403,
-  WEAR_SKY_WINGS: 404,
-  WEAR_SPACE_HELMET: 405,
-  WEAR_ASTRO_SUIT: 406,
-  WEAR_ASTRO_PANTS: 407,
-  WEAR_ASTRO_BOOTS: 408,
-  WEAR_LIFESUP_BACKPACK: 409,
-  WEAR_DRAGON_BONE_WINGS: 410,
-  WEAR_ANGEL_WINGS: 411,
-  WEAR_DEMONIC_WINGS: 412,
-  WEAR_LEGENDARY_STELLAR_WINGS: 413,
-
-  // GrowPixel collection blocks (500..541) and matching seeds (600..641)
-  GP_DIRT: 500,
-  GP_ROCK: 501,
-  GP_LAVA: 502,
-  GP_CAVE_BACKGROUND: 503,
-  GP_SAND: 504,
-  GP_DOOR: 505,
-  GP_GLASS_PANE: 506,
-  GP_GRASS: 507,
-  GP_LAVA_ROCK: 508,
-  GP_SIGN: 509,
-  WOODEN_SIGN: 509,
-  GP_WOOD_BLOCK: 510,
-  GP_BRICKS: 511,
-  GP_CRAPPY_SIGN: 512,
-  GP_DAISY: 513,
-  GP_MUSHROOM: 514,
-  GP_ROSE: 515,
-  GP_WHEAT: 516,
-  GP_WOODEN_PLATFORM: 517,
-  GP_BLACK_BLOCK: 518,
-  GP_BROWN_BLOCK: 519,
-  GP_GREY_BLOCK: 520,
-  GP_RED_BLOCK: 521,
-  GP_AQUA_BLOCK: 522,
-  GP_GREEN_BLOCK: 523,
-  GP_WHITE_BLOCK: 524,
-  GP_WINDOW: 525,
-  GP_YELLOW_BLOCK: 526,
-  GP_GLASS_BLOCK: 527,
-  GP_TOILET: 528,
-  GP_RED_BRICKS: 529,
-  GP_DEATH_SPIKES: 530,
-  GP_DUNGEON_DOOR: 531,
-  GP_BUSH: 532,
-  GP_HEDGE: 533,
-  GP_ORANGE_BLOCK: 534,
-  GP_BLUE_BLOCK: 535,
-  GP_POPPY: 536,
-  GP_WOODEN_BACKGROUND: 537,
-  GP_ROCK_BACKGROUND: 538,
-  GP_POINTY_SIGN: 539,
-  GP_DANGER_SIGN: 540,
-  GP_BLUEBERRY: 541,
-
-  GP_SEED_DIRT: 600,
-  GP_SEED_ROCK: 601,
-  GP_SEED_LAVA: 602,
-  GP_SEED_CAVE_BACKGROUND: 603,
-  GP_SEED_SAND: 604,
-  GP_SEED_DOOR: 605,
-  GP_SEED_GLASS_PANE: 606,
-  GP_SEED_GRASS: 607,
-  GP_SEED_LAVA_ROCK: 608,
-  GP_SEED_SIGN: 609,
-  GP_SEED_WOOD_BLOCK: 610,
-  GP_SEED_BRICKS: 611,
-  GP_SEED_CRAPPY_SIGN: 612,
-  GP_SEED_DAISY: 613,
-  GP_SEED_MUSHROOM: 614,
-  GP_SEED_ROSE: 615,
-  GP_SEED_WHEAT: 616,
-  GP_SEED_WOODEN_PLATFORM: 617,
-  GP_SEED_BLACK_BLOCK: 618,
-  GP_SEED_BROWN_BLOCK: 619,
-  GP_SEED_GREY_BLOCK: 620,
-  GP_SEED_RED_BLOCK: 621,
-  GP_SEED_AQUA_BLOCK: 622,
-  GP_SEED_GREEN_BLOCK: 623,
-  GP_SEED_WHITE_BLOCK: 624,
-  GP_SEED_WINDOW: 625,
-  GP_SEED_YELLOW_BLOCK: 626,
-  GP_SEED_GLASS_BLOCK: 627,
-  GP_SEED_TOILET: 628,
-  GP_SEED_RED_BRICKS: 629,
-  GP_SEED_DEATH_SPIKES: 630,
-  GP_SEED_DUNGEON_DOOR: 631,
-  GP_SEED_BUSH: 632,
-  GP_SEED_HEDGE: 633,
-  GP_SEED_ORANGE_BLOCK: 634,
-  GP_SEED_BLUE_BLOCK: 635,
-  GP_SEED_POPPY: 636,
-  GP_SEED_WOODEN_BACKGROUND: 637,
-  GP_SEED_ROCK_BACKGROUND: 638,
-  GP_SEED_POINTY_SIGN: 639,
-  GP_SEED_DANGER_SIGN: 640,
-  GP_SEED_BLUEBERRY: 641,
-
-  // World-specific natural blocks (700..748)
-  DESERT_SAND: 700,
-  RED_SANDSTONE: 701,
-  DESERT_HARDPAN: 702,
-  SALT_CRUST: 703,
-  DUNE_GRASS: 704,
-  CACTUS: 705,
-  DRY_ROOT: 706,
-  DESERT_GRAVEL: 707,
-  FROST_SNOW: 720,
-  PACKED_SNOW: 721,
-  GLACIER_ICE: 722,
-  PERMAFROST: 723,
-  FROZEN_DIRT: 724,
-  BLUE_ICE: 725,
-  FROST_ROCK: 726,
-  ICICLE: 727,
-  CAVE_LIMESTONE: 740,
-  CAVE_SHALE: 741,
-  CAVE_GRAVEL: 742,
-  GRANITE: 743,
-  STALACTITE: 744,
-  STALAGMITE: 745,
-  CRYSTAL_ORE: 746,
-  UNDERGROUND_CLAY: 747,
-  CAVE_BACKGROUND_WALL: 748,
-
-  // Biome Tech Tree Seeds (750..774) & Tech Splices (780..782)
-  SEED_DESERT_SAND: 750,
-  SEED_RED_SANDSTONE: 751,
-  SEED_DESERT_HARDPAN: 752,
-  SEED_SALT_CRUST: 753,
-  SEED_DUNE_GRASS: 754,
-  SEED_CACTUS: 755,
-  SEED_DRY_ROOT: 756,
-  SEED_DESERT_GRAVEL: 757,
-  SEED_FROST_SNOW: 758,
-  SEED_PACKED_SNOW: 759,
-  SEED_GLACIER_ICE: 760,
-  SEED_PERMAFROST: 761,
-  SEED_FROZEN_DIRT: 762,
-  SEED_BLUE_ICE: 763,
-  SEED_FROST_ROCK: 764,
-  SEED_ICICLE: 765,
-  SEED_CAVE_LIMESTONE: 766,
-  SEED_CAVE_SHALE: 767,
-  SEED_CAVE_GRAVEL: 768,
-  SEED_GRANITE: 769,
-  SEED_STALACTITE: 770,
-  SEED_STALAGMITE: 771,
-  SEED_CRYSTAL_ORE: 772,
-  SEED_UNDERGROUND_CLAY: 773,
-  SEED_CAVE_BACKGROUND_WALL: 774,
-  SEED_WATER_SOURCE: 780,
-  SEED_ACID_SOURCE: 781,
-  SEED_BOUNCE_PAD: 782,
-
-  // Mine Shaft Ore Veins (790..793)
-  COAL_VEIN: 790,
-  COPPER_VEIN: 791,
-  IRON_VEIN: 792,
-  OBSIDIAN_VEIN: 793,
-
-  // Station Gate Keys (810..814)
-  GATE_KEY_I: 810,
-  GATE_KEY_II: 811,
-  GATE_KEY_III: 812,
-  GATE_KEY_IV: 813,
-  GATE_KEY_V: 814,
-
-  // Raw expedition ore rewards (830..841)
-  RAW_COAL_ORE: 830,
-  RAW_COPPER_ORE: 831,
-  RAW_IRON_ORE: 832,
-  RAW_SILVER_ORE: 833,
-  RAW_GOLD_ORE: 834,
-  RAW_DIAMOND_ORE: 835,
-  RAW_RUBIDRITE_ORE: 836,
-  RAW_EMERALDAZYTE_ORE: 837,
-  RAW_OBSIDIUM_ORE: 838,
-  RAW_DIVINIUM_ORE: 839,
-  RAW_MYTHRILYTE_ORE: 840,
-  RAW_OMEGAZYTE_ORE: 841,
-
-    // Agricultural Overhaul & Machinery
-  SEED_POT: 550,
-  MATTERAGEN_BOTANICAL: 551,
-  MATTERAGEN_GEOMINERAL: 552,
-  MATTERAGEN_LUMINESCENT: 553,
-  MATTERAGEN_ARCANE: 554,
-  MATTERAGEN_COSMIC: 555,
-  ATM_MACHINE: 556,
-  VAULTBOX: 557,
-  PLOWED_DIRT_SOIL: 558,
-  SCENIC_MODULATOR: 560,
-  SHIFTER_ORB_BASELINE: 561,
-  SHIFTER_ORB_DEEP_SPACE: 562,
-  SHIFTER_ORB_ASTEROID_RAIN: 563,
-  SHIFTER_ORB_EVENT_HORIZON: 564,
-  DISPLAY_BLOCK: 565,
-  GUESTBOOK: 566,
-  FISH_ARCHIVE: 567,
-
-  // 25 Generator-Themed Framed Stasis Field Farmablocks (1200..1224): 5 Matteragen Tiers × 5 Volume States
-  FUELCELL_T1_V1: 1200,
-  FUELCELL_T1_V2: 1201,
-  FUELCELL_T1_V3: 1202,
-  FUELCELL_T1_V4: 1203,
-  FUELCELL_T1_V5: 1204,
-  FUELCELL_T2_V1: 1205,
-  FUELCELL_T2_V2: 1206,
-  FUELCELL_T2_V3: 1207,
-  FUELCELL_T2_V4: 1208,
-  FUELCELL_T2_V5: 1209,
-  FUELCELL_T3_V1: 1210,
-  FUELCELL_T3_V2: 1211,
-  FUELCELL_T3_V3: 1212,
-  FUELCELL_T3_V4: 1213,
-  FUELCELL_T3_V5: 1214,
-  FUELCELL_T4_V1: 1215,
-  FUELCELL_T4_V2: 1216,
-  FUELCELL_T4_V3: 1217,
-  FUELCELL_T4_V4: 1218,
-  FUELCELL_T4_V5: 1219,
-  FUELCELL_T5_V1: 1220,
-  FUELCELL_T5_V2: 1221,
-  FUELCELL_T5_V3: 1222,
-  FUELCELL_T5_V4: 1223,
-  FUELCELL_T5_V5: 1224,
-
-  // Fresh Greens Vendor Crop Seeds (1000..1005), Crop Blocks (1010..1015), and Harvested Crops (1020..1025)
-  CROP_SEED_RADISH: 1000,
-  CROP_SEED_CARROT: 1001,
-  CROP_SEED_CABBAGE: 1002,
-  CROP_SEED_TOMATO: 1003,
-  CROP_SEED_CORN: 1004,
-  CROP_SEED_MELON: 1005,
-
-  CROP_BLOCK_RADISH: 1010,
-  CROP_BLOCK_CARROT: 1011,
-  CROP_BLOCK_CABBAGE: 1012,
-  CROP_BLOCK_TOMATO: 1013,
-  CROP_BLOCK_CORN: 1014,
-  CROP_BLOCK_MELON: 1015,
-
-  CROP_RADISH: 1020,
-  CROP_CARROT: 1021,
-  CROP_CABBAGE: 1022,
-  CROP_TOMATO: 1023,
-  CROP_CORN: 1024,
-  CROP_MELON: 1025,
-
-  // Sci-fi Infusion Space Station Pack (1100..1114: Core Pack + 1115..1135: 21-Item Orbital Expansion)
-  SCIFI_ORBITAL_HULL: 1100,
-  SCIFI_AIRLOCK_FRAME: 1101,
-  SCIFI_CRYO_PANEL: 1102,
-  SCIFI_SOLAR_LATTICE: 1103,
-  SCIFI_VIEWGLASS: 1104,
-  SCIFI_ION_CONDUIT: 1105,
-  SCIFI_BULKHEAD_BG: 1106,
-  SCIFI_TELEMETRY_BG: 1107,
-  SCIFI_STARFIELD_BG: 1108,
-  SCIFI_POWER_SPINE_BG: 1109,
-  SCIFI_QUARANTINE_BG: 1110,
-  SCIFI_HEX_REACTOR_BG: 1111,
-  SCIFI_AIRLOCK_DOOR: 1112,
-  SCIFI_HOVER_PLATFORM: 1113,
-  SCIFI_HOLO_CATWALK: 1114,
-  // 4 Mergable Solid Blocks
-  SCIFI_AEGIS_ARMOR: 1115,
-  SCIFI_PULSE_CONDUIT: 1116,
-  SCIFI_AMBER_PLATING: 1117,
-  SCIFI_CARBON_LATTICE: 1118,
-  // 2 Single-Chunk Solid Blocks (distinct individual borders)
-  SCIFI_REACTOR_CUBE: 1119,
-  SCIFI_SUPPLY_CRATE: 1120,
-  // 5 Recessed Background Walls
-  SCIFI_RIBBING_BG: 1121,
-  SCIFI_CIRCUIT_BG: 1122,
-  SCIFI_AMBER_BAY_BG: 1123,
-  SCIFI_GRATE_BG: 1124,
-  SCIFI_COOLANT_BG: 1125,
-  // 5 Walkthrough Decorative Props
-  SCIFI_HOLO_PROJECTOR: 1126,
-  SCIFI_RELAY_CONSOLE: 1127,
-  SCIFI_STASIS_POD: 1128,
-  SCIFI_BEACON_LAMP: 1129,
-  SCIFI_COMM_ANTENNA: 1130,
-  // 2 Horizontally Mergable Platforms
-  SCIFI_GRATE_DECK: 1131,
-  SCIFI_MAGRAIL_BRIDGE: 1132,
-  // 3 Wrench-Editable Sci-Fi Signs
-  SCIFI_HOLO_SIGN: 1133,
-  SCIFI_HAZARD_SIGN: 1134,
-  SCIFI_WAYFINDER_SIGN: 1135,
-} as const;
+export * from './catalogIds.ts';
+export * from './catalogRecipes.ts';
+export * from './catalogStore.ts';
 
 export const CATALOG: Record<number, ItemDefinition> = {
   // World-specific natural blocks: Desert Blast, Arctic Tundra, and Cave Blast
@@ -727,16 +239,6 @@ export const CATALOG: Record<number, ItemDefinition> = {
     drops: [{ itemId: ITEM_IDS.STALAGMITE, chance: 0.78, minQty: 1, maxQty: 1 }, { itemId: ITEM_IDS.SEED_STALAGMITE, chance: 0.24, minQty: 1, maxQty: 1 }],
     colorPrimary: '#aa9b7a', colorSecondary: '#6a5f49', colorAccent: '#dfcca3',
   },
-  [ITEM_IDS.CRYSTAL_ORE]: {
-    id: ITEM_IDS.CRYSTAL_ORE, key: 'crystal_ore', name: 'Crystal Ore',
-    description: 'A rare crystal-bearing vein embedded in deep cave stone.',
-    category: 'foreground', rarity: 'rare', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 9,
-    placeable: true, tradeable: true, gemValue: 3, xpValue: 4,
-    seedId: ITEM_IDS.SEED_CRYSTAL_ORE, biomeBranch: 'cave',
-    drops: [{ itemId: ITEM_IDS.CRYSTAL_ORE, chance: 0.78, minQty: 1, maxQty: 1 }, { itemId: ITEM_IDS.SEED_CRYSTAL_ORE, chance: 0.24, minQty: 1, maxQty: 1 }],
-    colorPrimary: '#8d79ce', colorSecondary: '#51427f', colorAccent: '#d7c8ff',
-  },
   [ITEM_IDS.UNDERGROUND_CLAY]: {
     id: ITEM_IDS.UNDERGROUND_CLAY, key: 'underground_clay', name: 'Cave Clay',
     description: 'Moist fine-grained clay deposited in underground water channels.',
@@ -760,13 +262,31 @@ export const CATALOG: Record<number, ItemDefinition> = {
 
   // --- Fluids, Parkour, Machines, Scrolls, Pickaxes, Rods, Ores, Fish & Buffs ---
   [ITEM_IDS.WATER_SOURCE]: {
-    id: ITEM_IDS.WATER_SOURCE, key: 'water_source', name: 'Water Source',
-    description: 'Pour dynamic cellular-automata water that flows downhill, fills pools for fishing, and allows swimming.',
-    category: 'fluid', rarity: 'uncommon', stackLimit: 200,
+    id: ITEM_IDS.WATER_SOURCE, key: 'water_source', name: 'Shallow Water',
+    description: 'Tier 1 Shallow Water block containing 11 freshwater fish species (Common 50%, Uncommon 30%, Rare 15%, Epic 3.5%, Legendary 1.5%).',
+    category: 'fluid', rarity: 'common', stackLimit: 200,
     collision: 'none', breakable: false, hardness: 1,
     placeable: true, tradeable: true, gemValue: 0, xpValue: 2,
     fluidKind: 'water', seedId: ITEM_IDS.SEED_WATER_SOURCE, biomeBranch: 'tech', transparent: true,
     colorPrimary: '#38a8eb', colorSecondary: '#1d69a8', colorAccent: '#b8f3ff',
+  },
+  [ITEM_IDS.OCEAN_WATER]: {
+    id: ITEM_IDS.OCEAN_WATER, key: 'ocean_water', name: 'Ocean Water',
+    description: 'Tier 2 Ocean Water block containing 9 pelagic marine fish species. Requires Ocean Water Rod or Darkdepth Water Rod.',
+    category: 'fluid', rarity: 'uncommon', stackLimit: 200,
+    collision: 'none', breakable: false, hardness: 1,
+    placeable: true, tradeable: true, gemValue: 0, xpValue: 3,
+    fluidKind: 'water', seedId: ITEM_IDS.SEED_OCEAN_WATER, biomeBranch: 'tech', transparent: true,
+    colorPrimary: '#1d4ed8', colorSecondary: '#1e3a8a', colorAccent: '#93c5fd',
+  },
+  [ITEM_IDS.DARKDEPTH_WATER]: {
+    id: ITEM_IDS.DARKDEPTH_WATER, key: 'darkdepth_water', name: 'Darkdepth Water',
+    description: 'Tier 3 Darkdepth Water block containing 7 abyssal trench fish species. Requires Darkdepth Water Rod.',
+    category: 'fluid', rarity: 'rare', stackLimit: 200,
+    collision: 'none', breakable: false, hardness: 1,
+    placeable: true, tradeable: true, gemValue: 0, xpValue: 4,
+    fluidKind: 'water', seedId: ITEM_IDS.SEED_DARKDEPTH_WATER, biomeBranch: 'tech', transparent: true,
+    colorPrimary: '#312e81', colorSecondary: '#0f172a', colorAccent: '#a78bfa',
   },
   [ITEM_IDS.ACID_SOURCE]: {
     id: ITEM_IDS.ACID_SOURCE, key: 'acid_source', name: 'Acid Vat',
@@ -789,12 +309,22 @@ export const CATALOG: Record<number, ItemDefinition> = {
   },
   [ITEM_IDS.STONE_FURNACE]: {
     id: ITEM_IDS.STONE_FURNACE, key: 'stone_furnace', name: 'Furnace',
-    description: 'Interactive WorldCore background smeltery. Smelt mined Coal and Ores into ingots.',
+    description: 'Interactive WorldCore smeltery. Smelt extracted Ore Fragments with Coal Fuel into Refined Ingots.',
     category: 'interactive', rarity: 'epic', stackLimit: 1,
     collision: 'none', transparent: true, breakable: false, hardness: 10,
     placeable: false, tradeable: false, gemValue: 0, xpValue: 0,
     drops: [],
     colorPrimary: '#727b88', colorSecondary: '#3b424d', colorAccent: '#ff963b',
+  },
+  [ITEM_IDS.ORE_CRUSHER]: {
+    id: ITEM_IDS.ORE_CRUSHER, key: 'ore_crusher', name: 'Ore Crusher',
+    description: 'Placeable industrial extraction mill. Crushes Raw Coal Ore into Coal Fuel and Raw Ores into Ore Fragments.',
+    category: 'interactive', rarity: 'rare', stackLimit: 20,
+    collision: 'none', transparent: true, breakable: true, hardness: 6,
+    placeable: true, tradeable: true, gemValue: 200, xpValue: 18,
+    storePrice: 800,
+    drops: [{ itemId: ITEM_IDS.ORE_CRUSHER, chance: 1.0, minQty: 1, maxQty: 1 }],
+    colorPrimary: '#475569', colorSecondary: '#1e293b', colorAccent: '#38bdf8',
   },
   [ITEM_IDS.WOODEN_BRANCHAXE]: {
     id: ITEM_IDS.WOODEN_BRANCHAXE, key: 'wooden_branchaxe', name: 'Wooden Branchaxe',
@@ -853,7 +383,7 @@ export const CATALOG: Record<number, ItemDefinition> = {
     collision: 'none', breakable: false, hardness: 0,
     placeable: false, tradeable: true, gemValue: 0, xpValue: 16,
     wearableSlot: 'hand', toolKind: 'pickaxe', toolPower: 6, maxDurability: 320,
-    repairMaterialId: ITEM_IDS.CRYSTAL_INGOT, repairQty: 1,
+    repairMaterialId: ITEM_IDS.DIAMOND_INGOT, repairQty: 1,
     colorPrimary: '#c084fc', colorSecondary: '#4c1d95', colorAccent: '#38bdf8',
   },
   [ITEM_IDS.UNIVERSIUM_PICKAXE]: {
@@ -863,81 +393,81 @@ export const CATALOG: Record<number, ItemDefinition> = {
     collision: 'none', breakable: false, hardness: 0,
     placeable: false, tradeable: true, gemValue: 0, xpValue: 24,
     wearableSlot: 'hand', toolKind: 'pickaxe', toolPower: 8, maxDurability: 450,
-    repairMaterialId: ITEM_IDS.OBSIDIAN_INGOT, repairQty: 1,
+    repairMaterialId: ITEM_IDS.COSMONITE_INGOT, repairQty: 1,
     colorPrimary: '#fbbf24', colorSecondary: '#581c87', colorAccent: '#fef08a',
   },
   [ITEM_IDS.TOY_OF_A_ROD]: {
-    id: ITEM_IDS.TOY_OF_A_ROD, key: 'toy_of_a_rod', name: 'Toy of a Rod',
-    description: 'Tier 1 playful plastic novelty rod with a clicky crank reel and bright bobber (80 Durability).',
+    id: ITEM_IDS.TOY_OF_A_ROD, key: 'toy_of_a_rod', name: 'Shallow Water Rod',
+    description: 'Tier 1 Shallow Water Fishing Rod. Fishes in Shallow Water blocks (cannot fish in Ocean or Darkdepth Water).',
     category: 'tool', rarity: 'common', stackLimit: 1,
     collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 0, xpValue: 3,
-    wearableSlot: 'hand', toolKind: 'rod', toolPower: 1, rodType: 1, rodUpgradeLevels: [1, 2, 3], maxDurability: 80,
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 5,
+    wearableSlot: 'hand', toolKind: 'rod', toolPower: 1, rodType: 1, rodUpgradeLevels: [1, 2, 3], maxDurability: 140,
     repairMaterialId: ITEM_IDS.GP_WOOD_BLOCK, repairQty: 2,
-    colorPrimary: '#ef4444', colorSecondary: '#1d4ed8', colorAccent: '#fde047',
+    colorPrimary: '#38bdf8', colorSecondary: '#1d4ed8', colorAccent: '#fde047',
   },
   [ITEM_IDS.RUSTY_DUSTY_ROD]: {
-    id: ITEM_IDS.RUSTY_DUSTY_ROD, key: 'rusty_dusty_rod', name: 'Rusty&Dusty Rod',
-    description: 'Tier 2 weathered scrap-iron fishing rod salvaged from an old dock locker (140 Durability).',
-    category: 'tool', rarity: 'common', stackLimit: 1,
+    id: ITEM_IDS.RUSTY_DUSTY_ROD, key: 'rusty_dusty_rod', name: 'Ocean Water Rod',
+    description: 'Tier 2 Ocean Water Fishing Rod. Fishes in Ocean Water and Shallow Water blocks (cannot fish in Darkdepth Water).',
+    category: 'tool', rarity: 'rare', stackLimit: 1,
     collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 0, xpValue: 6,
-    wearableSlot: 'hand', toolKind: 'rod', toolPower: 2, rodType: 2, rodUpgradeLevels: [1, 2, 3], maxDurability: 140,
-    repairMaterialId: ITEM_IDS.COPPER_INGOT, repairQty: 1,
-    colorPrimary: '#b45309', colorSecondary: '#57534e', colorAccent: '#d6d3d1',
-  },
-  [ITEM_IDS.HOBBYIST_FISHING_ROD]: {
-    id: ITEM_IDS.HOBBYIST_FISHING_ROD, key: 'hobbyist_fishing_rod', name: 'Hobbyist Fishing Rod',
-    description: 'Tier 3 balanced fiberglass rod with cork grip and smooth brass spinning reel (220 Durability).',
-    category: 'tool', rarity: 'uncommon', stackLimit: 1,
-    collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 0, xpValue: 10,
-    wearableSlot: 'hand', toolKind: 'rod', toolPower: 3, rodType: 3, rodUpgradeLevels: [1, 2, 3], maxDurability: 220,
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 12,
+    wearableSlot: 'hand', toolKind: 'rod', toolPower: 2, rodType: 2, rodUpgradeLevels: [1, 2, 3], maxDurability: 260,
     repairMaterialId: ITEM_IDS.IRON_INGOT, repairQty: 1,
     colorPrimary: '#10b981', colorSecondary: '#065f46', colorAccent: '#fcd34d',
   },
-  [ITEM_IDS.COMPETITIVE_FISHING_ROD]: {
-    id: ITEM_IDS.COMPETITIVE_FISHING_ROD, key: 'competitive_fishing_rod', name: 'Competitive Fishing Rod',
-    description: 'Tier 4 tournament-grade carbon-weave rod with precision drag control (310 Durability).',
-    category: 'tool', rarity: 'rare', stackLimit: 1,
+  [ITEM_IDS.HOBBYIST_FISHING_ROD]: {
+    id: ITEM_IDS.HOBBYIST_FISHING_ROD, key: 'hobbyist_fishing_rod', name: 'Darkdepth Water Rod',
+    description: 'Tier 3 Apex Darkdepth Fishing Rod. Fishes in Darkdepth Water, Ocean Water, and Shallow Water blocks.',
+    category: 'tool', rarity: 'epic', stackLimit: 1,
     collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 0, xpValue: 14,
-    wearableSlot: 'hand', toolKind: 'rod', toolPower: 4, rodType: 4, rodUpgradeLevels: [1, 2, 3], maxDurability: 310,
-    repairMaterialId: ITEM_IDS.CRYSTAL_INGOT, repairQty: 1,
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 22,
+    wearableSlot: 'hand', toolKind: 'rod', toolPower: 3, rodType: 3, rodUpgradeLevels: [1, 2, 3], maxDurability: 450,
+    repairMaterialId: ITEM_IDS.PLATINUM_INGOT, repairQty: 1,
+    colorPrimary: '#e879f9', colorSecondary: '#311042', colorAccent: '#38bdf8',
+  },
+  [ITEM_IDS.COMPETITIVE_FISHING_ROD]: {
+    id: ITEM_IDS.COMPETITIVE_FISHING_ROD, key: 'competitive_fishing_rod', name: 'Shallow Water Rod (Mk II)',
+    description: 'Tier 1 Shallow Water tournament rod (compatible with Shallow Water blocks).',
+    category: 'tool', rarity: 'common', stackLimit: 1,
+    collision: 'none', breakable: false, hardness: 0,
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 6,
+    wearableSlot: 'hand', toolKind: 'rod', toolPower: 1, rodType: 1, rodUpgradeLevels: [1, 2, 3], maxDurability: 180,
+    repairMaterialId: ITEM_IDS.COPPER_INGOT, repairQty: 1,
     colorPrimary: '#38bdf8', colorSecondary: '#1e3a8a', colorAccent: '#f0f9ff',
   },
   [ITEM_IDS.REINFORCED_STRONGMAN_ROD]: {
-    id: ITEM_IDS.REINFORCED_STRONGMAN_ROD, key: 'reinforced_strongman_rod', name: 'Reinforced Strongman Rod',
-    description: 'Tier 5 heavy-duty titanium-braced deep-water winch rod built for massive pulls (420 Durability).',
-    category: 'tool', rarity: 'epic', stackLimit: 1,
+    id: ITEM_IDS.REINFORCED_STRONGMAN_ROD, key: 'reinforced_strongman_rod', name: 'Ocean Water Rod (Mk II)',
+    description: 'Tier 2 Ocean Water reinforced rod (compatible with Ocean and Shallow Water blocks).',
+    category: 'tool', rarity: 'rare', stackLimit: 1,
     collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 0, xpValue: 18,
-    wearableSlot: 'hand', toolKind: 'rod', toolPower: 5, rodType: 5, rodUpgradeLevels: [1, 2, 3], maxDurability: 420,
-    repairMaterialId: ITEM_IDS.OBSIDIAN_INGOT, repairQty: 1,
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 14,
+    wearableSlot: 'hand', toolKind: 'rod', toolPower: 2, rodType: 2, rodUpgradeLevels: [1, 2, 3], maxDurability: 320,
+    repairMaterialId: ITEM_IDS.SILVER_INGOT, repairQty: 1,
     colorPrimary: '#f59e0b', colorSecondary: '#334155', colorAccent: '#fef08a',
   },
   [ITEM_IDS.UNIVERSAL_MASTER_ROD]: {
-    id: ITEM_IDS.UNIVERSAL_MASTER_ROD, key: 'universal_master_rod', name: 'Universal Master Rod',
-    description: 'Tier 6 apex celestial angler rod spun with starlight filament and quantum reel bearings (560 Durability).',
+    id: ITEM_IDS.UNIVERSAL_MASTER_ROD, key: 'universal_master_rod', name: 'Darkdepth Water Rod (Mk II)',
+    description: 'Tier 3 Darkdepth Water master rod (compatible with Darkdepth, Ocean, and Shallow Water blocks).',
     category: 'tool', rarity: 'epic', stackLimit: 1,
     collision: 'none', breakable: false, hardness: 0,
     placeable: false, tradeable: true, gemValue: 0, xpValue: 25,
-    wearableSlot: 'hand', toolKind: 'rod', toolPower: 6, rodType: 6, rodUpgradeLevels: [1, 2, 3], maxDurability: 560,
-    repairMaterialId: ITEM_IDS.OBSIDIAN_INGOT, repairQty: 2,
+    wearableSlot: 'hand', toolKind: 'rod', toolPower: 3, rodType: 3, rodUpgradeLevels: [1, 2, 3], maxDurability: 560,
+    repairMaterialId: ITEM_IDS.DIVINIUM_INGOT, repairQty: 1,
     colorPrimary: '#e879f9', colorSecondary: '#311042', colorAccent: '#38bdf8',
   },
   [ITEM_IDS.COAL_FUEL]: {
     id: ITEM_IDS.COAL_FUEL, key: 'coal_fuel', name: 'Coal Fuel',
-    description: 'Combustible mineral fuel required to power Stone Furnaces.',
-    category: 'material', rarity: 'common', stackLimit: 200,
+    description: 'Refined combustible carbon fuel extracted from Coal Ore inside an Ore Crusher. Powers Furnace smelting.',
+    category: 'material', rarity: 'common', stackLimit: 500,
     collision: 'none', breakable: false, hardness: 0,
     placeable: false, tradeable: true, gemValue: 0, xpValue: 1,
-    colorPrimary: '#303642', colorSecondary: '#161921', colorAccent: '#69748a',
+    colorPrimary: '#334155', colorSecondary: '#0f172a', colorAccent: '#f97316',
   },
   [ITEM_IDS.COPPER_FRAGMENT]: {
     id: ITEM_IDS.COPPER_FRAGMENT, key: 'copper_fragment', name: 'Copper Fragment',
-    description: 'Raw copper ore shard mined from upper Mining Shaft strata.',
-    category: 'material', rarity: 'common', stackLimit: 200,
+    description: 'Extracted copper mineral shard processed from Copper Ore in an Ore Crusher. Smelt 8 with Coal Fuel.',
+    category: 'material', rarity: 'common', stackLimit: 500,
     collision: 'none', breakable: false, hardness: 0,
     placeable: false, tradeable: true, gemValue: 0, xpValue: 2,
     fishDepthProfile: { minDepthLevel: 1, maxDepthLevel: 2, preferredDepthLevel: 1 },
@@ -945,95 +475,220 @@ export const CATALOG: Record<number, ItemDefinition> = {
   },
   [ITEM_IDS.IRON_FRAGMENT]: {
     id: ITEM_IDS.IRON_FRAGMENT, key: 'iron_fragment', name: 'Iron Fragment',
-    description: 'Dense iron ore shard mined from mid-level Mining Shaft slate.',
-    category: 'material', rarity: 'uncommon', stackLimit: 200,
+    description: 'Extracted iron mineral shard processed from Iron Ore in an Ore Crusher. Smelt 12 with Coal Fuel.',
+    category: 'material', rarity: 'uncommon', stackLimit: 500,
     collision: 'none', breakable: false, hardness: 0,
     placeable: false, tradeable: true, gemValue: 0, xpValue: 3,
-    colorPrimary: '#aebbc9', colorSecondary: '#586473', colorAccent: '#eff7ff',
+    colorPrimary: '#94a3b8', colorSecondary: '#475569', colorAccent: '#f1f5f9',
   },
   [ITEM_IDS.CRYSTAL_FRAGMENT]: {
-    id: ITEM_IDS.CRYSTAL_FRAGMENT, key: 'crystal_fragment', name: 'Crystal Fragment',
-    description: 'Luminous crystal shard mined deep inside subterranean caverns.',
-    category: 'material', rarity: 'rare', stackLimit: 200,
+    id: ITEM_IDS.CRYSTAL_FRAGMENT, key: 'crystal_fragment', name: 'Legacy Crystal Fragment',
+    description: 'Retired archival crystal shard retained for older inventories.',
+    category: 'material', rarity: 'rare', stackLimit: 500,
     collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 0, xpValue: 5,
+    placeable: false, tradeable: false, gemValue: 0, xpValue: 5,
     colorPrimary: '#8c6ef5', colorSecondary: '#483494', colorAccent: '#e4d6ff',
   },
   [ITEM_IDS.OBSIDIAN_FRAGMENT]: {
-    id: ITEM_IDS.OBSIDIAN_FRAGMENT, key: 'obsidian_fragment', name: 'Obsidian Fragment',
-    description: 'Volcanic glass shard harvested from the deepest magma pockets.',
-    category: 'material', rarity: 'epic', stackLimit: 200,
+    id: ITEM_IDS.OBSIDIAN_FRAGMENT, key: 'obsidian_fragment', name: 'Legacy Obsidian Fragment',
+    description: 'Retired archival obsidian shard retained for older inventories.',
+    category: 'material', rarity: 'epic', stackLimit: 500,
     collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 0, xpValue: 7,
+    placeable: false, tradeable: false, gemValue: 0, xpValue: 7,
     colorPrimary: '#4d3b63', colorSecondary: '#1c1526', colorAccent: '#b98cff',
   },
-  [ITEM_IDS.COPPER_INGOT]: {
-    id: ITEM_IDS.COPPER_INGOT, key: 'copper_ingot', name: 'Copper Ingot',
-    description: 'Smelted copper bar used for Bounce Pads, Rods, and Scrolls.',
-    category: 'material', rarity: 'uncommon', stackLimit: 200,
+  [ITEM_IDS.SILVER_FRAGMENT]: {
+    id: ITEM_IDS.SILVER_FRAGMENT, key: 'silver_fragment', name: 'Silver Fragment',
+    description: 'Extracted lustrous silver shard processed from Silver Ore in an Ore Crusher. Smelt 16 with Coal Fuel.',
+    category: 'material', rarity: 'uncommon', stackLimit: 500,
     collision: 'none', breakable: false, hardness: 0,
     placeable: false, tradeable: true, gemValue: 0, xpValue: 5,
+    colorPrimary: '#cbd5e1', colorSecondary: '#475569', colorAccent: '#ffffff',
+  },
+  [ITEM_IDS.DIAMOND_FRAGMENT]: {
+    id: ITEM_IDS.DIAMOND_FRAGMENT, key: 'diamond_fragment', name: 'Diamond Fragment',
+    description: 'Extracted faceted diamond shard processed from Diamond Ore in an Ore Crusher. Smelt 20 with Coal Fuel.',
+    category: 'material', rarity: 'rare', stackLimit: 500,
+    collision: 'none', breakable: false, hardness: 0,
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 8,
+    colorPrimary: '#38bdf8', colorSecondary: '#0284c7', colorAccent: '#e0f2fe',
+  },
+  [ITEM_IDS.PLATINUM_FRAGMENT]: {
+    id: ITEM_IDS.PLATINUM_FRAGMENT, key: 'platinum_fragment', name: 'Platinum Fragment',
+    description: 'Extracted dense pearlescent platinum shard processed from Platinum Ore. Smelt 24 with Coal Fuel.',
+    category: 'material', rarity: 'rare', stackLimit: 500,
+    collision: 'none', breakable: false, hardness: 0,
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 12,
+    colorPrimary: '#e2e8f0', colorSecondary: '#334155', colorAccent: '#c4b5fd',
+  },
+  [ITEM_IDS.COSMONITE_FRAGMENT]: {
+    id: ITEM_IDS.COSMONITE_FRAGMENT, key: 'cosmonite_fragment', name: 'Cosmonite Fragment',
+    description: 'Extracted nebula-charged cosmonite shard processed from Cosmonite Ore. Smelt 28 with Coal Fuel.',
+    category: 'material', rarity: 'epic', stackLimit: 500,
+    collision: 'none', breakable: false, hardness: 0,
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 18,
+    colorPrimary: '#a855f7', colorSecondary: '#3b0764', colorAccent: '#38bdf8',
+  },
+  [ITEM_IDS.DIVINIUM_FRAGMENT]: {
+    id: ITEM_IDS.DIVINIUM_FRAGMENT, key: 'divinium_fragment', name: 'Divinium Fragment',
+    description: 'Extracted solar-mythic divinium shard processed from Divinium Ore. Smelt 32 with Coal Fuel.',
+    category: 'material', rarity: 'legendary', stackLimit: 500,
+    collision: 'none', breakable: false, hardness: 0,
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 26,
+    colorPrimary: '#f59e0b', colorSecondary: '#78350f', colorAccent: '#fef08a',
+  },
+  [ITEM_IDS.COPPER_INGOT]: {
+    id: ITEM_IDS.COPPER_INGOT, key: 'copper_ingot', name: 'Refined Copper Ingot',
+    description: 'High-purity smelted copper bar forged from 8 Copper Fragments and 4 Coal Fuel.',
+    category: 'material', rarity: 'uncommon', stackLimit: 500,
+    collision: 'none', breakable: false, hardness: 0,
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 8,
     colorPrimary: '#e38749', colorSecondary: '#8c441c', colorAccent: '#ffd1a3',
   },
   [ITEM_IDS.IRON_INGOT]: {
     id: ITEM_IDS.IRON_INGOT, key: 'iron_ingot', name: 'Refined Iron Ingot',
-    description: 'Smelted structural iron used for Furnaces, Pickaxes, and BFG Collectors.',
-    category: 'material', rarity: 'uncommon', stackLimit: 200,
+    description: 'Heavy structural iron bar forged from 12 Iron Fragments and 8 Coal Fuel.',
+    category: 'material', rarity: 'uncommon', stackLimit: 500,
     collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 0, xpValue: 7,
-    colorPrimary: '#d5e2f0', colorSecondary: '#6b7b8c', colorAccent: '#ffffff',
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 14,
+    colorPrimary: '#cbd5e1', colorSecondary: '#475569', colorAccent: '#ffffff',
   },
   [ITEM_IDS.CRYSTAL_INGOT]: {
-    id: ITEM_IDS.CRYSTAL_INGOT, key: 'crystal_ingot', name: 'Crystal Ingot',
-    description: 'Arcane crystalline alloy used in high-tier automation and crystal gear.',
-    category: 'material', rarity: 'rare', stackLimit: 200,
+    id: ITEM_IDS.CRYSTAL_INGOT, key: 'crystal_ingot', name: 'Legacy Crystal Ingot',
+    description: 'Retired archival crystal bar retained for older inventories.',
+    category: 'material', rarity: 'rare', stackLimit: 500,
     collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 0, xpValue: 12,
+    placeable: false, tradeable: false, gemValue: 0, xpValue: 12,
     colorPrimary: '#9d82ff', colorSecondary: '#4d399c', colorAccent: '#f2ebff',
   },
   [ITEM_IDS.OBSIDIAN_INGOT]: {
-    id: ITEM_IDS.OBSIDIAN_INGOT, key: 'obsidian_ingot', name: 'Obsidian Ingot',
-    description: 'Tempered abyssal bar forged for endgame tools and parkour mastery.',
-    category: 'material', rarity: 'epic', stackLimit: 200,
+    id: ITEM_IDS.OBSIDIAN_INGOT, key: 'obsidian_ingot', name: 'Legacy Obsidian Ingot',
+    description: 'Retired archival obsidian bar retained for older inventories.',
+    category: 'material', rarity: 'epic', stackLimit: 500,
     collision: 'none', breakable: false, hardness: 0,
-    placeable: false, tradeable: true, gemValue: 0, xpValue: 16,
+    placeable: false, tradeable: false, gemValue: 0, xpValue: 16,
     colorPrimary: '#5f497a', colorSecondary: '#20182b', colorAccent: '#cfabff',
   },
-  [ITEM_IDS.COAL_VEIN]: {
-    id: ITEM_IDS.COAL_VEIN, key: 'coal_vein', name: 'Coal Ore Vein',
-    description: 'Rich coal seam generating inside Mining Shafts. Drops Coal Fuel.',
-    category: 'foreground', rarity: 'common', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 5,
-    placeable: true, tradeable: true, gemValue: 0, xpValue: 3,
-    drops: [{ itemId: ITEM_IDS.COAL_FUEL, chance: 1, minQty: 1, maxQty: 2 }],
-    colorPrimary: '#4d5361', colorSecondary: '#1c1f26', colorAccent: '#8690a3',
+  [ITEM_IDS.SILVER_INGOT]: {
+    id: ITEM_IDS.SILVER_INGOT, key: 'silver_ingot', name: 'Refined Silver Ingot',
+    description: 'Mirror-burnished silver bullion forged from 16 Silver Fragments and 14 Coal Fuel.',
+    category: 'material', rarity: 'uncommon', stackLimit: 500,
+    collision: 'none', breakable: false, hardness: 0,
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 22,
+    colorPrimary: '#e2e8f0', colorSecondary: '#64748b', colorAccent: '#ffffff',
   },
-  [ITEM_IDS.COPPER_VEIN]: {
-    id: ITEM_IDS.COPPER_VEIN, key: 'copper_vein', name: 'Copper Ore Vein',
-    description: 'Metallic copper seam inside upper Mining Shafts. Drops Copper Fragments.',
-    category: 'foreground', rarity: 'common', stackLimit: 200,
-    collision: 'solid', breakable: true, hardness: 6,
+  [ITEM_IDS.DIAMOND_INGOT]: {
+    id: ITEM_IDS.DIAMOND_INGOT, key: 'diamond_ingot', name: 'Refined Diamond Ingot',
+    description: 'Compressed crystalline diamond-alloy bar forged from 20 Diamond Fragments and 22 Coal Fuel.',
+    category: 'material', rarity: 'rare', stackLimit: 500,
+    collision: 'none', breakable: false, hardness: 0,
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 35,
+    colorPrimary: '#38bdf8', colorSecondary: '#0369a1', colorAccent: '#f0f9ff',
+  },
+  [ITEM_IDS.PLATINUM_INGOT]: {
+    id: ITEM_IDS.PLATINUM_INGOT, key: 'platinum_ingot', name: 'Refined Platinum Ingot',
+    description: 'Ultra-dense noble platinum bar forged from 24 Platinum Fragments and 34 Coal Fuel.',
+    category: 'material', rarity: 'rare', stackLimit: 500,
+    collision: 'none', breakable: false, hardness: 0,
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 50,
+    colorPrimary: '#f1f5f9', colorSecondary: '#475569', colorAccent: '#ddd6fe',
+  },
+  [ITEM_IDS.COSMONITE_INGOT]: {
+    id: ITEM_IDS.COSMONITE_INGOT, key: 'cosmonite_ingot', name: 'Refined Cosmonite Ingot',
+    description: 'Star-forged astral alloy bar smelted from 28 Cosmonite Fragments and 48 Coal Fuel.',
+    category: 'material', rarity: 'epic', stackLimit: 500,
+    collision: 'none', breakable: false, hardness: 0,
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 75,
+    colorPrimary: '#c084fc', colorSecondary: '#4c1d95', colorAccent: '#7dd3fc',
+  },
+  [ITEM_IDS.DIVINIUM_INGOT]: {
+    id: ITEM_IDS.DIVINIUM_INGOT, key: 'divinium_ingot', name: 'Refined Divinium Ingot',
+    description: 'Apex mythic solar-gold bar forged from 32 Divinium Fragments and 64 Coal Fuel.',
+    category: 'material', rarity: 'legendary', stackLimit: 500,
+    collision: 'none', breakable: false, hardness: 0,
+    placeable: false, tradeable: true, gemValue: 0, xpValue: 120,
+    colorPrimary: '#fbbf24', colorSecondary: '#92400e', colorAccent: '#fef9c3',
+  },
+  [ITEM_IDS.RIFT_STONE]: {
+    id: ITEM_IDS.RIFT_STONE, key: 'rift_stone', name: 'Rift Stone',
+    description: 'Dense fractured Rift cavern filler rock. Breakable to tunnel toward Ore Chunks, yielding no drops or value.',
+    category: 'foreground', rarity: 'common', stackLimit: 500,
+    collision: 'solid', breakable: true, hardness: 4,
+    placeable: false, tradeable: false, gemValue: 0, xpValue: 0,
+    drops: [],
+    colorPrimary: '#4b5563', colorSecondary: '#1f2937', colorAccent: '#6b7280',
+  },
+  [ITEM_IDS.ORE_CHUNK_COAL]: {
+    id: ITEM_IDS.ORE_CHUNK_COAL, key: 'ore_chunk_coal', name: 'Coal Ore Chunk',
+    description: 'Dense Rift rock studded with dark coal seams. Guarantees 1× Coal Ore when broken.',
+    category: 'foreground', rarity: 'common', stackLimit: 500,
+    collision: 'solid', breakable: true, hardness: 7,
     placeable: true, tradeable: true, gemValue: 0, xpValue: 4,
-    drops: [{ itemId: ITEM_IDS.COPPER_FRAGMENT, chance: 1, minQty: 1, maxQty: 2 }],
-    colorPrimary: '#d97c43', colorSecondary: '#586270', colorAccent: '#ffbf8c',
+    drops: [{ itemId: ITEM_IDS.RAW_COAL_ORE, chance: 1, minQty: 1, maxQty: 1 }],
+    colorPrimary: '#3f4552', colorSecondary: '#161920', colorAccent: '#7c8599',
   },
-  [ITEM_IDS.IRON_VEIN]: {
-    id: ITEM_IDS.IRON_VEIN, key: 'iron_vein', name: 'Iron Ore Vein',
-    description: 'Dense iron seam in mid-depth Mining Shafts. Drops Iron Fragments.',
-    category: 'foreground', rarity: 'uncommon', stackLimit: 200,
+  [ITEM_IDS.ORE_CHUNK_COPPER]: {
+    id: ITEM_IDS.ORE_CHUNK_COPPER, key: 'ore_chunk_copper', name: 'Copper Ore Chunk',
+    description: 'Tough metallic Rift boulder laced with burnished copper veins. Guarantees 1× Copper Ore when broken.',
+    category: 'foreground', rarity: 'common', stackLimit: 500,
     collision: 'solid', breakable: true, hardness: 8,
-    placeable: true, tradeable: true, gemValue: 0, xpValue: 6,
-    drops: [{ itemId: ITEM_IDS.IRON_FRAGMENT, chance: 1, minQty: 1, maxQty: 2 }],
-    colorPrimary: '#c2d1e0', colorSecondary: '#47505c', colorAccent: '#ffffff',
+    placeable: true, tradeable: true, gemValue: 0, xpValue: 5,
+    drops: [{ itemId: ITEM_IDS.RAW_COPPER_ORE, chance: 1, minQty: 1, maxQty: 1 }],
+    colorPrimary: '#d97c43', colorSecondary: '#525b68', colorAccent: '#ffbf8c',
   },
-  [ITEM_IDS.OBSIDIAN_VEIN]: {
-    id: ITEM_IDS.OBSIDIAN_VEIN, key: 'obsidian_vein', name: 'Obsidian Core Vein',
-    description: 'Volcanic seam in deep Mining Shafts. Drops Obsidian Fragments.',
-    category: 'foreground', rarity: 'epic', stackLimit: 200,
+  [ITEM_IDS.ORE_CHUNK_IRON]: {
+    id: ITEM_IDS.ORE_CHUNK_IRON, key: 'ore_chunk_iron', name: 'Iron Ore Chunk',
+    description: 'Heavy forged-density Rift stone packed with iron nodules. Guarantees 1× Iron Ore when broken.',
+    category: 'foreground', rarity: 'uncommon', stackLimit: 500,
+    collision: 'solid', breakable: true, hardness: 10,
+    placeable: true, tradeable: true, gemValue: 0, xpValue: 7,
+    drops: [{ itemId: ITEM_IDS.RAW_IRON_ORE, chance: 1, minQty: 1, maxQty: 1 }],
+    colorPrimary: '#b8c7d9', colorSecondary: '#3f4854', colorAccent: '#f8fafc',
+  },
+  [ITEM_IDS.ORE_CHUNK_SILVER]: {
+    id: ITEM_IDS.ORE_CHUNK_SILVER, key: 'ore_chunk_silver', name: 'Silver Ore Chunk',
+    description: 'Gleaming argent-veined Rift rock requiring sturdy strikes. Guarantees 1× Silver Ore when broken.',
+    category: 'foreground', rarity: 'uncommon', stackLimit: 500,
     collision: 'solid', breakable: true, hardness: 12,
-    placeable: true, tradeable: true, gemValue: 0, xpValue: 10,
-    drops: [{ itemId: ITEM_IDS.OBSIDIAN_FRAGMENT, chance: 1, minQty: 1, maxQty: 2 }],
-    colorPrimary: '#583f73', colorSecondary: '#1d1626', colorAccent: '#c496ff',
+    placeable: true, tradeable: true, gemValue: 0, xpValue: 9,
+    drops: [{ itemId: ITEM_IDS.RAW_SILVER_ORE, chance: 1, minQty: 1, maxQty: 1 }],
+    colorPrimary: '#d2e2ee', colorSecondary: '#4c5f70', colorAccent: '#ffffff',
+  },
+  [ITEM_IDS.ORE_CHUNK_DIAMOND]: {
+    id: ITEM_IDS.ORE_CHUNK_DIAMOND, key: 'ore_chunk_diamond', name: 'Diamond Ore Chunk',
+    description: 'Crystalline azure Rift deposit of extreme hardness. Guarantees 1× Diamond Ore when broken.',
+    category: 'foreground', rarity: 'rare', stackLimit: 500,
+    collision: 'solid', breakable: true, hardness: 15,
+    placeable: true, tradeable: true, gemValue: 0, xpValue: 13,
+    drops: [{ itemId: ITEM_IDS.RAW_DIAMOND_ORE, chance: 1, minQty: 1, maxQty: 1 }],
+    colorPrimary: '#38bdf8', colorSecondary: '#1e3a5f', colorAccent: '#e0f2fe',
+  },
+  [ITEM_IDS.ORE_CHUNK_PLATINUM]: {
+    id: ITEM_IDS.ORE_CHUNK_PLATINUM, key: 'ore_chunk_platinum', name: 'Platinum Ore Chunk',
+    description: 'Ultra-dense pearlescent platinum Rift boulder. Guarantees 1× Platinum Ore when broken.',
+    category: 'foreground', rarity: 'rare', stackLimit: 500,
+    collision: 'solid', breakable: true, hardness: 18,
+    placeable: true, tradeable: true, gemValue: 0, xpValue: 17,
+    drops: [{ itemId: ITEM_IDS.RAW_PLATINUM_ORE, chance: 1, minQty: 1, maxQty: 1 }],
+    colorPrimary: '#e2e8f0', colorSecondary: '#334155', colorAccent: '#c4b5fd',
+  },
+  [ITEM_IDS.ORE_CHUNK_COSMONITE]: {
+    id: ITEM_IDS.ORE_CHUNK_COSMONITE, key: 'ore_chunk_cosmonite', name: 'Cosmonite Ore Chunk',
+    description: 'Star-forged nebula Rift deposit crackling with void energy. Guarantees 1× Cosmonite Ore when broken.',
+    category: 'foreground', rarity: 'epic', stackLimit: 500,
+    collision: 'solid', breakable: true, hardness: 22,
+    placeable: true, tradeable: true, gemValue: 0, xpValue: 22,
+    drops: [{ itemId: ITEM_IDS.RAW_COSMONITE_ORE, chance: 1, minQty: 1, maxQty: 1 }],
+    colorPrimary: '#a855f7', colorSecondary: '#2e1065', colorAccent: '#38bdf8',
+  },
+  [ITEM_IDS.ORE_CHUNK_DIVINIUM]: {
+    id: ITEM_IDS.ORE_CHUNK_DIVINIUM, key: 'ore_chunk_divinium', name: 'Divinium Ore Chunk',
+    description: 'Mythic radiant Rift monolith forged in Tier 5 anomalies. Guarantees 1× Divinium Ore when broken.',
+    category: 'foreground', rarity: 'legendary', stackLimit: 500,
+    collision: 'solid', breakable: true, hardness: 26,
+    placeable: true, tradeable: true, gemValue: 0, xpValue: 30,
+    drops: [{ itemId: ITEM_IDS.RAW_DIVINIUM_ORE, chance: 1, minQty: 1, maxQty: 1 }],
+    colorPrimary: '#f59e0b', colorSecondary: '#451a03', colorAccent: '#fef08a',
   },
 
   
@@ -1485,6 +1140,451 @@ export const CATALOG: Record<number, ItemDefinition> = {
     colorPrimary: '#a855f7',
     colorSecondary: '#1e1b4b',
     colorAccent: '#67e8f9',
+  },
+  // --- Tier 1: Copper Knight Set (414..418) ---
+  [ITEM_IDS.WEAR_COPPER_GREATHELM]: {
+    id: ITEM_IDS.WEAR_COPPER_GREATHELM,
+    key: 'wear_copper_greathelm',
+    name: 'Copper Knight Greathelm',
+    description: 'Riveted burnished-copper crusader helm with a T-visor slit and bronze chainmail coif.',
+    category: 'wearable',
+    rarity: 'uncommon',
+    stackLimit: 5,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 0,
+    xpValue: 0,
+    wearableSlot: 'head',
+    storePrice: 20,
+    colorPrimary: '#d97742',
+    colorSecondary: '#7c3416',
+    colorAccent: '#fed7aa',
+  },
+  [ITEM_IDS.WEAR_COPPER_HAUBERK]: {
+    id: ITEM_IDS.WEAR_COPPER_HAUBERK,
+    key: 'wear_copper_hauberk',
+    name: 'Copper Chainmail Hauberk',
+    description: 'Linked copper-ring mail tunic reinforced with strapped leather pauldrons and mail sleeves.',
+    category: 'wearable',
+    rarity: 'uncommon',
+    stackLimit: 5,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 0,
+    xpValue: 0,
+    wearableSlot: 'torso',
+    storePrice: 25,
+    colorPrimary: '#c86a35',
+    colorSecondary: '#6b2c12',
+    colorAccent: '#fdba74',
+  },
+  [ITEM_IDS.WEAR_COPPER_GREAVES]: {
+    id: ITEM_IDS.WEAR_COPPER_GREAVES,
+    key: 'wear_copper_greaves',
+    name: 'Copper Knight Greaves',
+    description: 'Quilted brown chausses guarded by hammered copper knee-cops and chainmail thigh guards.',
+    category: 'wearable',
+    rarity: 'uncommon',
+    stackLimit: 5,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 0,
+    xpValue: 0,
+    wearableSlot: 'legs',
+    storePrice: 18,
+    colorPrimary: '#b85d2d',
+    colorSecondary: '#5c2610',
+    colorAccent: '#fed7aa',
+  },
+  [ITEM_IDS.WEAR_COPPER_SABATONS]: {
+    id: ITEM_IDS.WEAR_COPPER_SABATONS,
+    key: 'wear_copper_sabatons',
+    name: 'Copper Sabatons',
+    description: 'Heavy buckled leather-and-copper boots plated for stony fortress marches.',
+    category: 'wearable',
+    rarity: 'uncommon',
+    stackLimit: 5,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 0,
+    xpValue: 0,
+    wearableSlot: 'feet',
+    storePrice: 15,
+    colorPrimary: '#c86a35',
+    colorSecondary: '#451a03',
+    colorAccent: '#fdba74',
+  },
+  [ITEM_IDS.WEAR_SQUIRE_CAPE]: {
+    id: ITEM_IDS.WEAR_SQUIRE_CAPE,
+    key: 'wear_squire_cape',
+    name: 'Tattered Squire Cape',
+    description: 'Weathered rust-red travel cloak fastened with twin hammered copper shoulder brooches.',
+    category: 'wearable',
+    rarity: 'uncommon',
+    stackLimit: 5,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 0,
+    xpValue: 0,
+    wearableSlot: 'back',
+    storePrice: 15,
+    colorPrimary: '#9a3412',
+    colorSecondary: '#431407',
+    colorAccent: '#ea580c',
+  },
+  // --- Tier 2: Iron Knight Set (419..423) ---
+  [ITEM_IDS.WEAR_IRON_BARBUTE_HELM]: {
+    id: ITEM_IDS.WEAR_IRON_BARBUTE_HELM,
+    key: 'wear_iron_barbute_helm',
+    name: 'Iron Barbute Visor Helm',
+    description: 'Forged gunmetal steel helm with reinforced brow ridge, cheek plates, and crimson plume.',
+    category: 'wearable',
+    rarity: 'rare',
+    stackLimit: 5,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 0,
+    xpValue: 0,
+    wearableSlot: 'head',
+    storePrice: 45,
+    colorPrimary: '#94a3b8',
+    colorSecondary: '#334155',
+    colorAccent: '#dc2626',
+  },
+  [ITEM_IDS.WEAR_IRON_CUIRASS]: {
+    id: ITEM_IDS.WEAR_IRON_CUIRASS,
+    key: 'wear_iron_cuirass',
+    name: 'Iron Plate & Mail Cuirass',
+    description: 'Articulated steel breastplate over dark chainmail with fluted shoulder pauldrons and iron gauntlets.',
+    category: 'wearable',
+    rarity: 'rare',
+    stackLimit: 5,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 0,
+    xpValue: 0,
+    wearableSlot: 'torso',
+    storePrice: 55,
+    colorPrimary: '#cbd5e1',
+    colorSecondary: '#334155',
+    colorAccent: '#ef4444',
+  },
+  [ITEM_IDS.WEAR_IRON_CUISSES]: {
+    id: ITEM_IDS.WEAR_IRON_CUISSES,
+    key: 'wear_iron_cuisses',
+    name: 'Iron Knight Cuisses',
+    description: 'Laminated iron thigh plates and hinged knee guards layered above dark mail leggings.',
+    category: 'wearable',
+    rarity: 'rare',
+    stackLimit: 5,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 0,
+    xpValue: 0,
+    wearableSlot: 'legs',
+    storePrice: 40,
+    colorPrimary: '#94a3b8',
+    colorSecondary: '#1e293b',
+    colorAccent: '#e2e8f0',
+  },
+  [ITEM_IDS.WEAR_IRON_SABATONS]: {
+    id: ITEM_IDS.WEAR_IRON_SABATONS,
+    key: 'wear_iron_sabatons',
+    name: 'Iron Armored Sabatons',
+    description: 'Segmented steel knight boots with flared ankle guards and reinforced iron toe caps.',
+    category: 'wearable',
+    rarity: 'rare',
+    stackLimit: 5,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 0,
+    xpValue: 0,
+    wearableSlot: 'feet',
+    storePrice: 35,
+    colorPrimary: '#94a3b8',
+    colorSecondary: '#1e293b',
+    colorAccent: '#f1f5f9',
+  },
+  [ITEM_IDS.WEAR_CRIMSON_CLOAK]: {
+    id: ITEM_IDS.WEAR_CRIMSON_CLOAK,
+    key: 'wear_crimson_cloak',
+    name: 'Crimson Knight Cloak',
+    description: 'Heavy heraldic scarlet cloak pinned with polished steel clasps that billows in stride.',
+    category: 'wearable',
+    rarity: 'rare',
+    stackLimit: 5,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 0,
+    xpValue: 0,
+    wearableSlot: 'back',
+    storePrice: 40,
+    colorPrimary: '#dc2626',
+    colorSecondary: '#7f1d1d',
+    colorAccent: '#cbd5e1',
+  },
+  // --- Tier 3: Platinum Knight Set (424..428) ---
+  [ITEM_IDS.WEAR_PLATINUM_CROWNHELM]: {
+    id: ITEM_IDS.WEAR_PLATINUM_CROWNHELM,
+    key: 'wear_platinum_crownhelm',
+    name: 'Platinum Royal Crownhelm',
+    description: 'Mirror-bright platinum paladin helm inlaid with royal gold filigree, sapphire crest, and white plume.',
+    category: 'wearable',
+    rarity: 'legendary',
+    stackLimit: 5,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 0,
+    xpValue: 0,
+    wearableSlot: 'head',
+    storePrice: 120,
+    colorPrimary: '#f1f5f9',
+    colorSecondary: '#64748b',
+    colorAccent: '#facc15',
+  },
+  [ITEM_IDS.WEAR_PLATINUM_BREASTPLATE]: {
+    id: ITEM_IDS.WEAR_PLATINUM_BREASTPLATE,
+    key: 'wear_platinum_breastplate',
+    name: 'Platinum Aegis Breastplate',
+    description: 'Radiant fluted platinum cuirass embossed with golden chest filigree and gilded paladin gauntlets.',
+    category: 'wearable',
+    rarity: 'legendary',
+    stackLimit: 5,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 0,
+    xpValue: 0,
+    wearableSlot: 'torso',
+    storePrice: 140,
+    colorPrimary: '#f8fafc',
+    colorSecondary: '#475569',
+    colorAccent: '#facc15',
+  },
+  [ITEM_IDS.WEAR_PLATINUM_GREAVES]: {
+    id: ITEM_IDS.WEAR_PLATINUM_GREAVES,
+    key: 'wear_platinum_greaves',
+    name: 'Platinum Paladin Greaves',
+    description: 'Polished platinum leg armor edged with gold filigree knee wings and royal chainmail trim.',
+    category: 'wearable',
+    rarity: 'epic',
+    stackLimit: 5,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 0,
+    xpValue: 0,
+    wearableSlot: 'legs',
+    storePrice: 95,
+    colorPrimary: '#e2e8f0',
+    colorSecondary: '#475569',
+    colorAccent: '#facc15',
+  },
+  [ITEM_IDS.WEAR_PLATINUM_SABATONS]: {
+    id: ITEM_IDS.WEAR_PLATINUM_SABATONS,
+    key: 'wear_platinum_sabatons',
+    name: 'Platinum Sovereign Sabatons',
+    description: 'Gleaming winged-heel platinum plate sabatons trimmed in sovereign gold.',
+    category: 'wearable',
+    rarity: 'epic',
+    stackLimit: 5,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 0,
+    xpValue: 0,
+    wearableSlot: 'feet',
+    storePrice: 85,
+    colorPrimary: '#f1f5f9',
+    colorSecondary: '#475569',
+    colorAccent: '#facc15',
+  },
+  [ITEM_IDS.WEAR_PLATINUM_MANTLE]: {
+    id: ITEM_IDS.WEAR_PLATINUM_MANTLE,
+    key: 'wear_platinum_mantle',
+    name: 'Platinum Paladin Mantle',
+    description: 'Ceremonial royal-azure and white-trimmed paladin cape anchored beneath gilded shoulder clasps.',
+    category: 'wearable',
+    rarity: 'legendary',
+    stackLimit: 5,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 0,
+    xpValue: 0,
+    wearableSlot: 'back',
+    storePrice: 110,
+    colorPrimary: '#2563eb',
+    colorSecondary: '#1e3a8a',
+    colorAccent: '#facc15',
+  },
+  // --- Wearable Aura Effects (429..434) ---
+  [ITEM_IDS.WEAR_AURA_EMBER]: {
+    id: ITEM_IDS.WEAR_AURA_EMBER,
+    key: 'wear_aura_ember',
+    name: 'Ember Spark Aura',
+    description: 'Swirling forge cinders and rising golden flame sparks radiating around your character.',
+    category: 'wearable',
+    rarity: 'rare',
+    stackLimit: 5,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 0,
+    xpValue: 0,
+    wearableSlot: 'aura',
+    storePrice: 50,
+    colorPrimary: '#f97316',
+    colorSecondary: '#9a3412',
+    colorAccent: '#fef08a',
+  },
+  [ITEM_IDS.WEAR_AURA_VERDANT]: {
+    id: ITEM_IDS.WEAR_AURA_VERDANT,
+    key: 'wear_aura_verdant',
+    name: 'Verdant Blossom Aura',
+    description: 'Drifting emerald leaves and golden blossom pollen orbiting in a serene botanical breeze.',
+    category: 'wearable',
+    rarity: 'rare',
+    stackLimit: 5,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 0,
+    xpValue: 0,
+    wearableSlot: 'aura',
+    storePrice: 50,
+    colorPrimary: '#22c55e',
+    colorSecondary: '#14532d',
+    colorAccent: '#fde047',
+  },
+  [ITEM_IDS.WEAR_AURA_FROSTBITE]: {
+    id: ITEM_IDS.WEAR_AURA_FROSTBITE,
+    key: 'wear_aura_frostbite',
+    name: 'Frostbite Mist Aura',
+    description: 'Glacial mist rings and crisp crystalline snowflakes swirling down from your shoulders.',
+    category: 'wearable',
+    rarity: 'epic',
+    stackLimit: 5,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 0,
+    xpValue: 0,
+    wearableSlot: 'aura',
+    storePrice: 75,
+    colorPrimary: '#38bdf8',
+    colorSecondary: '#0c4a6e',
+    colorAccent: '#e0f2fe',
+  },
+  [ITEM_IDS.WEAR_AURA_ARCANE]: {
+    id: ITEM_IDS.WEAR_AURA_ARCANE,
+    key: 'wear_aura_arcane',
+    name: 'Arcane Rune Halo',
+    description: 'Orbiting cyan and violet pixel sigils spinning steadily inside an ethereal magic ring.',
+    category: 'wearable',
+    rarity: 'epic',
+    stackLimit: 5,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 0,
+    xpValue: 0,
+    wearableSlot: 'aura',
+    storePrice: 95,
+    colorPrimary: '#a855f7',
+    colorSecondary: '#3b0764',
+    colorAccent: '#22d3ee',
+  },
+  [ITEM_IDS.WEAR_AURA_VOID]: {
+    id: ITEM_IDS.WEAR_AURA_VOID,
+    key: 'wear_aura_void',
+    name: 'Void Rift Distortion Aura',
+    description: 'Pulsing dark-violet rift wisps and magenta distortion motes crackling around your silhouette.',
+    category: 'wearable',
+    rarity: 'legendary',
+    stackLimit: 5,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 0,
+    xpValue: 0,
+    wearableSlot: 'aura',
+    storePrice: 120,
+    colorPrimary: '#d946ef',
+    colorSecondary: '#1e1b4b',
+    colorAccent: '#f43f5e',
+  },
+  [ITEM_IDS.WEAR_AURA_CELESTIAL]: {
+    id: ITEM_IDS.WEAR_AURA_CELESTIAL,
+    key: 'wear_aura_celestial',
+    name: 'Celestial Starlight Aura',
+    description: 'Radiant golden starlight flares, twin orbiting suns, and an ascending astral halo shimmer.',
+    category: 'wearable',
+    rarity: 'legendary',
+    stackLimit: 5,
+    collision: 'none',
+    breakable: false,
+    hardness: 0,
+    placeable: false,
+    tradeable: true,
+    gemValue: 0,
+    xpValue: 0,
+    wearableSlot: 'aura',
+    storePrice: 150,
+    colorPrimary: '#facc15',
+    colorSecondary: '#78350f',
+    colorAccent: '#e0f2fe',
   },
 
   // --- GrowPixel Collection Blocks (500..541) ---
@@ -2544,15 +2644,6 @@ export const CATALOG: Record<number, ItemDefinition> = {
     spliceIngredients: [ITEM_IDS.SEED_CAVE_SHALE, ITEM_IDS.GP_SEED_POINTY_SIGN],
     colorPrimary: '#aa9b7a', colorSecondary: '#6a5f49', colorAccent: '#dfcca3',
   },
-  [ITEM_IDS.SEED_CRYSTAL_ORE]: {
-    id: ITEM_IDS.SEED_CRYSTAL_ORE, key: 'seed_crystal_ore', name: 'Crystal Ore Seed',
-    description: 'Plant to grow Crystal Ore. Spliced from Granite + Aqua Block.',
-    category: 'seed', rarity: 'rare', stackLimit: 200, collision: 'none', breakable: true, hardness: 1,
-    placeable: true, tradeable: true, gemValue: 0, xpValue: 5, producesTileId: ITEM_IDS.CRYSTAL_ORE,
-    growthTimeMs: 190000, biomeBranch: 'cave', treeHarvestYield: { minBlocks: 2, maxBlocks: 3, seedChance: 0.65 },
-    spliceIngredients: [ITEM_IDS.SEED_GRANITE, ITEM_IDS.GP_SEED_AQUA_BLOCK],
-    colorPrimary: '#8d79ce', colorSecondary: '#51427f', colorAccent: '#d7c8ff',
-  },
   [ITEM_IDS.SEED_UNDERGROUND_CLAY]: {
     id: ITEM_IDS.SEED_UNDERGROUND_CLAY, key: 'seed_underground_clay', name: 'Cave Clay Seed',
     description: 'Plant to grow Cave Clay. Spliced from Cave Gravel + Dirt.',
@@ -2599,100 +2690,81 @@ export const CATALOG: Record<number, ItemDefinition> = {
     colorPrimary: '#e67e32', colorSecondary: '#6b3e24', colorAccent: '#ffe38c',
   },
   [ITEM_IDS.GATE_KEY_I]: {
-    id: ITEM_IDS.GATE_KEY_I, key: 'station_gate_key_i', name: 'Station Gate Key I',
-    description: 'Opens a Tier I Station dungeon expedition. Consumed when the expedition is created.',
-    category: 'material', rarity: 'common', stackLimit: 20,
+    id: ITEM_IDS.GATE_KEY_I, key: 'rift_key_t1', name: 'T-1 Key',
+    description: 'Opens a temporary Tier 1 Rift (50×50 ore cavern). Consumed in the Rift Portal Keyslot.',
+    category: 'material', rarity: 'common', stackLimit: 500,
     collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: false,
-    gemValue: 0, xpValue: 0, colorPrimary: '#b9a16a', colorSecondary: '#6b5633', colorAccent: '#f4d98b',
+    gemValue: 0, xpValue: 0, colorPrimary: '#94a3b8', colorSecondary: '#475569', colorAccent: '#e2e8f0',
   },
   [ITEM_IDS.GATE_KEY_II]: {
-    id: ITEM_IDS.GATE_KEY_II, key: 'station_gate_key_ii', name: 'Station Gate Key II',
-    description: 'Opens a Tier II Station dungeon expedition. Consumed when the expedition is created.',
-    category: 'material', rarity: 'uncommon', stackLimit: 20,
+    id: ITEM_IDS.GATE_KEY_II, key: 'rift_key_t2', name: 'T-2 Key',
+    description: 'Opens a temporary Tier 2 Rift (50×50 ore cavern). Requires 100 T-1 completions & T-2 Permit.',
+    category: 'material', rarity: 'uncommon', stackLimit: 500,
     collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: false,
-    gemValue: 0, xpValue: 0, colorPrimary: '#8c9eaa', colorSecondary: '#425866', colorAccent: '#d7efff',
+    gemValue: 0, xpValue: 0, colorPrimary: '#34d399', colorSecondary: '#065f46', colorAccent: '#a7f3d0',
   },
   [ITEM_IDS.GATE_KEY_III]: {
-    id: ITEM_IDS.GATE_KEY_III, key: 'station_gate_key_iii', name: 'Station Gate Key III',
-    description: 'Opens a Tier III Station dungeon expedition. Consumed when the expedition is created.',
-    category: 'material', rarity: 'rare', stackLimit: 20,
+    id: ITEM_IDS.GATE_KEY_III, key: 'rift_key_t3', name: 'T-3 Key',
+    description: 'Opens a temporary Tier 3 Rift (50×50 ore cavern). Requires 150 T-2 completions & T-3 Permit.',
+    category: 'material', rarity: 'rare', stackLimit: 500,
     collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: false,
-    gemValue: 0, xpValue: 0, colorPrimary: '#4e9a78', colorSecondary: '#245944', colorAccent: '#9bf2c1',
+    gemValue: 0, xpValue: 0, colorPrimary: '#38bdf8', colorSecondary: '#0c4a6e', colorAccent: '#bae6fd',
   },
   [ITEM_IDS.GATE_KEY_IV]: {
-    id: ITEM_IDS.GATE_KEY_IV, key: 'station_gate_key_iv', name: 'Station Gate Key IV',
-    description: 'Opens a Tier IV Station dungeon expedition. Consumed when the expedition is created.',
-    category: 'material', rarity: 'epic', stackLimit: 20,
+    id: ITEM_IDS.GATE_KEY_IV, key: 'rift_key_t4', name: 'T-4 Key',
+    description: 'Opens a temporary Tier 4 Rift (50×50 ore cavern). Requires 200 T-3 completions & T-4 Permit.',
+    category: 'material', rarity: 'epic', stackLimit: 500,
     collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: false,
-    gemValue: 0, xpValue: 0, colorPrimary: '#8361bb', colorSecondary: '#49326e', colorAccent: '#d2b8ff',
+    gemValue: 0, xpValue: 0, colorPrimary: '#c084fc', colorSecondary: '#4c1d95', colorAccent: '#e9d5ff',
   },
   [ITEM_IDS.GATE_KEY_V]: {
-    id: ITEM_IDS.GATE_KEY_V, key: 'station_gate_key_v', name: 'Station Gate Key V',
-    description: 'Opens a Tier V Station dungeon expedition. Consumed when the expedition is created.',
-    category: 'material', rarity: 'epic', stackLimit: 20,
+    id: ITEM_IDS.GATE_KEY_V, key: 'rift_key_t5', name: 'T-5 Key',
+    description: 'Opens a temporary Tier 5 Rift (50×50 ore cavern). Requires 300 T-4 completions & T-5 Permit.',
+    category: 'material', rarity: 'legendary', stackLimit: 500,
     collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: false,
-    gemValue: 0, xpValue: 0, colorPrimary: '#d28c3b', colorSecondary: '#75451e', colorAccent: '#ffe0a0',
+    gemValue: 0, xpValue: 0, colorPrimary: '#fbbf24', colorSecondary: '#78350f', colorAccent: '#fef08a',
   },
 
+  // 8 Canonical Ores (Coal, Copper, Iron, Silver, Diamond, Platinum, Cosmonite, Divinium)
   [ITEM_IDS.RAW_COAL_ORE]: {
-    id: ITEM_IDS.RAW_COAL_ORE, key: 'raw_coal_ore', name: 'Raw Coal Ore', description: 'Unrefined Coal recovered from dungeon deposits.',
-    category: 'material', rarity: 'common', stackLimit: 999, collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: true, gemValue: 0, xpValue: 0,
-    colorPrimary: '#555b63', colorSecondary: '#292e35', colorAccent: '#9aa3ad',
+    id: ITEM_IDS.RAW_COAL_ORE, key: 'raw_coal_ore', name: 'Coal Ore', description: 'Dense carbon-rich Coal Ore extracted from Rift Ore Chunks.',
+    category: 'material', rarity: 'common', stackLimit: 500, collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: true, gemValue: 2, xpValue: 1,
+    colorPrimary: '#4b5563', colorSecondary: '#18181b', colorAccent: '#9ca3af',
   },
   [ITEM_IDS.RAW_COPPER_ORE]: {
-    id: ITEM_IDS.RAW_COPPER_ORE, key: 'raw_copper_ore', name: 'Raw Copper Ore', description: 'Unrefined Copper recovered from dungeon deposits.',
-    category: 'material', rarity: 'common', stackLimit: 999, collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: true, gemValue: 0, xpValue: 0,
-    colorPrimary: '#b87545', colorSecondary: '#75452f', colorAccent: '#e8b17a',
+    id: ITEM_IDS.RAW_COPPER_ORE, key: 'raw_copper_ore', name: 'Copper Ore', description: 'Burnished Copper Ore extracted from Rift Ore Chunks.',
+    category: 'material', rarity: 'common', stackLimit: 500, collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: true, gemValue: 4, xpValue: 2,
+    colorPrimary: '#d97736', colorSecondary: '#7c2d12', colorAccent: '#fdba74',
   },
   [ITEM_IDS.RAW_IRON_ORE]: {
-    id: ITEM_IDS.RAW_IRON_ORE, key: 'raw_iron_ore', name: 'Raw Iron Ore', description: 'Unrefined Iron recovered from dungeon deposits.',
-    category: 'material', rarity: 'common', stackLimit: 999, collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: true, gemValue: 0, xpValue: 0,
-    colorPrimary: '#8c949b', colorSecondary: '#4d555e', colorAccent: '#d2d9df',
+    id: ITEM_IDS.RAW_IRON_ORE, key: 'raw_iron_ore', name: 'Iron Ore', description: 'Heavy metallic Iron Ore extracted from Rift Ore Chunks.',
+    category: 'material', rarity: 'uncommon', stackLimit: 500, collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: true, gemValue: 7, xpValue: 3,
+    colorPrimary: '#94a3b8', colorSecondary: '#475569', colorAccent: '#e2e8f0',
   },
   [ITEM_IDS.RAW_SILVER_ORE]: {
-    id: ITEM_IDS.RAW_SILVER_ORE, key: 'raw_silver_ore', name: 'Raw Silver Ore', description: 'Unrefined Silver recovered from dungeon deposits.',
-    category: 'material', rarity: 'uncommon', stackLimit: 999, collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: true, gemValue: 0, xpValue: 0,
-    colorPrimary: '#a9bac5', colorSecondary: '#647987', colorAccent: '#eef7ff',
-  },
-  [ITEM_IDS.RAW_GOLD_ORE]: {
-    id: ITEM_IDS.RAW_GOLD_ORE, key: 'raw_gold_ore', name: 'Raw Gold Ore', description: 'Unrefined Gold recovered from dungeon deposits.',
-    category: 'material', rarity: 'uncommon', stackLimit: 999, collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: true, gemValue: 0, xpValue: 0,
-    colorPrimary: '#d2a33d', colorSecondary: '#806020', colorAccent: '#ffe89a',
+    id: ITEM_IDS.RAW_SILVER_ORE, key: 'raw_silver_ore', name: 'Silver Ore', description: 'Lustrous Silver Ore extracted from mid-tier Rift Ore Chunks.',
+    category: 'material', rarity: 'uncommon', stackLimit: 500, collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: true, gemValue: 14, xpValue: 5,
+    colorPrimary: '#cbd5e1', colorSecondary: '#64748b', colorAccent: '#ffffff',
   },
   [ITEM_IDS.RAW_DIAMOND_ORE]: {
-    id: ITEM_IDS.RAW_DIAMOND_ORE, key: 'raw_diamond_ore', name: 'Raw Diamond Ore', description: 'Unrefined Diamond recovered from dungeon deposits.',
-    category: 'material', rarity: 'rare', stackLimit: 999, collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: true, gemValue: 0, xpValue: 0,
-    colorPrimary: '#5ec9d7', colorSecondary: '#276e85', colorAccent: '#c4fbff',
+    id: ITEM_IDS.RAW_DIAMOND_ORE, key: 'raw_diamond_ore', name: 'Diamond Ore', description: 'Radiant crystalline Diamond Ore extracted from high-pressure Rift Chunks.',
+    category: 'material', rarity: 'rare', stackLimit: 500, collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: true, gemValue: 28, xpValue: 8,
+    colorPrimary: '#38bdf8', colorSecondary: '#0284c7', colorAccent: '#e0f2fe',
   },
-  [ITEM_IDS.RAW_RUBIDRITE_ORE]: {
-    id: ITEM_IDS.RAW_RUBIDRITE_ORE, key: 'raw_rubidrite_ore', name: 'Raw Rubidrite Ore', description: 'Unrefined Rubidrite recovered from dungeon deposits.',
-    category: 'material', rarity: 'rare', stackLimit: 999, collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: true, gemValue: 0, xpValue: 0,
-    colorPrimary: '#bd4e6a', colorSecondary: '#70283d', colorAccent: '#ffb1c6',
+  [ITEM_IDS.RAW_PLATINUM_ORE]: {
+    id: ITEM_IDS.RAW_PLATINUM_ORE, key: 'raw_platinum_ore', name: 'Platinum Ore', description: 'Rare pearlescent Platinum Ore extracted from deep Rift Ore Chunks.',
+    category: 'material', rarity: 'rare', stackLimit: 500, collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: true, gemValue: 48, xpValue: 12,
+    colorPrimary: '#e2e8f0', colorSecondary: '#475569', colorAccent: '#c4b5fd',
   },
-  [ITEM_IDS.RAW_EMERALDAZYTE_ORE]: {
-    id: ITEM_IDS.RAW_EMERALDAZYTE_ORE, key: 'raw_emeraldazyte_ore', name: 'Raw Emeraldazyte Ore', description: 'Unrefined Emeraldazyte recovered from dungeon deposits.',
-    category: 'material', rarity: 'rare', stackLimit: 999, collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: true, gemValue: 0, xpValue: 0,
-    colorPrimary: '#36a978', colorSecondary: '#1e6147', colorAccent: '#9affc7',
-  },
-  [ITEM_IDS.RAW_OBSIDIUM_ORE]: {
-    id: ITEM_IDS.RAW_OBSIDIUM_ORE, key: 'raw_obsidium_ore', name: 'Raw Obsidium Ore', description: 'Unrefined Obsidium recovered from dungeon deposits.',
-    category: 'material', rarity: 'epic', stackLimit: 999, collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: true, gemValue: 0, xpValue: 0,
-    colorPrimary: '#665a88', colorSecondary: '#30283f', colorAccent: '#c7b4ff',
+  [ITEM_IDS.RAW_COSMONITE_ORE]: {
+    id: ITEM_IDS.RAW_COSMONITE_ORE, key: 'raw_cosmonite_ore', name: 'Cosmonite Ore', description: 'Stellar nebula-infused Cosmonite Ore forged inside Tier 4–5 Rifts.',
+    category: 'material', rarity: 'epic', stackLimit: 500, collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: true, gemValue: 85, xpValue: 18,
+    colorPrimary: '#a855f7', colorSecondary: '#3b0764', colorAccent: '#38bdf8',
   },
   [ITEM_IDS.RAW_DIVINIUM_ORE]: {
-    id: ITEM_IDS.RAW_DIVINIUM_ORE, key: 'raw_divinium_ore', name: 'Raw Divinium Ore', description: 'Unrefined Divinium recovered from dungeon deposits.',
-    category: 'material', rarity: 'epic', stackLimit: 999, collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: true, gemValue: 0, xpValue: 0,
-    colorPrimary: '#4d8fc0', colorSecondary: '#294d78', colorAccent: '#b1e1ff',
-  },
-  [ITEM_IDS.RAW_MYTHRILYTE_ORE]: {
-    id: ITEM_IDS.RAW_MYTHRILYTE_ORE, key: 'raw_mythrilyte_ore', name: 'Raw Mythrilyte Ore', description: 'Unrefined Mythrilyte recovered from dungeon deposits.',
-    category: 'material', rarity: 'epic', stackLimit: 999, collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: true, gemValue: 0, xpValue: 0,
-    colorPrimary: '#9b74c9', colorSecondary: '#51366e', colorAccent: '#e2c9ff',
-  },
-  [ITEM_IDS.RAW_OMEGAZYTE_ORE]: {
-    id: ITEM_IDS.RAW_OMEGAZYTE_ORE, key: 'raw_omegazyte_ore', name: 'Raw Omegazyte Ore', description: 'Unrefined Omegazyte recovered from dungeon deposits.',
-    category: 'material', rarity: 'epic', stackLimit: 999, collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: true, gemValue: 0, xpValue: 0,
-    colorPrimary: '#d17c39', colorSecondary: '#79411d', colorAccent: '#ffe0a5',
+    id: ITEM_IDS.RAW_DIVINIUM_ORE, key: 'raw_divinium_ore', name: 'Divinium Ore', description: 'Mythic golden Divinium Ore found exclusively in Tier 5 Rift anomalies.',
+    category: 'material', rarity: 'legendary', stackLimit: 500, collision: 'none', breakable: false, hardness: 0, placeable: false, tradeable: true, gemValue: 160, xpValue: 28,
+    colorPrimary: '#f59e0b', colorSecondary: '#78350f', colorAccent: '#fef08a',
   },
 
   // ============================================================================
@@ -2959,6 +3031,26 @@ export const CATALOG: Record<number, ItemDefinition> = {
     colorSecondary: '#0f172a',
     colorAccent: '#a855f7',
   },
+  [ITEM_IDS.RIFT_TERMINAL_NPC]: {
+    id: ITEM_IDS.RIFT_TERMINAL_NPC,
+    key: 'rift_terminal_npc',
+    name: 'Rift Gate Terminal',
+    description: '3×3 Hollow Portal Frame on a pedestal with a circular Keyslot and display terminal. Purchase Rift Keys (T-1..T-5) or insert a Key to enter a temporary 50×50 Rift world.',
+    category: 'interactive',
+    rarity: 'legendary',
+    stackLimit: 1,
+    collision: 'none',
+    transparent: true,
+    breakable: false,
+    hardness: 999,
+    placeable: false,
+    tradeable: false,
+    gemValue: 0,
+    xpValue: 0,
+    colorPrimary: '#38bdf8',
+    colorSecondary: '#1e1b4b',
+    colorAccent: '#c084fc',
+  },
 };
 
 export type FarmableBranch = 'botanical' | 'geomineral' | 'luminescent' | 'arcane' | 'cosmic';
@@ -3163,7 +3255,12 @@ export function isFarmableSeed(_seedId: number): boolean {
   return false;
 }
 
+export type CropArchetype = 'root' | 'leafy' | 'bush' | 'vine' | 'stalk' | 'ground';
+
 export interface CropSpec {
+  tier: number;
+  requiredCropLevel: number;
+  archetype: CropArchetype;
   seedId: number;
   blockId: number;
   cropItemId: number;
@@ -3185,17 +3282,20 @@ export interface CropSpec {
 
 export const CROP_SPECS: CropSpec[] = [
   {
+    tier: 1,
+    requiredCropLevel: 1,
+    archetype: 'root',
     seedId: ITEM_IDS.CROP_SEED_RADISH,
     blockId: ITEM_IDS.CROP_BLOCK_RADISH,
     cropItemId: ITEM_IDS.CROP_RADISH,
     keyBase: 'radish',
     name: 'Crisp Radish',
     rarity: 'common',
-    growthTimeSec: 30,
-    seedAlterbitPrice: 35,
+    growthTimeSec: 45,
+    seedAlterbitPrice: 50,
     minYield: 2,
     maxYield: 4,
-    sellAlterbits: 16,
+    sellAlterbits: 20,
     xpValue: 4,
     worldXpValue: 6,
     colorPrimary: '#f43f5e',
@@ -3203,17 +3303,20 @@ export const CROP_SPECS: CropSpec[] = [
     colorAccent: '#fecdd3',
   },
   {
+    tier: 2,
+    requiredCropLevel: 3,
+    archetype: 'root',
     seedId: ITEM_IDS.CROP_SEED_CARROT,
     blockId: ITEM_IDS.CROP_BLOCK_CARROT,
     cropItemId: ITEM_IDS.CROP_CARROT,
     keyBase: 'carrot',
     name: 'Sunroot Carrot',
     rarity: 'common',
-    growthTimeSec: 50,
-    seedAlterbitPrice: 90,
+    growthTimeSec: 90,
+    seedAlterbitPrice: 110,
     minYield: 2,
-    maxYield: 5,
-    sellAlterbits: 36,
+    maxYield: 4,
+    sellAlterbits: 45,
     xpValue: 7,
     worldXpValue: 10,
     colorPrimary: '#f97316',
@@ -3221,17 +3324,20 @@ export const CROP_SPECS: CropSpec[] = [
     colorAccent: '#fed7aa',
   },
   {
+    tier: 3,
+    requiredCropLevel: 5,
+    archetype: 'leafy',
     seedId: ITEM_IDS.CROP_SEED_CABBAGE,
     blockId: ITEM_IDS.CROP_BLOCK_CABBAGE,
     cropItemId: ITEM_IDS.CROP_CABBAGE,
     keyBase: 'cabbage',
     name: 'Verdant Cabbage',
-    rarity: 'uncommon',
-    growthTimeSec: 75,
-    seedAlterbitPrice: 225,
-    minYield: 3,
-    maxYield: 5,
-    sellAlterbits: 80,
+    rarity: 'common',
+    growthTimeSec: 150,
+    seedAlterbitPrice: 240,
+    minYield: 2,
+    maxYield: 4,
+    sellAlterbits: 99,
     xpValue: 11,
     worldXpValue: 16,
     colorPrimary: '#4ade80',
@@ -3239,77 +3345,392 @@ export const CROP_SPECS: CropSpec[] = [
     colorAccent: '#bbf7d0',
   },
   {
+    tier: 4,
+    requiredCropLevel: 7,
+    archetype: 'vine',
     seedId: ITEM_IDS.CROP_SEED_TOMATO,
     blockId: ITEM_IDS.CROP_BLOCK_TOMATO,
     cropItemId: ITEM_IDS.CROP_TOMATO,
     keyBase: 'tomato',
     name: 'Ruby Vine Tomato',
     rarity: 'uncommon',
-    growthTimeSec: 105,
-    seedAlterbitPrice: 540,
+    growthTimeSec: 240,
+    seedAlterbitPrice: 500,
     minYield: 3,
-    maxYield: 6,
-    sellAlterbits: 172,
-    xpValue: 16,
-    worldXpValue: 24,
+    maxYield: 5,
+    sellAlterbits: 156,
+    xpValue: 15,
+    worldXpValue: 22,
     colorPrimary: '#ef4444',
     colorSecondary: '#991b1b',
     colorAccent: '#fca5a5',
   },
   {
+    tier: 5,
+    requiredCropLevel: 9,
+    archetype: 'stalk',
     seedId: ITEM_IDS.CROP_SEED_CORN,
     blockId: ITEM_IDS.CROP_BLOCK_CORN,
     cropItemId: ITEM_IDS.CROP_CORN,
     keyBase: 'corn',
     name: 'Golden Sweetcorn',
-    rarity: 'rare',
-    growthTimeSec: 145,
-    seedAlterbitPrice: 1250,
+    rarity: 'uncommon',
+    growthTimeSec: 360,
+    seedAlterbitPrice: 1000,
     minYield: 3,
-    maxYield: 6,
-    sellAlterbits: 400,
-    xpValue: 24,
-    worldXpValue: 35,
+    maxYield: 5,
+    sellAlterbits: 315,
+    xpValue: 20,
+    worldXpValue: 30,
     colorPrimary: '#facc15',
     colorSecondary: '#a16207',
     colorAccent: '#fef9c3',
   },
   {
+    tier: 6,
+    requiredCropLevel: 11,
+    archetype: 'bush',
+    seedId: ITEM_IDS.CROP_SEED_EGGPLANT,
+    blockId: ITEM_IDS.CROP_BLOCK_EGGPLANT,
+    cropItemId: ITEM_IDS.CROP_EGGPLANT,
+    keyBase: 'eggplant',
+    name: 'Velvet Eggplant',
+    rarity: 'uncommon',
+    growthTimeSec: 540,
+    seedAlterbitPrice: 2000,
+    minYield: 3,
+    maxYield: 4,
+    sellAlterbits: 730,
+    xpValue: 26,
+    worldXpValue: 38,
+    colorPrimary: '#9333ea',
+    colorSecondary: '#4c1d95',
+    colorAccent: '#e9d5ff',
+  },
+  {
+    tier: 7,
+    requiredCropLevel: 12,
+    archetype: 'bush',
+    seedId: ITEM_IDS.CROP_SEED_CHILI,
+    blockId: ITEM_IDS.CROP_BLOCK_CHILI,
+    cropItemId: ITEM_IDS.CROP_CHILI,
+    keyBase: 'chili',
+    name: 'Ember Chili Pepper',
+    rarity: 'uncommon',
+    growthTimeSec: 750,
+    seedAlterbitPrice: 3800,
+    minYield: 3,
+    maxYield: 5,
+    sellAlterbits: 1230,
+    xpValue: 33,
+    worldXpValue: 48,
+    colorPrimary: '#dc2626',
+    colorSecondary: '#7f1d1d',
+    colorAccent: '#fdba74',
+  },
+  {
+    tier: 8,
+    requiredCropLevel: 14,
+    archetype: 'ground',
+    seedId: ITEM_IDS.CROP_SEED_SQUASH,
+    blockId: ITEM_IDS.CROP_BLOCK_SQUASH,
+    cropItemId: ITEM_IDS.CROP_SQUASH,
+    keyBase: 'squash',
+    name: 'Honeyglaze Squash',
+    rarity: 'rare',
+    growthTimeSec: 1020,
+    seedAlterbitPrice: 7200,
+    minYield: 2,
+    maxYield: 4,
+    sellAlterbits: 3140,
+    xpValue: 40,
+    worldXpValue: 58,
+    colorPrimary: '#f59e0b',
+    colorSecondary: '#92400e',
+    colorAccent: '#fef3c7',
+  },
+  {
+    tier: 9,
+    requiredCropLevel: 16,
+    archetype: 'vine',
+    seedId: ITEM_IDS.CROP_SEED_STRAWBERRY,
+    blockId: ITEM_IDS.CROP_BLOCK_STRAWBERRY,
+    cropItemId: ITEM_IDS.CROP_STRAWBERRY,
+    keyBase: 'strawberry',
+    name: 'Crimson Strawberry',
+    rarity: 'rare',
+    growthTimeSec: 1320,
+    seedAlterbitPrice: 13000,
+    minYield: 3,
+    maxYield: 5,
+    sellAlterbits: 4300,
+    xpValue: 48,
+    worldXpValue: 70,
+    colorPrimary: '#e11d48',
+    colorSecondary: '#881337',
+    colorAccent: '#ffe4e6',
+  },
+  {
+    tier: 10,
+    requiredCropLevel: 19,
+    archetype: 'ground',
+    seedId: ITEM_IDS.CROP_SEED_PUMPKIN,
+    blockId: ITEM_IDS.CROP_BLOCK_PUMPKIN,
+    cropItemId: ITEM_IDS.CROP_PUMPKIN,
+    keyBase: 'pumpkin',
+    name: 'Royal Harvest Pumpkin',
+    rarity: 'rare',
+    growthTimeSec: 1680,
+    seedAlterbitPrice: 23000,
+    minYield: 2,
+    maxYield: 4,
+    sellAlterbits: 10250,
+    xpValue: 56,
+    worldXpValue: 82,
+    colorPrimary: '#ea580c',
+    colorSecondary: '#7c2d12',
+    colorAccent: '#fed7aa',
+  },
+  {
+    tier: 11,
+    requiredCropLevel: 22,
+    archetype: 'stalk',
+    seedId: ITEM_IDS.CROP_SEED_PINEAPPLE,
+    blockId: ITEM_IDS.CROP_BLOCK_PINEAPPLE,
+    cropItemId: ITEM_IDS.CROP_PINEAPPLE,
+    keyBase: 'pineapple',
+    name: 'Sunburst Pineapple',
+    rarity: 'rare',
+    growthTimeSec: 2160,
+    seedAlterbitPrice: 40000,
+    minYield: 2,
+    maxYield: 4,
+    sellAlterbits: 18000,
+    xpValue: 65,
+    worldXpValue: 95,
+    colorPrimary: '#eab308',
+    colorSecondary: '#854d0e',
+    colorAccent: '#fef08a',
+  },
+  {
+    tier: 12,
+    requiredCropLevel: 24,
+    archetype: 'ground',
     seedId: ITEM_IDS.CROP_SEED_MELON,
     blockId: ITEM_IDS.CROP_BLOCK_MELON,
     cropItemId: ITEM_IDS.CROP_MELON,
     keyBase: 'melon',
     name: 'Starlight Dew Melon',
     rarity: 'epic',
-    growthTimeSec: 195,
-    seedAlterbitPrice: 2800,
+    growthTimeSec: 2700,
+    seedAlterbitPrice: 68000,
+    minYield: 2,
+    maxYield: 4,
+    sellAlterbits: 31000,
+    xpValue: 75,
+    worldXpValue: 110,
+    colorPrimary: '#10b981',
+    colorSecondary: '#064e3b',
+    colorAccent: '#fda4af',
+  },
+  {
+    tier: 13,
+    requiredCropLevel: 26,
+    archetype: 'vine',
+    seedId: ITEM_IDS.CROP_SEED_FROSTBERRY,
+    blockId: ITEM_IDS.CROP_BLOCK_FROSTBERRY,
+    cropItemId: ITEM_IDS.CROP_FROSTBERRY,
+    keyBase: 'frostberry',
+    name: 'Frostberry Cluster',
+    rarity: 'epic',
+    growthTimeSec: 3360,
+    seedAlterbitPrice: 115000,
     minYield: 3,
     maxYield: 5,
-    sellAlterbits: 1015,
-    xpValue: 36,
-    worldXpValue: 52,
-    colorPrimary: '#22c55e',
-    colorSecondary: '#14532d',
-    colorAccent: '#fda4af',
+    sellAlterbits: 39700,
+    xpValue: 86,
+    worldXpValue: 125,
+    colorPrimary: '#38bdf8',
+    colorSecondary: '#0369a1',
+    colorAccent: '#e0f2fe',
+  },
+  {
+    tier: 14,
+    requiredCropLevel: 29,
+    archetype: 'leafy',
+    seedId: ITEM_IDS.CROP_SEED_ARTICHOKE,
+    blockId: ITEM_IDS.CROP_BLOCK_ARTICHOKE,
+    cropItemId: ITEM_IDS.CROP_ARTICHOKE,
+    keyBase: 'artichoke',
+    name: 'Jade Artichoke',
+    rarity: 'epic',
+    growthTimeSec: 4200,
+    seedAlterbitPrice: 190000,
+    minYield: 2,
+    maxYield: 4,
+    sellAlterbits: 88500,
+    xpValue: 98,
+    worldXpValue: 142,
+    colorPrimary: '#14b8a6',
+    colorSecondary: '#115e59',
+    colorAccent: '#99f6e4',
+  },
+  {
+    tier: 15,
+    requiredCropLevel: 31,
+    archetype: 'vine',
+    seedId: ITEM_IDS.CROP_SEED_DRAGONFRUIT,
+    blockId: ITEM_IDS.CROP_BLOCK_DRAGONFRUIT,
+    cropItemId: ITEM_IDS.CROP_DRAGONFRUIT,
+    keyBase: 'dragonfruit',
+    name: 'Amethyst Dragonfruit',
+    rarity: 'epic',
+    growthTimeSec: 5100,
+    seedAlterbitPrice: 310000,
+    minYield: 2,
+    maxYield: 4,
+    sellAlterbits: 146000,
+    xpValue: 112,
+    worldXpValue: 162,
+    colorPrimary: '#d946ef',
+    colorSecondary: '#701a75',
+    colorAccent: '#a3e635',
+  },
+  {
+    tier: 16,
+    requiredCropLevel: 33,
+    archetype: 'stalk',
+    seedId: ITEM_IDS.CROP_SEED_BELLFLOWER,
+    blockId: ITEM_IDS.CROP_BLOCK_BELLFLOWER,
+    cropItemId: ITEM_IDS.CROP_BELLFLOWER,
+    keyBase: 'bellflower',
+    name: 'Prism Bellflower',
+    rarity: 'epic',
+    growthTimeSec: 6300,
+    seedAlterbitPrice: 500000,
+    minYield: 2,
+    maxYield: 3,
+    sellAlterbits: 286000,
+    xpValue: 128,
+    worldXpValue: 185,
+    colorPrimary: '#6366f1',
+    colorSecondary: '#312e81',
+    colorAccent: '#c7d2fe',
+  },
+  {
+    tier: 17,
+    requiredCropLevel: 37,
+    archetype: 'stalk',
+    seedId: ITEM_IDS.CROP_SEED_LOTUS,
+    blockId: ITEM_IDS.CROP_BLOCK_LOTUS,
+    cropItemId: ITEM_IDS.CROP_LOTUS,
+    keyBase: 'lotus',
+    name: 'Moonpetal Lotus',
+    rarity: 'legendary',
+    growthTimeSec: 7500,
+    seedAlterbitPrice: 800000,
+    minYield: 2,
+    maxYield: 3,
+    sellAlterbits: 464000,
+    xpValue: 145,
+    worldXpValue: 210,
+    colorPrimary: '#22d3ee',
+    colorSecondary: '#164e63',
+    colorAccent: '#f0abfc',
+  },
+  {
+    tier: 18,
+    requiredCropLevel: 40,
+    archetype: 'root',
+    seedId: ITEM_IDS.CROP_SEED_TRUFFLE,
+    blockId: ITEM_IDS.CROP_BLOCK_TRUFFLE,
+    cropItemId: ITEM_IDS.CROP_TRUFFLE,
+    keyBase: 'truffle',
+    name: 'Gilded Solar Truffle',
+    rarity: 'legendary',
+    growthTimeSec: 9000,
+    seedAlterbitPrice: 1250000,
+    minYield: 2,
+    maxYield: 3,
+    sellAlterbits: 732000,
+    xpValue: 164,
+    worldXpValue: 236,
+    colorPrimary: '#fbbf24',
+    colorSecondary: '#78350f',
+    colorAccent: '#fef08a',
+  },
+  {
+    tier: 19,
+    requiredCropLevel: 42,
+    archetype: 'bush',
+    seedId: ITEM_IDS.CROP_SEED_ELDERBERRY,
+    blockId: ITEM_IDS.CROP_BLOCK_ELDERBERRY,
+    cropItemId: ITEM_IDS.CROP_ELDERBERRY,
+    keyBase: 'elderberry',
+    name: 'Voidcrown Elderberry',
+    rarity: 'legendary',
+    growthTimeSec: 10800,
+    seedAlterbitPrice: 1900000,
+    minYield: 2,
+    maxYield: 4,
+    sellAlterbits: 938000,
+    xpValue: 185,
+    worldXpValue: 265,
+    colorPrimary: '#a855f7',
+    colorSecondary: '#3b0764',
+    colorAccent: '#67e8f9',
+  },
+  {
+    tier: 20,
+    requiredCropLevel: 45,
+    archetype: 'ground',
+    seedId: ITEM_IDS.CROP_SEED_AMBROSIA,
+    blockId: ITEM_IDS.CROP_BLOCK_AMBROSIA,
+    cropItemId: ITEM_IDS.CROP_AMBROSIA,
+    keyBase: 'ambrosia',
+    name: 'Astral Ambrosia Fruit',
+    rarity: 'legendary',
+    growthTimeSec: 13500,
+    seedAlterbitPrice: 2800000,
+    minYield: 1,
+    maxYield: 3,
+    sellAlterbits: 2100000,
+    xpValue: 210,
+    worldXpValue: 300,
+    colorPrimary: '#f472b6',
+    colorSecondary: '#581c87',
+    colorAccent: '#fde047',
   },
 ];
 
+const CROP_SEED_ID_SET = new Set<number>(CROP_SPECS.map((c) => c.seedId));
+const CROP_BLOCK_ID_SET = new Set<number>(CROP_SPECS.map((c) => c.blockId));
+const CROP_ITEM_ID_SET = new Set<number>(CROP_SPECS.map((c) => c.cropItemId));
+const CROP_SPEC_BY_ANY_ID = new Map<number, CropSpec>();
+for (const c of CROP_SPECS) {
+  CROP_SPEC_BY_ANY_ID.set(c.seedId, c);
+  CROP_SPEC_BY_ANY_ID.set(c.blockId, c);
+  CROP_SPEC_BY_ANY_ID.set(c.cropItemId, c);
+}
+
 export function isCropSeed(itemId: number): boolean {
-  return itemId >= ITEM_IDS.CROP_SEED_RADISH && itemId <= ITEM_IDS.CROP_SEED_MELON;
+  return CROP_SEED_ID_SET.has(itemId);
 }
 
 export function isCropBlock(itemId: number): boolean {
-  return itemId >= ITEM_IDS.CROP_BLOCK_RADISH && itemId <= ITEM_IDS.CROP_BLOCK_MELON;
+  return CROP_BLOCK_ID_SET.has(itemId);
 }
 
 export function isCropItem(itemId: number): boolean {
-  return itemId >= ITEM_IDS.CROP_RADISH && itemId <= ITEM_IDS.CROP_MELON;
+  return CROP_ITEM_ID_SET.has(itemId);
 }
 
 export function getCropSpec(itemId: number): CropSpec | undefined {
-  return CROP_SPECS.find(
-    (c) => c.seedId === itemId || c.blockId === itemId || c.cropItemId === itemId
-  );
+  return CROP_SPEC_BY_ANY_ID.get(itemId);
+}
+
+export function getCropTier(itemId: number): number {
+  return CROP_SPEC_BY_ANY_ID.get(itemId)?.tier ?? 1;
 }
 
 for (const c of CROP_SPECS) {
@@ -3919,10 +4340,15 @@ export function isStandardBaselineBlock(def: ItemDefinition): boolean {
   if (isCropBlock(def.id) || isCropSeed(def.id) || isFarmableMiscItem(def.id)) return false;
   if (def.id === ITEM_IDS.PLOWED_DIRT_SOIL) return false;
   if (
-    def.id === ITEM_IDS.COAL_VEIN ||
-    def.id === ITEM_IDS.COPPER_VEIN ||
-    def.id === ITEM_IDS.IRON_VEIN ||
-    def.id === ITEM_IDS.OBSIDIAN_VEIN
+    def.id === ITEM_IDS.RIFT_STONE ||
+    def.id === ITEM_IDS.ORE_CHUNK_COAL ||
+    def.id === ITEM_IDS.ORE_CHUNK_COPPER ||
+    def.id === ITEM_IDS.ORE_CHUNK_IRON ||
+    def.id === ITEM_IDS.ORE_CHUNK_SILVER ||
+    def.id === ITEM_IDS.ORE_CHUNK_DIAMOND ||
+    def.id === ITEM_IDS.ORE_CHUNK_PLATINUM ||
+    def.id === ITEM_IDS.ORE_CHUNK_COSMONITE ||
+    def.id === ITEM_IDS.ORE_CHUNK_DIVINIUM
   ) {
     return false;
   }
@@ -3973,34 +4399,6 @@ for (const spec of FARMABLE_SPECS) {
   };
 }
 
-// Register the 12 Depth-Tiered Fishing Baits & Lures (240..251)
-const BAIT_CATALOG_SEEDS: ReadonlyArray<{
-  id: number;
-  key: string;
-  name: string;
-  depth: 1 | 2 | 3 | 4 | 5 | 6;
-  pairRank: 1 | 2;
-  rarity: ItemRarity;
-  gemPrice: number;
-  description: string;
-  colorPrimary: string;
-  colorSecondary: string;
-  colorAccent: string;
-}> = [
-  { id: ITEM_IDS.BAIT_D1_EARTHWORM, key: 'bait_d1_earthworm', name: 'Earthworm Bait', depth: 1, pairRank: 1, rarity: 'common', gemPrice: 15, description: 'Depth 1 standard bait. Modest Big Fish Magnet & Exotic Filter; effects halve per depth away.', colorPrimary: '#e17055', colorSecondary: '#7f3d2c', colorAccent: '#fab1a0' },
-  { id: ITEM_IDS.BAIT_D1_GOLDEN_CRICKET, key: 'bait_d1_golden_cricket', name: 'Golden Cricket Lure', depth: 1, pairRank: 2, rarity: 'uncommon', gemPrice: 40, description: 'Depth 1 upgraded lure. Stronger Big Fish Magnet & Exotic Filter for sunlit shallows.', colorPrimary: '#facc15', colorSecondary: '#854d0e', colorAccent: '#fef08a' },
-  { id: ITEM_IDS.BAIT_D2_MINNOW_JIG, key: 'bait_d2_minnow_jig', name: 'Minnow Jig', depth: 2, pairRank: 1, rarity: 'common', gemPrice: 30, description: 'Depth 2 standard jig tuned for coastal shoal waters; effects halve per depth away.', colorPrimary: '#38bdf8', colorSecondary: '#0c4a6e', colorAccent: '#e0f2fe' },
-  { id: ITEM_IDS.BAIT_D2_SHIMMER_SPINNER, key: 'bait_d2_shimmer_spinner', name: 'Shimmer Spinner Lure', depth: 2, pairRank: 2, rarity: 'uncommon', gemPrice: 75, description: 'Depth 2 upgraded spinner with polished flash blade for trophy shoal catches.', colorPrimary: '#fb7185', colorSecondary: '#881337', colorAccent: '#fef08a' },
-  { id: ITEM_IDS.BAIT_D3_SAND_SHRIMP, key: 'bait_d3_sand_shrimp', name: 'Sand Shrimp Bait', depth: 3, pairRank: 1, rarity: 'uncommon', gemPrice: 55, description: 'Depth 3 standard bait scented for mid-water kelp & drop-off predators.', colorPrimary: '#fb923c', colorSecondary: '#7c2d12', colorAccent: '#fed7aa' },
-  { id: ITEM_IDS.BAIT_D3_EMERALD_SPOON, key: 'bait_d3_emerald_spoon', name: 'Emerald Spoon Lure', depth: 3, pairRank: 2, rarity: 'rare', gemPrice: 130, description: 'Depth 3 upgraded emerald wobbler boosting mid-water exotic & heavy bites.', colorPrimary: '#10b981', colorSecondary: '#064e3b', colorAccent: '#6ee7b7' },
-  { id: ITEM_IDS.BAIT_D4_SQUID_STRIP, key: 'bait_d4_squid_strip', name: 'Squid Strip Bait', depth: 4, pairRank: 1, rarity: 'rare', gemPrice: 95, description: 'Depth 4 standard twilight-shelf bait built for deep pelagic hunters.', colorPrimary: '#e2e8f0', colorSecondary: '#475569', colorAccent: '#f472b6' },
-  { id: ITEM_IDS.BAIT_D4_LUMINOUS_PLUG, key: 'bait_d4_luminous_plug', name: 'Luminous Plug Lure', depth: 4, pairRank: 2, rarity: 'rare', gemPrice: 210, description: 'Depth 4 upgraded glow-bodied plug attracting rare twilight giants.', colorPrimary: '#22d3ee', colorSecondary: '#164e63', colorAccent: '#cffafe' },
-  { id: ITEM_IDS.BAIT_D5_LANTERN_GRUB, key: 'bait_d5_lantern_grub', name: 'Lantern Grub Bait', depth: 5, pairRank: 1, rarity: 'rare', gemPrice: 160, description: 'Depth 5 standard bioluminescent bait engineered for midnight-zone waters.', colorPrimary: '#a855f7', colorSecondary: '#3b0764', colorAccent: '#e9d5ff' },
-  { id: ITEM_IDS.BAIT_D5_ABYSSAL_CRANK, key: 'bait_d5_abyssal_crank', name: 'Abyssal Crank Lure', depth: 5, pairRank: 2, rarity: 'epic', gemPrice: 340, description: 'Depth 5 upgraded deep-diver crankbait tuned for midnight-zone apex species.', colorPrimary: '#d946ef', colorSecondary: '#4a044e', colorAccent: '#67e8f9' },
-  { id: ITEM_IDS.BAIT_D6_VIPERFISH_CHUNK, key: 'bait_d6_viperfish_chunk', name: 'Viperfish Chunk Bait', depth: 6, pairRank: 1, rarity: 'epic', gemPrice: 260, description: 'Depth 6 standard abyssal trench bait tailored for hadal giants.', colorPrimary: '#ef4444', colorSecondary: '#450a0a', colorAccent: '#fca5a5' },
-  { id: ITEM_IDS.BAIT_D6_CELESTIAL_LURE, key: 'bait_d6_celestial_lure', name: 'Celestial Deep-Sea Lure', depth: 6, pairRank: 2, rarity: 'epic', gemPrice: 520, description: 'Depth 6 apex starlight lure maximizing Big Fish Magnet & Exotic Filter in the hadal abyss.', colorPrimary: '#fbbf24', colorSecondary: '#311042', colorAccent: '#38bdf8' },
-];
-
 for (const b of BAIT_CATALOG_SEEDS) {
   CATALOG[b.id] = {
     id: b.id,
@@ -4016,7 +4414,7 @@ for (const b of BAIT_CATALOG_SEEDS) {
     placeable: false,
     tradeable: true,
     gemValue: Math.max(1, Math.round(b.gemPrice * 0.2)),
-    xpValue: b.depth * 2,
+    xpValue: b.depth * 3,
     storePrice: b.gemPrice,
     baitIntendedDepth: b.depth,
     colorPrimary: b.colorPrimary,
@@ -4025,12 +4423,12 @@ for (const b of BAIT_CATALOG_SEEDS) {
   };
 }
 
-// Register the 20 Real-World Depth-Based Unstackable Fish Species (260..279)
+// Register the 27 Water-Type Unstackable Fish Species (260..286 — Shallow: 11, Ocean: 9, Darkdepth: 7)
 const FISH_CATALOG_SEEDS: ReadonlyArray<{
   id: number;
   key: string;
   name: string;
-  depth: 1 | 2 | 3 | 4 | 5 | 6;
+  depth: 1 | 2 | 3;
   rarity: ItemRarity;
   gemValue: number;
   xpValue: number;
@@ -4039,26 +4437,38 @@ const FISH_CATALOG_SEEDS: ReadonlyArray<{
   colorSecondary: string;
   colorAccent: string;
 }> = [
-  { id: ITEM_IDS.FISH_BLUEGILL, key: 'fish_bluegill', name: 'Bluegill Sunfish', depth: 1, rarity: 'common', gemValue: 6, xpValue: 5, description: 'Depth 1 sunlit freshwater panfish (100 g – 900 g). Unstackable trophy specimen.', colorPrimary: '#3b82f6', colorSecondary: '#1e3a8a', colorAccent: '#f97316' },
-  { id: ITEM_IDS.FISH_YELLOW_PERCH, key: 'fish_yellow_perch', name: 'Yellow Perch', depth: 1, rarity: 'common', gemValue: 10, xpValue: 7, description: 'Depth 1 golden-olive banded perch (150 g – 1.40 kg). Unstackable trophy specimen.', colorPrimary: '#eab308', colorSecondary: '#365314', colorAccent: '#ef4444' },
-  { id: ITEM_IDS.FISH_RAINBOW_TROUT, key: 'fish_rainbow_trout', name: 'Rainbow Trout', depth: 1, rarity: 'uncommon', gemValue: 20, xpValue: 11, description: 'Depth 1 sleek crimson-striped trout (400 g – 4.50 kg). Unstackable trophy specimen.', colorPrimary: '#94a3b8', colorSecondary: '#334155', colorAccent: '#f472b6' },
-  { id: ITEM_IDS.FISH_ATLANTIC_MACKEREL, key: 'fish_atlantic_mackerel', name: 'Atlantic Mackerel', depth: 2, rarity: 'common', gemValue: 18, xpValue: 10, description: 'Depth 2 fast pelagic shoal swimmer (250 g – 1.80 kg). Unstackable trophy specimen.', colorPrimary: '#0ea5e9', colorSecondary: '#1e3a5f', colorAccent: '#e2e8f0' },
-  { id: ITEM_IDS.FISH_RED_SNAPPER, key: 'fish_red_snapper', name: 'Red Snapper', depth: 2, rarity: 'uncommon', gemValue: 34, xpValue: 15, description: 'Depth 2 scarlet coastal reef snapper (1.20 kg – 9.50 kg). Unstackable trophy specimen.', colorPrimary: '#ef4444', colorSecondary: '#991b1b', colorAccent: '#fecaca' },
-  { id: ITEM_IDS.FISH_MAHI_MAHI, key: 'fish_mahi_mahi', name: 'Mahi-Mahi', depth: 3, rarity: 'uncommon', gemValue: 48, xpValue: 20, description: 'Depth 3 emerald-gold open-water acrobat (3.00 kg – 18.00 kg). Unstackable trophy specimen.', colorPrimary: '#10b981', colorSecondary: '#047857', colorAccent: '#fde047' },
-  { id: ITEM_IDS.FISH_YELLOWFIN_TUNA, key: 'fish_yellowfin_tuna', name: 'Yellowfin Tuna', depth: 3, rarity: 'rare', gemValue: 78, xpValue: 28, description: 'Depth 3 torpedo-shaped pelagic powerhouse (8.00 kg – 65.00 kg). Unstackable trophy specimen.', colorPrimary: '#2563eb', colorSecondary: '#0f172a', colorAccent: '#facc15' },
-  { id: ITEM_IDS.FISH_ATLANTIC_COD, key: 'fish_atlantic_cod', name: 'Atlantic Cod', depth: 4, rarity: 'uncommon', gemValue: 64, xpValue: 24, description: 'Depth 4 cold-water continental shelf cod (2.50 kg – 22.00 kg). Unstackable trophy specimen.', colorPrimary: '#78716c', colorSecondary: '#292524', colorAccent: '#e7e5e4' },
-  { id: ITEM_IDS.FISH_PACIFIC_HALIBUT, key: 'fish_pacific_halibut', name: 'Pacific Halibut', depth: 4, rarity: 'rare', gemValue: 92, xpValue: 32, description: 'Depth 4 massive deep-shelf flatfish (6.00 kg – 85.00 kg). Unstackable trophy specimen.', colorPrimary: '#a16207', colorSecondary: '#451a03', colorAccent: '#fef3c7' },
-  { id: ITEM_IDS.FISH_SWORDFISH, key: 'fish_swordfish', name: 'Swordfish', depth: 4, rarity: 'rare', gemValue: 135, xpValue: 42, description: 'Depth 4 apex twilight billfish (25.00 kg – 180.0 kg). Unstackable trophy specimen.', colorPrimary: '#38bdf8', colorSecondary: '#1e293b', colorAccent: '#e0f2fe' },
-  { id: ITEM_IDS.FISH_OPAH, key: 'fish_opah', name: 'Opah (Moonfish)', depth: 4, rarity: 'epic', gemValue: 165, xpValue: 48, description: 'Depth 4 warm-blooded deep-pelagic moonfish (15.00 kg – 90.00 kg). Unstackable trophy specimen.', colorPrimary: '#fb7185', colorSecondary: '#881337', colorAccent: '#f8fafc' },
-  { id: ITEM_IDS.FISH_GIANT_OARFISH, key: 'fish_giant_oarfish', name: 'Giant Oarfish', depth: 4, rarity: 'epic', gemValue: 220, xpValue: 60, description: 'Depth 4 elusive crimson-crested mesopelagic ribbonfish (30.00 kg – 250.0 kg). Unstackable trophy specimen.', colorPrimary: '#cbd5e1', colorSecondary: '#475569', colorAccent: '#dc2626' },
-  { id: ITEM_IDS.FISH_SABLEFISH, key: 'fish_sablefish', name: 'Sablefish', depth: 5, rarity: 'rare', gemValue: 115, xpValue: 38, description: 'Depth 5 midnight-zone sablefish (1.50 kg – 12.00 kg). Unstackable trophy specimen.', colorPrimary: '#475569', colorSecondary: '#0f172a', colorAccent: '#94a3b8' },
-  { id: ITEM_IDS.FISH_FANGTOOTH, key: 'fish_fangtooth', name: 'Fangtooth', depth: 5, rarity: 'rare', gemValue: 145, xpValue: 45, description: 'Depth 5 armored bathypelagic ambush predator (120 g – 450 g). Unstackable trophy specimen.', colorPrimary: '#52525b', colorSecondary: '#18181b', colorAccent: '#fef08a' },
-  { id: ITEM_IDS.FISH_BLACK_SWALLOWER, key: 'fish_black_swallower', name: 'Black Swallower', depth: 5, rarity: 'epic', gemValue: 185, xpValue: 55, description: 'Depth 5 obsidian lightless-zone hunter (80 g – 380 g). Unstackable trophy specimen.', colorPrimary: '#312e81', colorSecondary: '#09090b', colorAccent: '#a78bfa' },
-  { id: ITEM_IDS.FISH_DEEP_SEA_ANGLERFISH, key: 'fish_deep_sea_anglerfish', name: 'Deep-Sea Anglerfish', depth: 5, rarity: 'epic', gemValue: 255, xpValue: 70, description: 'Depth 5 bioluminescent midnight stalker (500 g – 14.00 kg). Unstackable trophy specimen.', colorPrimary: '#4c1d95', colorSecondary: '#1e1b4b', colorAccent: '#38bdf8' },
-  { id: ITEM_IDS.FISH_BLOBFISH, key: 'fish_blobfish', name: 'Blobfish', depth: 6, rarity: 'rare', gemValue: 190, xpValue: 58, description: 'Depth 6 high-pressure hadal trench resident (400 g – 3.50 kg). Unstackable trophy specimen.', colorPrimary: '#f9a8d4', colorSecondary: '#9d174d', colorAccent: '#fdf2f8' },
-  { id: ITEM_IDS.FISH_VAMPIRE_SQUID, key: 'fish_vampire_squid', name: 'Vampire Squid', depth: 6, rarity: 'epic', gemValue: 260, xpValue: 74, description: 'Depth 6 bioluminescent crimson phylogenetic relic (300 g – 1.80 kg). Unstackable trophy specimen.', colorPrimary: '#be123c', colorSecondary: '#4c0519', colorAccent: '#67e8f9' },
-  { id: ITEM_IDS.FISH_FRILLED_SHARK, key: 'fish_frilled_shark', name: 'Frilled Shark', depth: 6, rarity: 'epic', gemValue: 350, xpValue: 92, description: 'Depth 6 prehistoric serpentine trench shark (12.00 kg – 60.00 kg). Unstackable trophy specimen.', colorPrimary: '#6b7280', colorSecondary: '#1f2937', colorAccent: '#f87171' },
-  { id: ITEM_IDS.FISH_COELACANTH, key: 'fish_coelacanth', name: 'Coelacanth', depth: 6, rarity: 'epic', gemValue: 480, xpValue: 120, description: 'Depth 6 legendary sapphire living fossil (28.00 kg – 95.00 kg). Unstackable trophy specimen.', colorPrimary: '#1d4ed8', colorSecondary: '#172554', colorAccent: '#93c5fd' },
+  // Pool 1: Shallow Water (depth 1 — 11 species: Common x4, Uncommon x3, Rare x2, Epic x1, Legendary x1)
+  { id: ITEM_IDS.FISH_BLUEGILL, key: 'fish_bluegill', name: 'Bluegill Sunfish', depth: 1, rarity: 'common', gemValue: 8, xpValue: 5, description: 'Shallow Water Common panfish (100 g – 900 g). Catch Chance: 12.5%.', colorPrimary: '#3b82f6', colorSecondary: '#1e3a8a', colorAccent: '#f97316' },
+  { id: ITEM_IDS.FISH_YELLOW_PERCH, key: 'fish_yellow_perch', name: 'Yellow Perch', depth: 1, rarity: 'common', gemValue: 10, xpValue: 6, description: 'Shallow Water Common banded perch (150 g – 1.40 kg). Catch Chance: 12.5%.', colorPrimary: '#eab308', colorSecondary: '#365314', colorAccent: '#ef4444' },
+  { id: ITEM_IDS.FISH_CREEK_CHUB, key: 'fish_creek_chub', name: 'Creek Chub', depth: 1, rarity: 'common', gemValue: 9, xpValue: 6, description: 'Shallow Water Common stream minnow (80 g – 650 g). Catch Chance: 12.5%.', colorPrimary: '#84cc16', colorSecondary: '#3f6212', colorAccent: '#fef08a' },
+  { id: ITEM_IDS.FISH_BROOK_SILVERSIDE, key: 'fish_brook_silverside', name: 'Brook Silverside', depth: 1, rarity: 'common', gemValue: 11, xpValue: 7, description: 'Shallow Water Common silver darter (60 g – 480 g). Catch Chance: 12.5%.', colorPrimary: '#cbd5e1', colorSecondary: '#475569', colorAccent: '#38bdf8' },
+  { id: ITEM_IDS.FISH_RAINBOW_TROUT, key: 'fish_rainbow_trout', name: 'Rainbow Trout', depth: 1, rarity: 'uncommon', gemValue: 22, xpValue: 12, description: 'Shallow Water Uncommon crimson-striped trout (400 g – 4.50 kg). Catch Chance: 10.0%.', colorPrimary: '#94a3b8', colorSecondary: '#334155', colorAccent: '#f472b6' },
+  { id: ITEM_IDS.FISH_SPOTTED_BASS, key: 'fish_spotted_bass', name: 'Spotted Bass', depth: 1, rarity: 'uncommon', gemValue: 24, xpValue: 13, description: 'Shallow Water Uncommon emerald-speckled bass (500 g – 3.80 kg). Catch Chance: 10.0%.', colorPrimary: '#22c55e', colorSecondary: '#14532d', colorAccent: '#bbf7d0' },
+  { id: ITEM_IDS.FISH_REDEAR_SUNFISH, key: 'fish_redear_sunfish', name: 'Redear Sunfish', depth: 1, rarity: 'uncommon', gemValue: 26, xpValue: 14, description: 'Shallow Water Uncommon shellcracker panfish (250 g – 2.20 kg). Catch Chance: 10.0%.', colorPrimary: '#f59e0b', colorSecondary: '#78350f', colorAccent: '#ef4444' },
+  { id: ITEM_IDS.FISH_NORTHERN_PIKE, key: 'fish_northern_pike', name: 'Northern Pike', depth: 1, rarity: 'rare', gemValue: 48, xpValue: 22, description: 'Shallow Water Rare ambush water-wolf (1.80 kg – 16.00 kg). Catch Chance: 7.5%.', colorPrimary: '#16a34a', colorSecondary: '#052e16', colorAccent: '#fde047' },
+  { id: ITEM_IDS.FISH_CHANNEL_CATFISH, key: 'fish_channel_catfish', name: 'Channel Catfish', depth: 1, rarity: 'rare', gemValue: 52, xpValue: 24, description: 'Shallow Water Rare whiskered bottom prowler (2.00 kg – 18.50 kg). Catch Chance: 7.5%.', colorPrimary: '#64748b', colorSecondary: '#1e293b', colorAccent: '#e2e8f0' },
+  { id: ITEM_IDS.FISH_GOLDEN_DORADO, key: 'fish_golden_dorado', name: 'Golden Dorado', depth: 1, rarity: 'epic', gemValue: 115, xpValue: 45, description: 'Shallow Water Epic river tiger gleaming like burnished gold (3.50 kg – 24.00 kg). Catch Chance: 3.5%.', colorPrimary: '#facc15', colorSecondary: '#a16207', colorAccent: '#fb923c' },
+  { id: ITEM_IDS.FISH_ARAPAIMA, key: 'fish_arapaima', name: 'Arapaima Gigas', depth: 1, rarity: 'legendary', gemValue: 260, xpValue: 85, description: 'Shallow Water Legendary armor-scaled freshwater colossus (15.00 kg – 140.0 kg). Catch Chance: 1.5%.', colorPrimary: '#dc2626', colorSecondary: '#3f3f46', colorAccent: '#fef08a' },
+
+  // Pool 2: Ocean Water (depth 2 — 9 species: Common x4, Uncommon x2, Rare x1, Epic x1, Legendary x1)
+  { id: ITEM_IDS.FISH_ATLANTIC_MACKEREL, key: 'fish_atlantic_mackerel', name: 'Atlantic Mackerel', depth: 2, rarity: 'common', gemValue: 18, xpValue: 10, description: 'Ocean Water Common pelagic shoal swimmer (250 g – 1.80 kg). Catch Chance: 12.5%.', colorPrimary: '#0ea5e9', colorSecondary: '#1e3a5f', colorAccent: '#e2e8f0' },
+  { id: ITEM_IDS.FISH_SILVER_HERRING, key: 'fish_silver_herring', name: 'Silver Herring', depth: 2, rarity: 'common', gemValue: 16, xpValue: 9, description: 'Ocean Water Common mirror-scaled coastal schooner (140 g – 950 g). Catch Chance: 12.5%.', colorPrimary: '#94a3b8', colorSecondary: '#1e293b', colorAccent: '#f8fafc' },
+  { id: ITEM_IDS.FISH_PACIFIC_SARDINE, key: 'fish_pacific_sardine', name: 'Pacific Sardine', depth: 2, rarity: 'common', gemValue: 17, xpValue: 9, description: 'Ocean Water Common turquoise-backed current runner (90 g – 620 g). Catch Chance: 12.5%.', colorPrimary: '#06b6d4', colorSecondary: '#164e63', colorAccent: '#cffafe' },
+  { id: ITEM_IDS.FISH_BLUERUNNER_JACK, key: 'fish_bluerunner_jack', name: 'Blue Runner Jack', depth: 2, rarity: 'common', gemValue: 20, xpValue: 11, description: 'Ocean Water Common swift cobalt reef jack (450 g – 3.20 kg). Catch Chance: 12.5%.', colorPrimary: '#2563eb', colorSecondary: '#172554', colorAccent: '#93c5fd' },
+  { id: ITEM_IDS.FISH_RED_SNAPPER, key: 'fish_red_snapper', name: 'Red Snapper', depth: 2, rarity: 'uncommon', gemValue: 38, xpValue: 18, description: 'Ocean Water Uncommon scarlet coastal reef snapper (1.20 kg – 9.50 kg). Catch Chance: 15.0%.', colorPrimary: '#ef4444', colorSecondary: '#991b1b', colorAccent: '#fecaca' },
+  { id: ITEM_IDS.FISH_MAHI_MAHI, key: 'fish_mahi_mahi', name: 'Mahi-Mahi', depth: 2, rarity: 'uncommon', gemValue: 44, xpValue: 20, description: 'Ocean Water Uncommon emerald-gold open-water acrobat (3.00 kg – 18.00 kg). Catch Chance: 15.0%.', colorPrimary: '#10b981', colorSecondary: '#047857', colorAccent: '#fde047' },
+  { id: ITEM_IDS.FISH_YELLOWFIN_TUNA, key: 'fish_yellowfin_tuna', name: 'Yellowfin Tuna', depth: 2, rarity: 'rare', gemValue: 82, xpValue: 32, description: 'Ocean Water Rare torpedo-shaped pelagic powerhouse (8.00 kg – 65.00 kg). Catch Chance: 15.0%.', colorPrimary: '#2563eb', colorSecondary: '#0f172a', colorAccent: '#facc15' },
+  { id: ITEM_IDS.FISH_SWORDFISH, key: 'fish_swordfish', name: 'Swordfish', depth: 2, rarity: 'epic', gemValue: 175, xpValue: 55, description: 'Ocean Water Epic broadbill gladiator of the open seas (25.00 kg – 180.0 kg). Catch Chance: 3.5%.', colorPrimary: '#38bdf8', colorSecondary: '#1e293b', colorAccent: '#e0f2fe' },
+  { id: ITEM_IDS.FISH_BLUE_MARLIN, key: 'fish_blue_marlin', name: 'Blue Marlin', depth: 2, rarity: 'legendary', gemValue: 360, xpValue: 105, description: 'Ocean Water Legendary sapphire-crowned sovereign of the pelagic currents (45.00 kg – 320.0 kg). Catch Chance: 1.5%.', colorPrimary: '#1d4ed8', colorSecondary: '#0f172a', colorAccent: '#fbbf24' },
+
+  // Pool 3: Darkdepth Water (depth 3 — 7 species: Common x2, Uncommon x2, Rare x1, Epic x1, Legendary x1)
+  { id: ITEM_IDS.FISH_SABLEFISH, key: 'fish_sablefish', name: 'Sablefish', depth: 3, rarity: 'common', gemValue: 45, xpValue: 22, description: 'Darkdepth Water Common midnight-trench black cod (1.50 kg – 12.00 kg). Catch Chance: 25.0%.', colorPrimary: '#475569', colorSecondary: '#0f172a', colorAccent: '#94a3b8' },
+  { id: ITEM_IDS.FISH_FANGTOOTH, key: 'fish_fangtooth', name: 'Fangtooth', depth: 3, rarity: 'common', gemValue: 50, xpValue: 24, description: 'Darkdepth Water Common armored bathypelagic predator (120 g – 450 g). Catch Chance: 25.0%.', colorPrimary: '#52525b', colorSecondary: '#18181b', colorAccent: '#fef08a' },
+  { id: ITEM_IDS.FISH_BLACK_SWALLOWER, key: 'fish_black_swallower', name: 'Black Swallower', depth: 3, rarity: 'uncommon', gemValue: 88, xpValue: 36, description: 'Darkdepth Water Uncommon obsidian lightless-zone hunter (80 g – 380 g). Catch Chance: 15.0%.', colorPrimary: '#312e81', colorSecondary: '#09090b', colorAccent: '#a78bfa' },
+  { id: ITEM_IDS.FISH_BLOBFISH, key: 'fish_blobfish', name: 'Blobfish', depth: 3, rarity: 'uncommon', gemValue: 95, xpValue: 38, description: 'Darkdepth Water Uncommon high-pressure trench dweller (400 g – 3.50 kg). Catch Chance: 15.0%.', colorPrimary: '#f9a8d4', colorSecondary: '#9d174d', colorAccent: '#fdf2f8' },
+  { id: ITEM_IDS.FISH_DEEP_SEA_ANGLERFISH, key: 'fish_deep_sea_anglerfish', name: 'Deep-Sea Anglerfish', depth: 3, rarity: 'rare', gemValue: 165, xpValue: 56, description: 'Darkdepth Water Rare bioluminescent abyssal stalker (500 g – 14.00 kg). Catch Chance: 15.0%.', colorPrimary: '#4c1d95', colorSecondary: '#1e1b4b', colorAccent: '#38bdf8' },
+  { id: ITEM_IDS.FISH_VAMPIRE_SQUID, key: 'fish_vampire_squid', name: 'Vampire Squid', depth: 3, rarity: 'epic', gemValue: 285, xpValue: 82, description: 'Darkdepth Water Epic velvet-crimson bioluminescent relic (300 g – 1.80 kg). Catch Chance: 3.5%.', colorPrimary: '#be123c', colorSecondary: '#4c0519', colorAccent: '#67e8f9' },
+  { id: ITEM_IDS.FISH_COELACANTH, key: 'fish_coelacanth', name: 'Coelacanth', depth: 3, rarity: 'legendary', gemValue: 520, xpValue: 135, description: 'Darkdepth Water Legendary sapphire-scaled living fossil of the abyssal chasm (28.00 kg – 95.00 kg). Catch Chance: 1.5%.', colorPrimary: '#1d4ed8', colorSecondary: '#172554', colorAccent: '#93c5fd' },
 ];
 
 for (const f of FISH_CATALOG_SEEDS) {
@@ -4231,7 +4641,7 @@ export const MATTERAGEN_UPGRADE_COSTS: Record<number, number> = {
 export type CoreTokenSource =
   | { kind: 'block_break' }
   | { kind: 'plow_soil' }
-  | { kind: 'soil_crop'; tier: 1 | 2 | 3 | 4 | 5 | 6 }
+  | { kind: 'soil_crop'; tier: number }
   | { kind: 'farmable_harvest'; tier: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 }
   | { kind: 'matteragen_harvest'; branchTier: 1 | 2 | 3 | 4 | 5; level: number }
   | { kind: 'atm_harvest' }
@@ -4252,9 +4662,9 @@ export function getCoreTokenSpawnChance(source: CoreTokenSource): number {
       raw = 0.0085; // 0.85%
       break;
     case 'soil_crop': {
-      // Tier 1 (Radish): 1.25% -> Tier 6 (Melon): 3.75% (+0.50% per tier)
-      const t = Math.max(1, Math.min(6, source.tier));
-      raw = 0.0125 + (t - 1) * 0.005;
+      // Tier 1 (Radish): 1.25% -> Tier 20 (Astral Ambrosia Fruit): 6.00%
+      const t = Math.max(1, Math.min(20, source.tier));
+      raw = 0.0125 + ((t - 1) / 19) * 0.0475;
       break;
     }
     case 'farmable_harvest': {
@@ -4293,143 +4703,6 @@ export function rollAtmGems(rng: () => number = Math.random): number {
   return ATM_MIN_GEMS + Math.floor(rng() * span);
 }
 
-
-export const GROWPIXEL_COLLECTION_IDS = {
-  blocks: [ITEM_IDS.GP_DIRT, ITEM_IDS.GP_ROCK, ITEM_IDS.GP_LAVA, ITEM_IDS.GP_CAVE_BACKGROUND, ITEM_IDS.GP_SAND, ITEM_IDS.GP_DOOR, ITEM_IDS.GP_GLASS_PANE, ITEM_IDS.GP_GRASS, ITEM_IDS.GP_LAVA_ROCK, ITEM_IDS.GP_SIGN, ITEM_IDS.GP_WOOD_BLOCK, ITEM_IDS.GP_BRICKS, ITEM_IDS.GP_CRAPPY_SIGN, ITEM_IDS.GP_DAISY, ITEM_IDS.GP_MUSHROOM, ITEM_IDS.GP_ROSE, ITEM_IDS.GP_WHEAT, ITEM_IDS.GP_WOODEN_PLATFORM, ITEM_IDS.GP_BLACK_BLOCK, ITEM_IDS.GP_BROWN_BLOCK, ITEM_IDS.GP_GREY_BLOCK, ITEM_IDS.GP_RED_BLOCK, ITEM_IDS.GP_AQUA_BLOCK, ITEM_IDS.GP_GREEN_BLOCK, ITEM_IDS.GP_WHITE_BLOCK, ITEM_IDS.GP_WINDOW, ITEM_IDS.GP_YELLOW_BLOCK, ITEM_IDS.GP_GLASS_BLOCK, ITEM_IDS.GP_TOILET, ITEM_IDS.GP_RED_BRICKS, ITEM_IDS.GP_DEATH_SPIKES, ITEM_IDS.GP_DUNGEON_DOOR, ITEM_IDS.GP_BUSH, ITEM_IDS.GP_HEDGE, ITEM_IDS.GP_ORANGE_BLOCK, ITEM_IDS.GP_BLUE_BLOCK, ITEM_IDS.GP_POPPY, ITEM_IDS.GP_WOODEN_BACKGROUND, ITEM_IDS.GP_ROCK_BACKGROUND, ITEM_IDS.GP_POINTY_SIGN, ITEM_IDS.GP_DANGER_SIGN, ITEM_IDS.GP_BLUEBERRY],
-  seeds: [] as readonly number[],
-} as const;
-
-export interface SpliceRecipe {
-  seedA: number;
-  seedB: number;
-  resultSeedId: number;
-  branch?: BiomeBranch;
-}
-
-// Splicing system removed: only Crop Seeds and Farmable Seeds exist, with no splice recipes.
-export const SPLICE_RECIPES: SpliceRecipe[] = [];
-
-export type FurnaceCategory = 'smelting' | 'gear' | 'culinary';
-
-export interface FurnaceRecipe {
-  id: string;
-  category: FurnaceCategory;
-  name: string;
-  description: string;
-  inputs: { itemId: number; qty: number }[];
-  fuelQty: number; // Coal Fuel required
-  outputItemId: number;
-  outputQty: number;
-  durationMs: number;
-}
-
-export const FURNACE_RECIPES: FurnaceRecipe[] = [
-  {
-    id: 'smelt_copper',
-    category: 'smelting',
-    name: 'Smelt Copper Ingot',
-    description: 'Refine Copper Fragments into a Copper Ingot.',
-    inputs: [{ itemId: ITEM_IDS.COPPER_FRAGMENT, qty: 3 }],
-    fuelQty: 1,
-    outputItemId: ITEM_IDS.COPPER_INGOT,
-    outputQty: 1,
-    durationMs: 4000,
-  },
-  {
-    id: 'smelt_iron',
-    category: 'smelting',
-    name: 'Smelt Refined Iron Ingot',
-    description: 'Refine Iron Fragments into a structural Iron Ingot.',
-    inputs: [{ itemId: ITEM_IDS.IRON_FRAGMENT, qty: 3 }],
-    fuelQty: 1,
-    outputItemId: ITEM_IDS.IRON_INGOT,
-    outputQty: 1,
-    durationMs: 5000,
-  },
-  {
-    id: 'smelt_crystal',
-    category: 'smelting',
-    name: 'Smelt Crystal Ingot',
-    description: 'Fuse luminous Crystal Fragments into a Crystal Ingot.',
-    inputs: [{ itemId: ITEM_IDS.CRYSTAL_FRAGMENT, qty: 3 }],
-    fuelQty: 2,
-    outputItemId: ITEM_IDS.CRYSTAL_INGOT,
-    outputQty: 1,
-    durationMs: 7000,
-  },
-  {
-    id: 'smelt_obsidian',
-    category: 'smelting',
-    name: 'Forge Obsidian Ingot',
-    description: 'Temper volcanic Obsidian Fragments into an Obsidian Ingot.',
-    inputs: [{ itemId: ITEM_IDS.OBSIDIAN_FRAGMENT, qty: 3 }],
-    fuelQty: 2,
-    outputItemId: ITEM_IDS.OBSIDIAN_INGOT,
-    outputQty: 1,
-    durationMs: 9000,
-  },
-  {
-    id: 'craft_bounce_pad',
-    category: 'gear',
-    name: 'Assemble Bounce Pad (×2)',
-    description: 'High-impulse spring pad for parkour worlds.',
-    inputs: [
-      { itemId: ITEM_IDS.COPPER_INGOT, qty: 2 },
-      { itemId: ITEM_IDS.GP_WOOD_BLOCK, qty: 2 },
-    ],
-    fuelQty: 1,
-    outputItemId: ITEM_IDS.BOUNCE_PAD,
-    outputQty: 2,
-    durationMs: 4000,
-  },
-];
-
-export const RETIRED_ITEM_IDS: ReadonlySet<number> = new Set<number>([
-  101, // WORLD_LOCK
-  102, // SMALL_LOCK (Builder Area Lock)
-  121, // BFG_COLLECTOR
-  122, // EXCHANGE_TERMINAL
-  123, // MINING_SCROLL
-  150, // MICRO_SHARE_LOCK
-  151, // SMALL_SHARE_LOCK
-  152, // COVER_SHARE_LOCK
-  220, // FISH_MINNOW (legacy)
-  221, // FISH_CARP (legacy)
-  222, // FISH_GLACIER_TROUT (legacy)
-  223, // FISH_SLIMEFIN (legacy)
-  224, // STARTER_BAIT (legacy)
-  230, // BUFF_GLACIER_FILLET
-  231, // BUFF_MINER_CHOWDER
-  232, // BUFF_LUCK_BROTH
-  // All 40 retired legacy Farmablocks (900..939) & 40 legacy Seeds (950..989)
-  ...Array.from({ length: 40 }, (_, i) => 900 + i),
-  ...Array.from({ length: 40 }, (_, i) => 950 + i),
-]);
-
-export type StoreSection = 'locks' | 'blocks' | 'seeds' | 'wearables' | 'tools';
-
-export interface GemStoreRandomPoolEntry {
-  itemId: number;
-  minQty: number;
-  maxQty: number;
-  weight?: number;
-}
-
-export interface GemStoreRandomPool {
-  rolls: number;
-  entries: GemStoreRandomPoolEntry[];
-}
-
-export interface GemStoreListing {
-  id: string;
-  section: StoreSection;
-  name: string;
-  description: string;
-  iconItemId: number;
-  gemPrice: number;
-  grants: { itemId: number; qty: number }[];
-  randomPool?: GemStoreRandomPool;
-}
 
 /**
  * Performs weighted sampling without replacement from a GemStoreRandomPool so each
@@ -4473,539 +4746,6 @@ export function rollStoreRandomPool(
   return picked;
 }
 
-export const GEM_STORE_LISTINGS: GemStoreListing[] = [
-  {
-    id: 'store_seed_pot',
-    section: 'seeds',
-    name: 'Seed Pot / Growbox',
-    description: 'Specialized terracotta planter required to plant any farmable seed. Holds 1 seed at a time.',
-    iconItemId: ITEM_IDS.SEED_POT,
-    gemPrice: 500,
-    grants: [
-      { itemId: ITEM_IDS.SEED_POT, qty: 1 },
-    ],
-  },
-  {
-    id: 'store_seed_pot_bundle',
-    section: 'seeds',
-    name: 'Seed Pot 5-Pack Bundle',
-    description: 'Bulk bundle of 5 Seed Pots for expanding your personal farm groves.',
-    iconItemId: ITEM_IDS.SEED_POT,
-    gemPrice: 2500,
-    grants: [
-      { itemId: ITEM_IDS.SEED_POT, qty: 5 },
-    ],
-  },
-  {
-    id: 'store_matteragen_botanical',
-    section: 'blocks',
-    name: 'Botanical Matteragen Engine',
-    description: 'Tier 1 generator yielding Botanical farmables every 10 min. Upgradeable Lv.1-5. (World cap: 20 engines total)',
-    iconItemId: ITEM_IDS.MATTERAGEN_BOTANICAL,
-    gemPrice: 1000,
-    grants: [
-      { itemId: ITEM_IDS.MATTERAGEN_BOTANICAL, qty: 1 },
-    ],
-  },
-  {
-    id: 'store_matteragen_geomineral',
-    section: 'blocks',
-    name: 'Geomineral Matteragen Engine',
-    description: 'Tier 2 generator yielding Geomineral farmables every 30 min. Upgradeable Lv.1-5. (World cap: 20 engines total)',
-    iconItemId: ITEM_IDS.MATTERAGEN_GEOMINERAL,
-    gemPrice: 2500,
-    grants: [
-      { itemId: ITEM_IDS.MATTERAGEN_GEOMINERAL, qty: 1 },
-    ],
-  },
-  {
-    id: 'store_matteragen_luminescent',
-    section: 'blocks',
-    name: 'Luminescent Matteragen Engine',
-    description: 'Tier 3 generator yielding Luminescent farmables every 1h. Upgradeable Lv.1-5. (World cap: 20 engines total)',
-    iconItemId: ITEM_IDS.MATTERAGEN_LUMINESCENT,
-    gemPrice: 5000,
-    grants: [
-      { itemId: ITEM_IDS.MATTERAGEN_LUMINESCENT, qty: 1 },
-    ],
-  },
-  {
-    id: 'store_matteragen_arcane',
-    section: 'blocks',
-    name: 'Arcane Matteragen Engine',
-    description: 'Tier 4 generator yielding Arcane farmables every 2h. Upgradeable Lv.1-5. (World cap: 20 engines total)',
-    iconItemId: ITEM_IDS.MATTERAGEN_ARCANE,
-    gemPrice: 10000,
-    grants: [
-      { itemId: ITEM_IDS.MATTERAGEN_ARCANE, qty: 1 },
-    ],
-  },
-  {
-    id: 'store_matteragen_cosmic',
-    section: 'blocks',
-    name: 'Cosmic Matteragen Engine',
-    description: 'Tier 5 generator yielding Cosmic farmables every 5h. Upgradeable Lv.1-5. (World cap: 20 engines total)',
-    iconItemId: ITEM_IDS.MATTERAGEN_COSMIC,
-    gemPrice: 20000,
-    grants: [
-      { itemId: ITEM_IDS.MATTERAGEN_COSMIC, qty: 1 },
-    ],
-  },
-  {
-    id: 'store_atm_machine',
-    section: 'blocks',
-    name: 'ATM Machine',
-    description: 'Generates 5–125 Gems directly at random 30m–1.5h intervals. Punch when ready to collect.',
-    iconItemId: ITEM_IDS.ATM_MACHINE,
-    gemPrice: 10000,
-    grants: [
-      { itemId: ITEM_IDS.ATM_MACHINE, qty: 1 },
-    ],
-  },
-  {
-    id: 'store_display_block',
-    section: 'blocks',
-    name: 'Display Block',
-    description: 'Crystalline glass showcase cube. Owner stores 1 item inside for everyone in the world to view.',
-    iconItemId: ITEM_IDS.DISPLAY_BLOCK,
-    gemPrice: 750,
-    grants: [
-      { itemId: ITEM_IDS.DISPLAY_BLOCK, qty: 1 },
-    ],
-  },
-  {
-    id: 'store_guestbook',
-    section: 'blocks',
-    name: 'Guestbook',
-    description: 'Walkable background message board where visitors can leave notes and owners can edit or wipe.',
-    iconItemId: ITEM_IDS.GUESTBOOK,
-    gemPrice: 600,
-    grants: [
-      { itemId: ITEM_IDS.GUESTBOOK, qty: 1 },
-    ],
-  },
-  {
-    id: 'store_scenic_modulator',
-    section: 'blocks',
-    name: 'Scenic Modulator',
-    description: 'Unique owned-world scenery array (max 1 per world). Consumes Shifter Orbs to transform world backdrop visuals.',
-    iconItemId: ITEM_IDS.SCENIC_MODULATOR,
-    gemPrice: 3500,
-    grants: [
-      { itemId: ITEM_IDS.SCENIC_MODULATOR, qty: 1 },
-    ],
-  },
-  {
-    id: 'store_shifter_orb_baseline',
-    section: 'blocks',
-    name: 'Shifter Orb: Baseline',
-    description: 'Consumable Scenic Modulator orb. Restores the world background to the default Baseline sky & biome view.',
-    iconItemId: ITEM_IDS.SHIFTER_ORB_BASELINE,
-    gemPrice: 250,
-    grants: [
-      { itemId: ITEM_IDS.SHIFTER_ORB_BASELINE, qty: 1 },
-    ],
-  },
-  {
-    id: 'store_shifter_orb_deep_space',
-    section: 'blocks',
-    name: 'Shifter Orb: Deep Space Station',
-    description: 'Consumable Scenic Modulator orb. Frames the sky from inside a glass dome Mega Space Station with galaxies beyond.',
-    iconItemId: ITEM_IDS.SHIFTER_ORB_DEEP_SPACE,
-    gemPrice: 750,
-    grants: [
-      { itemId: ITEM_IDS.SHIFTER_ORB_DEEP_SPACE, qty: 1 },
-    ],
-  },
-  {
-    id: 'store_shifter_orb_asteroid_rain',
-    section: 'blocks',
-    name: 'Shifter Orb: Apocalyptic Asteroid Rain',
-    description: 'Consumable Scenic Modulator orb. Ignites the sky in flames with animated meteors raining across the atmosphere.',
-    iconItemId: ITEM_IDS.SHIFTER_ORB_ASTEROID_RAIN,
-    gemPrice: 900,
-    grants: [
-      { itemId: ITEM_IDS.SHIFTER_ORB_ASTEROID_RAIN, qty: 1 },
-    ],
-  },
-  {
-    id: 'store_shifter_orb_event_horizon',
-    section: 'blocks',
-    name: 'Shifter Orb: Event Horizon',
-    description: 'Consumable Scenic Modulator orb. Locks the world in tight orbit around a gargantuan Supermassive Black Hole.',
-    iconItemId: ITEM_IDS.SHIFTER_ORB_EVENT_HORIZON,
-    gemPrice: 1250,
-    grants: [
-      { itemId: ITEM_IDS.SHIFTER_ORB_EVENT_HORIZON, qty: 1 },
-    ],
-  },
-  {
-    id: 'store_builders_mix',
-    section: 'blocks',
-    name: 'Builders Mix Pack',
-    description: '10 Wooden Platforms (pass-through from underneath), 10 Bricks, 10 Wood Blocks, and 10 Glass Panes.',
-    iconItemId: ITEM_IDS.GP_WOODEN_PLATFORM,
-    gemPrice: 120,
-    grants: [
-      { itemId: ITEM_IDS.GP_WOODEN_PLATFORM, qty: 10 },
-      { itemId: ITEM_IDS.GP_BRICKS, qty: 10 },
-      { itemId: ITEM_IDS.GP_WOOD_BLOCK, qty: 10 },
-      { itemId: ITEM_IDS.GP_GLASS_PANE, qty: 10 },
-    ],
-  },
-  {
-    id: 'store_colour_splatter',
-    section: 'blocks',
-    name: 'Colour Splatter Paint Pack',
-    description: '5 Black, 5 Brown, 5 Grey, 5 Red, and 5 Aqua blocks (total 25 colored blocks).',
-    iconItemId: ITEM_IDS.GP_RED_BLOCK,
-    gemPrice: 60,
-    grants: [
-      { itemId: ITEM_IDS.GP_BLACK_BLOCK, qty: 5 },
-      { itemId: ITEM_IDS.GP_BROWN_BLOCK, qty: 5 },
-      { itemId: ITEM_IDS.GP_GREY_BLOCK, qty: 5 },
-      { itemId: ITEM_IDS.GP_RED_BLOCK, qty: 5 },
-      { itemId: ITEM_IDS.GP_AQUA_BLOCK, qty: 5 },
-    ],
-  },
-  {
-    id: 'store_architect_support',
-    section: 'blocks',
-    name: 'Architect Support Bundle',
-    description: '30 design blocks: 10 Bricks, 10 Glass Panes, 5 Windows, and 5 Wood Blocks.',
-    iconItemId: ITEM_IDS.GP_BRICKS,
-    gemPrice: 45,
-    grants: [
-      { itemId: ITEM_IDS.GP_BRICKS, qty: 10 },
-      { itemId: ITEM_IDS.GP_GLASS_PANE, qty: 10 },
-      { itemId: ITEM_IDS.GP_WINDOW, qty: 5 },
-      { itemId: ITEM_IDS.GP_WOOD_BLOCK, qty: 5 },
-    ],
-  },
-  {
-    id: 'store_natural_resources',
-    section: 'blocks',
-    name: 'World Default Natural Resources',
-    description: '15 of each world default block: Desert Sand, Red Sandstone, Frost Snow, and Cave Limestone.',
-    iconItemId: ITEM_IDS.DESERT_SAND,
-    gemPrice: 55,
-    grants: [
-      { itemId: ITEM_IDS.DESERT_SAND, qty: 15 },
-      { itemId: ITEM_IDS.RED_SANDSTONE, qty: 15 },
-      { itemId: ITEM_IDS.FROST_SNOW, qty: 15 },
-      { itemId: ITEM_IDS.CAVE_LIMESTONE, qty: 15 },
-    ],
-  },
-  {
-    id: 'store_scifi_infusion_hull',
-    section: 'blocks',
-    name: 'Sci-fi Infusion Station Hull Pack',
-    description: 'Core: 5 Orbital Hull, 5 Bulkhead Wall, 2 Airlock Doors + 4 random orbital hull, wall, decking, prop & hazard drops.',
-    iconItemId: ITEM_IDS.SCIFI_ORBITAL_HULL,
-    gemPrice: 85,
-    grants: [
-      { itemId: ITEM_IDS.SCIFI_ORBITAL_HULL, qty: 5 },
-      { itemId: ITEM_IDS.SCIFI_BULKHEAD_BG, qty: 5 },
-      { itemId: ITEM_IDS.SCIFI_AIRLOCK_DOOR, qty: 2 },
-    ],
-    randomPool: {
-      rolls: 4,
-      entries: [
-        { itemId: ITEM_IDS.SCIFI_AEGIS_ARMOR, minQty: 5, maxQty: 10, weight: 12 },
-        { itemId: ITEM_IDS.SCIFI_AMBER_PLATING, minQty: 5, maxQty: 10, weight: 12 },
-        { itemId: ITEM_IDS.SCIFI_CARBON_LATTICE, minQty: 5, maxQty: 10, weight: 12 },
-        { itemId: ITEM_IDS.SCIFI_SUPPLY_CRATE, minQty: 3, maxQty: 6, weight: 10 },
-        { itemId: ITEM_IDS.SCIFI_RIBBING_BG, minQty: 5, maxQty: 10, weight: 12 },
-        { itemId: ITEM_IDS.SCIFI_AMBER_BAY_BG, minQty: 5, maxQty: 10, weight: 11 },
-        { itemId: ITEM_IDS.SCIFI_GRATE_BG, minQty: 5, maxQty: 10, weight: 11 },
-        { itemId: ITEM_IDS.SCIFI_GRATE_DECK, minQty: 3, maxQty: 5, weight: 10 },
-        { itemId: ITEM_IDS.SCIFI_BEACON_LAMP, minQty: 1, maxQty: 2, weight: 8 },
-        { itemId: ITEM_IDS.SCIFI_COMM_ANTENNA, minQty: 1, maxQty: 2, weight: 8 },
-        { itemId: ITEM_IDS.SCIFI_HAZARD_SIGN, minQty: 1, maxQty: 2, weight: 8 },
-      ],
-    },
-  },
-  {
-    id: 'store_scifi_infusion_command',
-    section: 'blocks',
-    name: 'Sci-fi Infusion Command Pack',
-    description: 'Core: 5 Cryo-Core Panels, 5 Starfield Walls, 3 Holo-Catwalks + 4 random conduit, reactor, lab prop, mag-rail & sign drops.',
-    iconItemId: ITEM_IDS.SCIFI_CRYO_PANEL,
-    gemPrice: 110,
-    grants: [
-      { itemId: ITEM_IDS.SCIFI_CRYO_PANEL, qty: 5 },
-      { itemId: ITEM_IDS.SCIFI_STARFIELD_BG, qty: 5 },
-      { itemId: ITEM_IDS.SCIFI_HOLO_CATWALK, qty: 3 },
-    ],
-    randomPool: {
-      rolls: 4,
-      entries: [
-        { itemId: ITEM_IDS.SCIFI_PULSE_CONDUIT, minQty: 5, maxQty: 10, weight: 12 },
-        { itemId: ITEM_IDS.SCIFI_REACTOR_CUBE, minQty: 3, maxQty: 6, weight: 10 },
-        { itemId: ITEM_IDS.SCIFI_CIRCUIT_BG, minQty: 5, maxQty: 10, weight: 12 },
-        { itemId: ITEM_IDS.SCIFI_COOLANT_BG, minQty: 5, maxQty: 10, weight: 12 },
-        { itemId: ITEM_IDS.SCIFI_HOLO_PROJECTOR, minQty: 1, maxQty: 2, weight: 9 },
-        { itemId: ITEM_IDS.SCIFI_RELAY_CONSOLE, minQty: 1, maxQty: 2, weight: 9 },
-        { itemId: ITEM_IDS.SCIFI_STASIS_POD, minQty: 1, maxQty: 2, weight: 9 },
-        { itemId: ITEM_IDS.SCIFI_MAGRAIL_BRIDGE, minQty: 3, maxQty: 5, weight: 10 },
-        { itemId: ITEM_IDS.SCIFI_HOLO_SIGN, minQty: 1, maxQty: 2, weight: 8 },
-        { itemId: ITEM_IDS.SCIFI_WAYFINDER_SIGN, minQty: 1, maxQty: 2, weight: 8 },
-      ],
-    },
-  },
-  {
-    id: 'store_explorer_set',
-    section: 'wearables',
-    name: 'Explorer Ranger Hat & Visor',
-    description: 'Equip this expedition hat and crystal sight visor in your profile wardrobe.',
-    iconItemId: ITEM_IDS.WEAR_EXPLORER_HAT,
-    gemPrice: 90,
-    grants: [
-      { itemId: ITEM_IDS.WEAR_EXPLORER_HAT, qty: 1 },
-      { itemId: ITEM_IDS.WEAR_CYBER_VISOR, qty: 1 },
-    ],
-  },
-  {
-    id: 'store_monarch_set',
-    section: 'wearables',
-    name: 'Sunforged Monarch Crown & Wings',
-    description: 'Prestigious royal crown and aether feather wings.',
-    iconItemId: ITEM_IDS.WEAR_SKY_WINGS,
-    gemPrice: 220,
-    grants: [
-      { itemId: ITEM_IDS.WEAR_GOLD_CROWN, qty: 1 },
-      { itemId: ITEM_IDS.WEAR_SKY_WINGS, qty: 1 },
-    ],
-  },
-  {
-    id: 'store_astro_set',
-    section: 'wearables',
-    name: 'Full Astronaut EVA Suit Set',
-    description: 'Complete 5-piece Spacesuit wardrobe: Space Helmet, Astro Suit, Astro Pants, Astro Boots & Lifesup Backpack.',
-    iconItemId: ITEM_IDS.WEAR_SPACE_HELMET,
-    gemPrice: 380,
-    grants: [
-      { itemId: ITEM_IDS.WEAR_SPACE_HELMET, qty: 1 },
-      { itemId: ITEM_IDS.WEAR_ASTRO_SUIT, qty: 1 },
-      { itemId: ITEM_IDS.WEAR_ASTRO_PANTS, qty: 1 },
-      { itemId: ITEM_IDS.WEAR_ASTRO_BOOTS, qty: 1 },
-      { itemId: ITEM_IDS.WEAR_LIFESUP_BACKPACK, qty: 1 },
-    ],
-  },
-  {
-    id: 'store_dragon_bone_wings',
-    section: 'wearables',
-    name: 'Dragon Bone Wings',
-    description: 'Skeletal drake back wings that flap rhythmically behind your torso in flight and rest.',
-    iconItemId: ITEM_IDS.WEAR_DRAGON_BONE_WINGS,
-    gemPrice: 210,
-    grants: [
-      { itemId: ITEM_IDS.WEAR_DRAGON_BONE_WINGS, qty: 1 },
-    ],
-  },
-  {
-    id: 'store_angel_wings',
-    section: 'wearables',
-    name: 'Angel Wings',
-    description: 'Celestial seraphim back wings with alabaster feather tiers and golden halo shoulder mounts.',
-    iconItemId: ITEM_IDS.WEAR_ANGEL_WINGS,
-    gemPrice: 220,
-    grants: [
-      { itemId: ITEM_IDS.WEAR_ANGEL_WINGS, qty: 1 },
-    ],
-  },
-  {
-    id: 'store_demonic_wings',
-    section: 'wearables',
-    name: 'Devil Wings',
-    description: 'Crimson and dark obsidian devil bat wings that spread wide across 5 animated wingspan stages.',
-    iconItemId: ITEM_IDS.WEAR_DEMONIC_WINGS,
-    gemPrice: 230,
-    grants: [
-      { itemId: ITEM_IDS.WEAR_DEMONIC_WINGS, qty: 1 },
-    ],
-  },
-  {
-    id: 'store_legendary_stellar_wings',
-    section: 'wearables',
-    name: 'Legendary Stellar Wings',
-    description: 'Mythic astral nebula wings inlaid with golden constellation nodes and starlight pinions.',
-    iconItemId: ITEM_IDS.WEAR_LEGENDARY_STELLAR_WINGS,
-    gemPrice: 320,
-    grants: [
-      { itemId: ITEM_IDS.WEAR_LEGENDARY_STELLAR_WINGS, qty: 1 },
-    ],
-  },
-  // 12 Depth-Tiered Fishing Baits & Lures (5-Packs in Tools / Tackle)
-  ...BAIT_CATALOG_SEEDS.map((b) => ({
-    id: `store_${b.key}`,
-    section: 'tools' as StoreSection,
-    name: `${b.name} (5×)`,
-    description: `Depth ${b.depth} ${b.pairRank === 2 ? 'Upgraded Lure' : 'Standard Bait'} pack (5 uses). ${b.description}`,
-    iconItemId: b.id,
-    gemPrice: b.gemPrice * 5,
-    grants: [{ itemId: b.id, qty: 5 }],
-  })),
-];
-
-export type PlayerStatKey =
-  | 'blocksBroken'
-  | 'blocksPlaced'
-  | 'treesHarvested'
-  | 'seedsSpliced'
-  | 'storePurchases'
-  | 'vendingTrades'
-  | 'locksPlaced'
-  | 'friendsAdded'
-  | 'oresMined'
-  | 'fishCaught'
-  | 'itemsSmelted'
-  | 'exchangeTrades';
-
-export interface AchievementDefinition {
-  id: string;
-  name: string;
-  description: string;
-  category: string;
-  statKey: PlayerStatKey;
-  target: number;
-  gemReward: number;
-  xpReward: number;
-}
-
-export const ACHIEVEMENTS: AchievementDefinition[] = [
-  {
-    id: 'ach_first_break',
-    name: 'Groundbreaker',
-    description: 'Break 5 blocks across any world.',
-    category: 'Mining',
-    statKey: 'blocksBroken',
-    target: 5,
-    gemReward: 25,
-    xpReward: 20,
-  },
-  {
-    id: 'ach_deep_miner',
-    name: 'Deep Delver',
-    description: 'Break 40 blocks while mining resources.',
-    category: 'Mining',
-    statKey: 'blocksBroken',
-    target: 40,
-    gemReward: 80,
-    xpReward: 60,
-  },
-  {
-    id: 'ach_builder',
-    name: 'World Architect',
-    description: 'Place 10 blocks or background walls.',
-    category: 'Building',
-    statKey: 'blocksPlaced',
-    target: 10,
-    gemReward: 30,
-    xpReward: 25,
-  },
-  {
-    id: 'ach_harvester',
-    name: 'Grove Harvester',
-    description: 'Harvest 3 mature trees grown from seeds.',
-    category: 'Farming',
-    statKey: 'treesHarvested',
-    target: 3,
-    gemReward: 45,
-    xpReward: 35,
-  },
-  {
-    id: 'ach_splicer',
-    name: 'Botanical Alchemist',
-    description: 'Splice 1 hybrid seed combination.',
-    category: 'Discovery',
-    statKey: 'seedsSpliced',
-    target: 1,
-    gemReward: 50,
-    xpReward: 40,
-  },
-  {
-    id: 'ach_landlord',
-    name: 'Sovereign Claim',
-    description: 'Place a Share Lock in a world you own.',
-    category: 'Ownership',
-    statKey: 'locksPlaced',
-    target: 1,
-    gemReward: 60,
-    xpReward: 50,
-  },
-  {
-    id: 'ach_patron',
-    name: 'Gem Store Patron',
-    description: 'Complete 1 purchase in the Gem Store.',
-    category: 'Economy',
-    statKey: 'storePurchases',
-    target: 1,
-    gemReward: 35,
-    xpReward: 30,
-  },
-  {
-    id: 'ach_merchant',
-    name: 'Vending Merchant',
-    description: 'Complete 1 trade at a Personal Vending Machine.',
-    category: 'Economy',
-    statKey: 'vendingTrades',
-    target: 1,
-    gemReward: 60,
-    xpReward: 50,
-  },
-  {
-    id: 'ach_social',
-    name: 'Friendly Neighbor',
-    description: 'Add 1 player to your Friend List.',
-    category: 'Social',
-    statKey: 'friendsAdded',
-    target: 1,
-    gemReward: 40,
-    xpReward: 30,
-  },
-  {
-    id: 'ach_shaft_miner',
-    name: 'Shaft Prospector',
-    description: 'Mine 10 ore veins inside a Mining Shaft.',
-    category: 'Mining',
-    statKey: 'oresMined',
-    target: 10,
-    gemReward: 50,
-    xpReward: 45,
-  },
-  {
-    id: 'ach_angler',
-    name: 'Depth Angler',
-    description: 'Catch 3 fish from dynamic Water or Acid pools.',
-    category: 'Fishing',
-    statKey: 'fishCaught',
-    target: 3,
-    gemReward: 45,
-    xpReward: 40,
-  },
-  {
-    id: 'ach_smelter',
-    name: 'Master Smelter',
-    description: 'Smelt or cook 3 recipes in a Stone Furnace.',
-    category: 'Crafting',
-    statKey: 'itemsSmelted',
-    target: 3,
-    gemReward: 50,
-    xpReward: 45,
-  },
-  {
-    id: 'ach_exchanger',
-    name: 'Global Broker',
-    description: 'Complete 1 trade on the World-Lock Global Exchange.',
-    category: 'Economy',
-    statKey: 'exchangeTrades',
-    target: 1,
-    gemReward: 65,
-    xpReward: 55,
-  },
-];
-
 export function getItemDef(id: number): ItemDefinition | undefined {
   return CATALOG[id];
 }
@@ -5018,65 +4758,6 @@ export function isForegroundSolid(id: number): boolean {
 export function isForegroundPlatform(id: number): boolean {
   const def = CATALOG[id];
   return def ? def.collision === 'platform' : false;
-}
-
-export const SCENERY_THEME_SPECS: SceneryThemeSpec[] = [
-  {
-    theme: 'baseline',
-    orbItemId: ITEM_IDS.SHIFTER_ORB_BASELINE,
-    name: 'Baseline',
-    shortLabel: 'Baseline',
-    description: 'Default system-generated biome sky and mountain horizon.',
-    accentHex: '#38bdf8',
-    secondaryHex: '#7dd3fc',
-  },
-  {
-    theme: 'deep_space_station',
-    orbItemId: ITEM_IDS.SHIFTER_ORB_DEEP_SPACE,
-    name: 'Deep Space Observational Station',
-    shortLabel: 'Space Dome',
-    description: 'View from inside a glass-dome Mega Space Station overlooking starfields and glowing galaxies.',
-    accentHex: '#67e8f9',
-    secondaryHex: '#818cf8',
-  },
-  {
-    theme: 'apocalyptic_asteroid_rain',
-    orbItemId: ITEM_IDS.SHIFTER_ORB_ASTEROID_RAIN,
-    name: 'Apocalyptic Asteroid Rain',
-    shortLabel: 'Asteroid Rain',
-    description: 'Scorched sky in flames with animated meteors streaking downward like burning rain.',
-    accentHex: '#f97316',
-    secondaryHex: '#fde047',
-  },
-  {
-    theme: 'event_horizon',
-    orbItemId: ITEM_IDS.SHIFTER_ORB_EVENT_HORIZON,
-    name: 'Event Horizon',
-    shortLabel: 'Black Hole',
-    description: 'Close orbital lock around a gargantuan Supermassive Black Hole and its lensed accretion disk.',
-    accentHex: '#c084fc',
-    secondaryHex: '#fb923c',
-  },
-];
-
-export const SHIFTER_ORB_THEME_MAP: Record<number, WorldSceneryTheme> = {
-  [ITEM_IDS.SHIFTER_ORB_BASELINE]: 'baseline',
-  [ITEM_IDS.SHIFTER_ORB_DEEP_SPACE]: 'deep_space_station',
-  [ITEM_IDS.SHIFTER_ORB_ASTEROID_RAIN]: 'apocalyptic_asteroid_rain',
-  [ITEM_IDS.SHIFTER_ORB_EVENT_HORIZON]: 'event_horizon',
-};
-
-export function isShifterOrbItem(itemId: number): boolean {
-  return Object.prototype.hasOwnProperty.call(SHIFTER_ORB_THEME_MAP, itemId);
-}
-
-export function getSceneryThemeForOrb(itemId: number): WorldSceneryTheme | null {
-  return SHIFTER_ORB_THEME_MAP[itemId] ?? null;
-}
-
-export function getSceneryThemeSpec(theme?: WorldSceneryTheme | null): SceneryThemeSpec {
-  const normalized = theme && SCENERY_THEME_SPECS.some((s) => s.theme === theme) ? theme : 'baseline';
-  return SCENERY_THEME_SPECS.find((s) => s.theme === normalized) ?? SCENERY_THEME_SPECS[0];
 }
 
 export function validateCatalogReferences(): { valid: boolean; warnings: string[] } {
@@ -5111,7 +4792,7 @@ export function validateCatalogReferences(): { valid: boolean; warnings: string[
     }
   }
 
-  // 2. Validate Furnace Recipes (remove entire recipe if any input or output is missing)
+  // 2. Validate Furnace & Ore Crusher Recipes (remove entire recipe if any input or output is missing)
   for (let i = FURNACE_RECIPES.length - 1; i >= 0; i--) {
     const rec = FURNACE_RECIPES[i];
     const hasMissingInput = rec.inputs.some((inp) => !CATALOG[inp.itemId]);
@@ -5119,6 +4800,13 @@ export function validateCatalogReferences(): { valid: boolean; warnings: string[
     if (hasMissingInput || hasMissingOutput) {
       warnings.push(`Furnace recipe "${rec.id}" referenced missing itemId; disabled recipe.`);
       FURNACE_RECIPES.splice(i, 1);
+    }
+  }
+  for (let i = ORE_CRUSHER_RECIPES.length - 1; i >= 0; i--) {
+    const rec = ORE_CRUSHER_RECIPES[i];
+    if (!CATALOG[rec.inputItemId] || !CATALOG[rec.outputItemId]) {
+      warnings.push(`Ore Crusher recipe "${rec.id}" referenced missing itemId; disabled recipe.`);
+      ORE_CRUSHER_RECIPES.splice(i, 1);
     }
   }
 

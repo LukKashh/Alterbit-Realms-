@@ -11,11 +11,12 @@ export const MAX_PLAYER_ZOOM = 2.25;
 export const MAX_WORLD_PLAYERS = 20;
 export const MAX_REACH_TILES = 3.05; // 3-block interaction radius
 
-// Player hitbox dimensions strictly 0.8 tiles wide x 1.75 tiles tall
-export const PLAYER_WIDTH_TILES = 0.8;
-export const PLAYER_HEIGHT_TILES = 1.75;
-export const PLAYER_WIDTH = 48; // 0.8 * 60
-export const PLAYER_HEIGHT = 105; // 1.75 * 60
+// Full player model visual scale (+15%) and matching upscaled collision box (fits 2-tile 120px doorways cleanly)
+export const PLAYER_MODEL_SCALE = 1.15;
+export const PLAYER_WIDTH_TILES = 0.92;
+export const PLAYER_HEIGHT_TILES = 1.98;
+export const PLAYER_WIDTH = 55; // Math.round(48 * 1.15)
+export const PLAYER_HEIGHT = 119; // Upscaled (~13.3%, strictly < 120px 2-tile doorway clearance)
 
 export const MOVE_ACCEL = 1280;
 export const MOVE_DECEL = 1480;
@@ -32,7 +33,7 @@ export const DROP_MAGNET_RADIUS = 0;
 export const DROP_PICKUP_RADIUS = 16;
 export const DROP_TOUCH_HALF_EXTENT = 14;
 export const MAX_INVENTORY_SLOTS = 20;
-export const MAX_WARDROBE_SLOTS = 20;
+export const MAX_WARDROBE_SLOTS = 50;
 export const MAX_INVENTORY_STACK = 500;
 
 export const INVENTORY_UPGRADE_STEP = 5;

@@ -9,6 +9,8 @@ import {
   getWingSpriteSheetImage,
 } from './playerSpriteHD.ts';
 import { notifyExternalSpriteReady } from './textureOverrides.ts';
+import { drawCrop30Sprite } from './cropArt.ts';
+import { drawKnightAuraCatalogIcon30 } from './wearableKnightAuraArt.ts';
 
 /**
  * 30-Bit Resolution (30x30 Native Pixel Grid) Artwork Engine for Non-Farmable Catalogue Items.
@@ -548,27 +550,89 @@ function drawRawOreChunk30(
   }
 }
 
-function drawFragment30(ctx: CanvasRenderingContext2D, p: string, s: string, a: string) {
+function drawFragment30(
+  ctx: CanvasRenderingContext2D,
+  p: string,
+  s: string,
+  a: string,
+  itemId = 201
+) {
   const out = THEME.ink.outline;
-  // Trio of jagged mineral shards
-  drawDiamond30(ctx, 13, 14, 6, 7, p, a, s, out);
-  drawDiamond30(ctx, 20, 18, 4.5, 5, p, a, s, out);
-  drawDiamond30(ctx, 8, 20, 3.5, 4, s, p, shadeHex(s, -0.25), out);
-  px(ctx, 12, 10, '#ffffff');
-  px(ctx, 19, 16, '#ffffff');
+  const deep = shadeHex(s, -0.32);
+  // Dark mineral shadow cradle underneath shards
+  rect(ctx, 6, 23, 18, 2, out);
+  rect(ctx, 8, 22, 14, 2, deep);
+
+  // Back-left & back-right secondary crushed shards
+  drawDiamond30(ctx, 8.5, 17.5, 4.2, 5.5, s, p, deep, out);
+  drawDiamond30(ctx, 21, 17, 4.8, 5.8, p, a, s, out);
+
+  // Dominant center fractured crystal / ore fragment
+  drawDiamond30(ctx, 14.5, 13.5, 6.2, 8.2, p, a, s, out);
+  drawLine30(ctx, 14, 7, 13, 18, a, 1);
+  px(ctx, 13, 8, '#ffffff');
+  px(ctx, 14, 9, '#ffffff');
+  px(ctx, 20, 14, '#ffffff');
+
+  // Tier-distinctive surface accents for Silver..Divinium
+  if (itemId === 206) {
+    // Diamond Fragment prism gleam
+    px(ctx, 16, 12, '#ffffff');
+    px(ctx, 15, 13, '#e0f2fe');
+    px(ctx, 9, 15, '#ffffff');
+  } else if (itemId === 207 || itemId === 205) {
+    // Silver & Platinum mirror glint
+    drawLine30(ctx, 11, 11, 16, 11, '#ffffff', 1);
+  } else if (itemId === 208) {
+    // Cosmonite astral flecks
+    px(ctx, 7, 9, '#f0abfc');
+    px(ctx, 22, 10, '#67e8f9');
+    px(ctx, 16, 16, '#fef08a');
+  } else if (itemId === 209) {
+    // Divinium solar halo specks
+    px(ctx, 7, 8, '#fef08a');
+    px(ctx, 22, 8, '#ffffff');
+    px(ctx, 15, 4, '#fef08a');
+  }
 }
 
-function drawIngot30(ctx: CanvasRenderingContext2D, p: string, s: string, a: string) {
+function drawIngot30(
+  ctx: CanvasRenderingContext2D,
+  p: string,
+  s: string,
+  a: string,
+  itemId = 210
+) {
   const out = THEME.ink.outline;
-  // Bottom ingot in stack
-  bevel30(ctx, 4, 16, 22, 8, s, p, shadeHex(s, -0.3), out);
-  // Top tilted ingot with trapezoidal top bevel
-  bevel30(ctx, 6, 9, 18, 9, p, a, s, out);
-  rect(ctx, 9, 11, 12, 4, mixHex(p, a, 0.45));
-  rect(ctx, 10, 11, 5, 1, '#ffffff');
-  // Foundry hallmark stamp in center
-  px(ctx, 14, 13, s);
-  px(ctx, 15, 13, s);
+  const deep = shadeHex(s, -0.34);
+  // Bottom foundry bullion bar
+  bevel30(ctx, 3, 16, 24, 9, s, p, deep, out);
+  rect(ctx, 5, 18, 20, 2, p);
+  // Top stacked chamfered bullion bar
+  bevel30(ctx, 6, 8, 18, 10, p, a, s, out);
+  // Top reflective crown plate
+  rect(ctx, 9, 10, 12, 4, mixHex(p, a, 0.55));
+  rect(ctx, 9, 10, 7, 1, '#ffffff');
+  px(ctx, 16, 10, '#ffffff');
+  // Foundry hallmark stamp
+  rect(ctx, 13, 12, 4, 2, s);
+  px(ctx, 14, 12, deep);
+
+  if (itemId === 215 || itemId === 216) {
+    // Diamond & Platinum razor sheen
+    drawLine30(ctx, 20, 9, 22, 12, '#ffffff', 1);
+  } else if (itemId === 217) {
+    // Cosmonite stellar core dots
+    px(ctx, 7, 6, '#e879f9');
+    px(ctx, 22, 6, '#67e8f9');
+    px(ctx, 15, 11, '#fef08a');
+  } else if (itemId === 218) {
+    // Divinium royal brilliance
+    px(ctx, 14, 5, '#fef08a');
+    px(ctx, 15, 5, '#ffffff');
+    px(ctx, 7, 7, '#fef08a');
+    px(ctx, 22, 7, '#fef08a');
+  }
 }
 
 function drawFish30(
@@ -660,6 +724,10 @@ export function drawCatalogItemRaw30(
   if (itemId === 0 || isFarmableExcluded(itemId)) return false;
 
   const out = THEME.ink.outline;
+  if (drawCrop30Sprite(ctx, itemId, out)) return true;
+  if (itemId >= 414 && itemId <= 434 && drawKnightAuraCatalogIcon30(ctx, itemId, out)) {
+    return true;
+  }
   const p = def?.colorPrimary ?? '#64748b';
   const s = def?.colorSecondary ?? '#334155';
   const a = def?.colorAccent ?? '#cbd5e1';
@@ -830,7 +898,7 @@ export function drawCatalogItemRaw30(
     }
 
     case 110: {
-      // Water Source — Cascading crystalline spring with whitecap foam & caustics
+      // Shallow Water Block — Cascading crystalline spring with whitecap foam & caustics
       bevel30(ctx, 0, 0, 30, 30, '#0284c7', '#7dd3fc', '#0369a1', '#0c4a6e');
       for (let y = 2; y < 28; y++) {
         for (let x = 2; x < 28; x++) {
@@ -839,6 +907,36 @@ export function drawCatalogItemRaw30(
           else if (wave > 1.15) px(ctx, x, y, '#e0f2fe');
           else if (wave > 0.45) px(ctx, x, y, '#38bdf8');
           else if (wave < -0.65) px(ctx, x, y, '#0369a1');
+        }
+      }
+      return true;
+    }
+
+    case 113: {
+      // Ocean Water Block — Rolling deep-cobalt oceanic current with sapphire swells & sea-spray crest
+      bevel30(ctx, 0, 0, 30, 30, '#1d4ed8', '#60a5fa', '#1e3a8a', '#172554');
+      for (let y = 2; y < 28; y++) {
+        for (let x = 2; x < 28; x++) {
+          const swell = Math.sin(x * 0.38 + y * 0.42) + Math.cos(y * 0.48 - x * 0.3);
+          if (y <= 5) px(ctx, x, y, y <= 3 ? '#e0f2fe' : '#93c5fd');
+          else if (swell > 1.1) px(ctx, x, y, '#bfdbfe');
+          else if (swell > 0.4) px(ctx, x, y, '#3b82f6');
+          else if (swell < -0.6) px(ctx, x, y, '#172554');
+        }
+      }
+      return true;
+    }
+
+    case 114: {
+      // Darkdepth Water Block — High-pressure abyssal trench water with bioluminescent violet-cyan currents
+      bevel30(ctx, 0, 0, 30, 30, '#312e81', '#818cf8', '#1e1b4b', '#090d16');
+      for (let y = 2; y < 28; y++) {
+        for (let x = 2; x < 28; x++) {
+          const abyss = Math.sin(x * 0.42 + y * 0.36) + Math.cos(y * 0.52 - x * 0.28);
+          if (y <= 5) px(ctx, x, y, y <= 3 ? '#c7d2fe' : '#6366f1');
+          else if (abyss > 1.2) px(ctx, x, y, '#38bdf8');
+          else if (abyss > 0.45) px(ctx, x, y, '#4f46e5');
+          else if (abyss < -0.6) px(ctx, x, y, '#0f0e26');
         }
       }
       return true;
@@ -894,22 +992,30 @@ export function drawCatalogItemRaw30(
     }
 
     case 120: {
-      // Furnace — Heavy basalt smelter with roaring firebox & iron grate
+      // Stone Furnace (Redesigned) — Basalt & riveted iron foundry with chimney cap, heat gauge & blazing hearth
       drawBricks30(ctx, '#475569', '#1e293b', 120, { rows: 5 });
-      // Top chimney crown & brass gauge
-      bevel30(ctx, 3, 1, 24, 6, '#334155', '#94a3b8', '#0f172a', out);
-      drawDisc30(ctx, 15, 4, 2.0, '#fef08a', '#ffffff', '#ea580c', out);
-      // Arched firebox opening (6..24, 10..26)
-      bevel30(ctx, 5, 9, 20, 18, '#0f172a', '#475569', '#020617', out);
-      // Roaring magma/coal flames inside
-      rect(ctx, 7, 11, 16, 14, '#7c2d12');
-      rect(ctx, 8, 13, 14, 12, '#ea580c');
-      rect(ctx, 9, 16, 12, 9, '#facc15');
-      rect(ctx, 11, 19, 8, 6, '#fef9c3');
-      // Iron grate bars across firebox
+      // Flared chimney stack & dark iron collar at top
+      bevel30(ctx, 8, 0, 14, 4, '#334155', '#94a3b8', '#0f172a', out);
+      bevel30(ctx, 2, 3, 26, 5, '#334155', '#cbd5e1', '#0f172a', out);
+      // Corner brass rivets & thermal dial gauge
+      px(ctx, 4, 5, '#f59e0b');
+      px(ctx, 25, 5, '#f59e0b');
+      drawDisc30(ctx, 15, 5, 2.3, '#fde047', '#ffffff', '#ea580c', out);
+      // Heavy iron arch frame around firebox
+      bevel30(ctx, 5, 9, 20, 16, '#1e293b', '#64748b', '#020617', out);
+      // Roaring multi-layer coal/magma hearth
+      rect(ctx, 7, 11, 16, 12, '#7c2d12');
+      rect(ctx, 8, 13, 14, 10, '#ea580c');
+      rect(ctx, 9, 15, 12, 8, '#f59e0b');
+      rect(ctx, 11, 18, 8, 5, '#fef08a');
+      rect(ctx, 13, 20, 4, 3, '#ffffff');
+      // Forged iron grate bars
       for (const gx of [10, 14, 18, 21]) {
-        rect(ctx, gx, 11, 1, 15, '#1e293b');
+        rect(ctx, gx, 11, 1, 12, '#0f172a');
       }
+      // Ash tray base plate
+      bevel30(ctx, 4, 25, 22, 4, '#334155', '#94a3b8', '#0f172a', out);
+      rect(ctx, 12, 26, 6, 2, '#f59e0b');
       return true;
     }
 
@@ -975,6 +1081,41 @@ export function drawCatalogItemRaw30(
       // Crimson wax seal with gold ribbon at bottom-right
       drawDisc30(ctx, 19, 19, 3.2, '#dc2626', '#fca5a5', '#7f1d1d', out);
       px(ctx, 19, 19, '#fde047');
+      return true;
+    }
+
+    case 124: {
+      // Ore Crusher — Slate-steel industrial pulverizer with funnel hopper, serrated crushing jaws & cyan conduits
+      // Wide top steel hopper
+      bevel30(ctx, 3, 1, 24, 6, '#475569', '#cbd5e1', '#1e293b', out);
+      rect(ctx, 6, 2, 18, 3, '#0f172a');
+      // Ore pellets sitting inside hopper throat
+      px(ctx, 10, 3, '#f59e0b');
+      px(ctx, 15, 2, '#38bdf8');
+      px(ctx, 19, 3, '#e2e8f0');
+      // Armored chassis housing
+      bevel30(ctx, 2, 7, 26, 18, '#1e293b', '#64748b', '#090d16', out);
+      // Twin glowing cyan hydro-core side conduits
+      rect(ctx, 4, 9, 2, 13, '#0284c7');
+      rect(ctx, 4, 11, 2, 9, '#67e8f9');
+      rect(ctx, 24, 9, 2, 13, '#0284c7');
+      rect(ctx, 24, 11, 2, 9, '#67e8f9');
+      // Recessed crushing bay
+      bevel30(ctx, 7, 9, 16, 12, '#020617', '#334155', '#020617', out);
+      // Opposing serrated steel crusher teeth
+      for (const ty of [11, 14, 17]) {
+        rect(ctx, 8, ty, 5, 2, '#94a3b8');
+        px(ctx, 13, ty + 1, '#e2e8f0');
+        rect(ctx, 17, ty, 5, 2, '#94a3b8');
+        px(ctx, 16, ty, '#e2e8f0');
+      }
+      // Mineral spark between crushing jaws
+      px(ctx, 14, 14, '#67e8f9');
+      px(ctx, 15, 15, '#ffffff');
+      // Bottom output extraction chute & bolts
+      bevel30(ctx, 5, 25, 20, 4, '#334155', '#94a3b8', '#0f172a', out);
+      rect(ctx, 10, 26, 10, 2, '#020617');
+      rect(ctx, 12, 26, 6, 1, '#38bdf8');
       return true;
     }
 
@@ -1218,19 +1359,44 @@ export function drawCatalogItemRaw30(
       return true;
     }
 
+    case 159: {
+      // Rift Gate Terminal (Icon) — Hollow arched portal ring on pedestal + circular keyslot
+      // Pedestal
+      bevel30(ctx, 2, 23, 26, 6, '#334155', '#64748b', '#0f172a', out);
+      rect(ctx, 5, 25, 20, 2, '#0ea5e9');
+      // Hollow portal arch silhouette
+      drawDisc30(ctx, 15, 13, 11, '#3b4760', '#94a3b8', '#1e293b', out);
+      ctx.save();
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.beginPath();
+      ctx.arc(15, 13, 6.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      // Keyslot medallion at lower center
+      drawDisc30(ctx, 15, 21, 4.2, '#f59e0b', '#fef08a', '#92400e', out);
+      drawDisc30(ctx, 15, 21, 2.0, '#090d16', '#38bdf8', '#090d16', '#38bdf8');
+      px(ctx, 15, 3, '#c084fc');
+      px(ctx, 6, 10, '#38bdf8');
+      px(ctx, 24, 10, '#38bdf8');
+      return true;
+    }
+
     // =========================================================================
     // 4. MINING FUEL, FRAGMENTS, INGOTS, FISH, BAIT & CULINARY DISHES (200..232)
     // =========================================================================
     case 200: {
-      // Coal Fuel — Anthracite coal chunks with glowing orange-gold ember fissures
-      drawDiamond30(ctx, 12, 16, 7, 6, '#1e293b', '#64748b', '#090d16', out);
-      drawDiamond30(ctx, 19, 17, 6, 5.5, '#334155', '#94a3b8', '#0f172a', out);
-      drawDiamond30(ctx, 15, 11, 5.5, 5, '#1e293b', '#64748b', '#090d16', out);
+      // Coal Fuel — Pressed glossy anthracite fuel briquettes with warm ember fissures
+      drawDiamond30(ctx, 11, 17, 7, 6.5, '#1e293b', '#64748b', '#090d16', out);
+      drawDiamond30(ctx, 20, 17, 6.5, 6, '#334155', '#94a3b8', '#0f172a', out);
+      drawDiamond30(ctx, 15, 10.5, 6, 5.5, '#1e293b', '#94a3b8', '#090d16', out);
+      // Crisp specular carbon edge
+      px(ctx, 14, 7, '#cbd5e1');
+      px(ctx, 15, 8, '#94a3b8');
       // Glowing ember veins
       for (const [ex, ey] of [
-        [11, 15],
-        [12, 16],
-        [18, 17],
+        [10, 16],
+        [11, 17],
+        [19, 17],
         [15, 11],
       ]) {
         px(ctx, ex, ey, '#f97316');
@@ -1242,14 +1408,24 @@ export function drawCatalogItemRaw30(
     case 202:
     case 203:
     case 204:
-      drawFragment30(ctx, p, s, a);
+    case 205:
+    case 206:
+    case 207:
+    case 208:
+    case 209:
+      drawFragment30(ctx, p, s, a, itemId);
       return true;
 
     case 210:
     case 211:
     case 212:
     case 213:
-      drawIngot30(ctx, p, s, a);
+    case 214:
+    case 215:
+    case 216:
+    case 217:
+    case 218:
+      drawIngot30(ctx, p, s, a, itemId);
       return true;
 
     case 220:
@@ -2437,20 +2613,43 @@ export function drawCatalogItemRaw30(
       return true;
     }
 
-    case 746: {
-      // Crystal Ore — Deep cavern rock studded with glowing amethyst-cyan crystals
-      drawOreVeinTile30(ctx, p, s, a, '#334155', 746);
+    // =========================================================================
+    // 9. RIFT STONE (789), 8 CANONICAL ORE CHUNKS (790..792, 794..798), RIFT KEYS (810..814), 8 CANONICAL ORES
+    // =========================================================================
+    case 789: {
+      // Rift Stone — Fractured dropless basalt-slate filler rock with dark mineral cracks
+      bevel30(ctx, 0, 0, 30, 30, '#3b4352', '#5b667a', '#1d232e', out);
+      rect(ctx, 3, 3, 24, 24, '#323a47');
+      // Stratified stone fractures
+      rect(ctx, 4, 8, 9, 2, '#1f2530');
+      rect(ctx, 15, 14, 11, 2, '#1f2530');
+      rect(ctx, 6, 21, 12, 2, '#1f2530');
+      rect(ctx, 12, 5, 2, 8, '#1f2530');
+      rect(ctx, 20, 16, 2, 9, '#1f2530');
+      // Subtle chipped rock facets
+      rect(ctx, 5, 5, 6, 2, '#647085');
+      rect(ctx, 17, 10, 7, 2, '#546073');
+      rect(ctx, 8, 17, 6, 2, '#546073');
+      px(ctx, 10, 12, '#7c889c');
+      px(ctx, 23, 22, '#7c889c');
       return true;
     }
 
-    // =========================================================================
-    // 9. MINE SHAFT VEINS (790..793), STATION KEYS (810..814), RAW ORES (830..841)
-    // =========================================================================
     case 790:
     case 791:
     case 792:
-    case 793: {
-      drawOreVeinTile30(ctx, p, s, a, s, itemId);
+    case 794:
+    case 795:
+    case 796:
+    case 797:
+    case 798: {
+      // Tougher Ore Chunk Blocks embedded in dense Rift rock
+      drawOreVeinTile30(ctx, p, s, a, '#262d3a', itemId);
+      // Heavy reinforced crystal/mineral border glint so Ore Chunks pop unmistakably against Rift Stone
+      px(ctx, 3, 3, a);
+      px(ctx, 26, 4, a);
+      px(ctx, 5, 25, a);
+      px(ctx, 24, 24, a);
       return true;
     }
 
@@ -2459,17 +2658,13 @@ export function drawCatalogItemRaw30(
     case 812:
     case 813:
     case 814: {
-      // Station Gate Keys I..V — Ornate security cipher keys with rank gemstones
+      // Rift Keys T-1..T-5 — Ornate circular-bow Rift keys with glowing tier runes
       const rank = itemId - 810; // 0..4
-      // Key bow (handle ring) at left (7, 15)
       drawDisc30(ctx, 8, 15, 6.2, p, a, s, out);
       drawDisc30(ctx, 8, 15, 2.2, '#0f172a', a, '#0f172a', '#ffffff');
-      // Key blade shaft extending right to x=27
       bevel30(ctx, 13, 13, 15, 5, p, a, s, out);
-      // Key teeth notches dropping below shaft
       bevel30(ctx, 19, 17, 3, 6, p, a, s, out);
       bevel30(ctx, 24, 17, 3, 5 + (rank % 2), p, a, s, out);
-      // Rank pips along top
       for (let r = 0; r <= rank; r++) {
         rect(ctx, 14 + r * 3, 9, 2, 2, '#fef08a');
       }
@@ -2480,188 +2675,266 @@ export function drawCatalogItemRaw30(
     case 831:
     case 832:
     case 833:
-    case 834:
     case 835:
-    case 836:
-    case 837:
-    case 838:
     case 839:
-    case 840:
-    case 841: {
+    case 842:
+    case 843: {
       drawRawOreChunk30(ctx, def!, itemId - 830);
       return true;
     }
 
-    // =========================================================================
-    // 10. FRESH GREENS VENDOR SEEDS (1000..1005), CROP BLOCKS (1010..1015), CROPS (1020..1025)
-    // =========================================================================
-    case 1000:
-    case 1001:
-    case 1002:
-    case 1003:
-    case 1004:
-    case 1005: {
-      // Botanical Seed Packets with color-coded crop emblem & sprouting leaf
-      bevel30(ctx, 5, 3, 20, 24, '#fef3c7', '#ffffff', '#d97706', out);
-      bevel30(ctx, 7, 5, 16, 5, p, a, s, out);
-      drawDisc30(ctx, 15, 16, 4.8, p, a, s, out);
-      drawDisc30(ctx, 15, 11, 2.2, '#22c55e', '#86efac', '#15803d', out);
-      return true;
-    }
-
-    case 1010:
-    case 1011:
-    case 1012:
-    case 1013:
-    case 1014:
-    case 1015: {
-      // Planted Garden Crop Blocks — Furrowed soil bed at bottom + lush fruiting foliage
-      bevel30(ctx, 1, 21, 28, 8, '#5c3a21', '#8b5a2b', '#3b2313', out);
-      // Leafy canopy
-      drawDisc30(ctx, 10, 14, 6, '#16a34a', '#4ade80', '#14532d', out);
-      drawDisc30(ctx, 20, 14, 6, '#15803d', '#4ade80', '#052e16', out);
-      drawDisc30(ctx, 15, 11, 6.5, '#22c55e', '#86efac', '#15803d', out);
-      // Ripe produce fruits nestled in canopy
-      drawDisc30(ctx, 11, 16, 3.2, p, a, s, out);
-      drawDisc30(ctx, 19, 15, 3.2, p, a, s, out);
-      drawDisc30(ctx, 15, 12, 3.0, p, a, s, out);
-      return true;
-    }
-
-    case 1020: {
-      // Crisp Radish — Plump crimson-magenta root bulb with white tip & leafy green crown
-      drawDisc30(ctx, 13, 6, 3.2, '#22c55e', '#86efac', '#15803d', out);
-      drawDisc30(ctx, 17, 6, 3.2, '#16a34a', '#4ade80', '#14532d', out);
-      drawDisc30(ctx, 15, 16, 6.8, p, a, s, out);
-      drawDiamond30(ctx, 15, 24, 2.5, 3.5, '#ffffff', '#ffffff', '#fbcfe8', out);
-      return true;
-    }
-    case 1021: {
-      // Sunroot Carrot — Tapered bright-orange carrot root with feathery green tops
-      drawDisc30(ctx, 15, 5, 3.5, '#22c55e', '#86efac', '#15803d', out);
-      drawDiamond30(ctx, 15, 16, 6.2, 9.5, p, a, s, out);
-      rect(ctx, 13, 12, 4, 1, s);
-      rect(ctx, 14, 16, 3, 1, s);
-      return true;
-    }
-    case 1022: {
-      // Verdant Cabbage — Layered ruffled emerald-jade cabbage head
-      drawDisc30(ctx, 11, 16, 6.5, '#15803d', '#4ade80', '#052e16', out);
-      drawDisc30(ctx, 19, 16, 6.5, '#15803d', '#4ade80', '#052e16', out);
-      drawDisc30(ctx, 15, 15, 7.2, p, a, s, out);
-      return true;
-    }
-    case 1023: {
-      // Ruby Vine Tomato — Glossy scarlet tomato with green calyx star on top
-      drawDisc30(ctx, 15, 16, 8.2, p, a, s, out);
-      bevel30(ctx, 11, 6, 8, 4, '#16a34a', '#86efac', '#14532d', out);
-      return true;
-    }
-    case 1024: {
-      // Golden Sweetcorn — Husked ear of golden kernel corn with green husk leaves
-      bevel30(ctx, 10, 5, 10, 19, p, a, s, out);
-      dither30(ctx, 12, 7, 6, 15, '#fef08a', '#eab308', 0.5);
-      drawDiamond30(ctx, 9, 20, 3.5, 6, '#16a34a', '#86efac', '#14532d', out);
-      drawDiamond30(ctx, 21, 20, 3.5, 6, '#16a34a', '#86efac', '#14532d', out);
-      return true;
-    }
-    case 1025: {
-      // Starlight Dew Melon — Striped teal-azure melon with glowing starlight core
-      drawDisc30(ctx, 15, 16, 8.8, p, a, s, out);
-      for (const mx of [10, 15, 20]) {
-        drawLine30(ctx, mx, 8, mx, 23, s, 2);
-      }
-      px(ctx, 13, 12, '#ffffff');
-      px(ctx, 17, 18, '#fef08a');
-      return true;
-    }
+    // (All 20 Fresh Greens Vendor crops 1000..1083 are rendered via cropArt.ts above.)
 
     // =========================================================================
     // 11. SCI-FI INFUSION SPACE STATION PACK (1100..1114)
     // =========================================================================
     case 1100: {
-      // Orbital Hull Plating — Interlocking titanium hull plates with cyan telemetry seam
+      // Orbital Hull Plating — Seamless brushed titanium hull plates with continuous cyan telemetry seam
       bevel30(ctx, 0, 0, 30, 30, p, a, s, out);
-      bevel30(ctx, 3, 3, 24, 11, s, p, shadeHex(s, -0.25), out);
-      bevel30(ctx, 3, 16, 24, 11, s, p, shadeHex(s, -0.25), out);
-      rect(ctx, 4, 14, 22, 2, '#38bdf8');
+      // Clean brushed metal bands running edge-to-edge behind 1px outer rim
+      rect(ctx, 1, 1, 28, 12, p);
+      rect(ctx, 1, 2, 28, 2, a);
+      rect(ctx, 1, 12, 28, 1, s);
+      // Continuous horizontal recessed cyan seam
+      rect(ctx, 1, 13, 28, 4, '#0f172a');
+      rect(ctx, 1, 14, 28, 2, '#0284c7');
+      rect(ctx, 1, 14, 28, 1, '#38bdf8');
+      // Lower hull plate band
+      rect(ctx, 1, 17, 28, 12, shadeHex(p, -0.06));
+      rect(ctx, 1, 17, 28, 1, a);
+      rect(ctx, 1, 27, 28, 2, s);
+      // Periodic micro-rivets away from border strip (x=2..3 & 26..27 stay clean)
+      for (const rx of [7, 15, 22]) {
+        px(ctx, rx, 6, s);
+        px(ctx, rx, 5, a);
+        px(ctx, rx, 23, '#0f172a');
+        px(ctx, rx, 22, a);
+      }
       return true;
     }
     case 1101: {
-      // Titanium Airlock Frame — Heavy hazard-striped structural bulkhead frame
+      // Titanium Airlock Frame — Seamless industrial bulkhead plating with continuous top/bottom hazard bands
       bevel30(ctx, 0, 0, 30, 30, p, a, s, out);
-      for (let x = 2; x < 28; x++) {
-        const c = ((x >> 1) & 1) === 0 ? '#f97316' : '#0f172a';
-        px(ctx, x, 2, c);
-        px(ctx, x, 3, c);
-        px(ctx, x, 26, c);
-        px(ctx, x, 27, c);
+      rect(ctx, 1, 1, 28, 28, s);
+      // Continuous periodic amber-slate hazard strips (period 4 aligns seamlessly across tile boundaries)
+      for (let x = 1; x < 29; x++) {
+        const isWarn = ((x >> 1) & 1) === 0;
+        const cTop = isWarn ? '#f97316' : '#0f172a';
+        const cBot = isWarn ? '#ea580c' : '#0f172a';
+        rect(ctx, x, 1, 1, 3, cTop);
+        if (isWarn) px(ctx, x, 1, '#fdba74');
+        rect(ctx, x, 26, 1, 3, cBot);
       }
-      bevel30(ctx, 5, 6, 20, 18, s, p, '#090d16', out);
+      // Continuous recessed dark titanium core with horizontal structural ribs
+      rect(ctx, 1, 4, 28, 2, '#0f172a');
+      rect(ctx, 1, 6, 28, 18, p);
+      rect(ctx, 1, 6, 28, 1, '#94a3b8');
+      rect(ctx, 1, 11, 28, 2, s);
+      rect(ctx, 1, 17, 28, 2, s);
+      rect(ctx, 1, 24, 28, 2, '#0f172a');
+      // Subtle cyan docking chevron accents centered inside the plate
+      rect(ctx, 11, 14, 8, 2, '#0c4a6e');
+      rect(ctx, 12, 14, 6, 1, '#38e8d8');
       return true;
     }
     case 1102: {
-      // Cryo-Core Panel — Sub-zero coolant module with glowing cyan cryo-tubes
-      bevel30(ctx, 0, 0, 30, 30, s, p, '#082f49', out);
-      for (const cx of [6, 13, 20]) {
-        bevel30(ctx, cx, 4, 4, 22, '#0284c7', '#e0f2fe', '#0369a1', out);
-        rect(ctx, cx + 1, 6, 1, 18, '#ffffff');
+      // Cryo-Core Panel — Continuous pressurized vertical cryo-flute manifold
+      bevel30(ctx, 0, 0, 30, 30, '#0f172a', '#64748b', '#020617', out);
+      rect(ctx, 1, 1, 28, 28, '#082f49');
+      // Continuous vertical coolant tubes running full height (period 6 aligns horizontally & stacks vertically)
+      for (let cx = 2; cx <= 26; cx += 6) {
+        rect(ctx, cx, 1, 4, 28, '#0284c7');
+        rect(ctx, cx + 1, 1, 2, 28, '#38bdf8');
+        rect(ctx, cx + 1, 1, 1, 28, '#e0f2fe');
       }
+      // Subtle horizontal coolant stabilizer collars
+      rect(ctx, 1, 9, 28, 2, '#1e293b');
+      rect(ctx, 1, 9, 28, 1, '#64748b');
+      rect(ctx, 1, 19, 28, 2, '#1e293b');
+      rect(ctx, 1, 19, 28, 1, '#64748b');
       return true;
     }
     case 1103: {
-      // Solar Relay Lattice — Photovoltaic blue-gold solar wafer grid
-      bevel30(ctx, 0, 0, 30, 30, '#1e3a8a', '#facc15', '#0f172a', out);
-      for (let gy = 2; gy < 28; gy += 6) {
-        for (let gx = 2; gx < 28; gx += 6) {
-          rect(ctx, gx, gy, 5, 5, '#1d4ed8');
-          px(ctx, gx, gy, '#60a5fa');
+      // Solar Relay Lattice — Seamless periodic cobalt-gold photovoltaic wafer grid
+      bevel30(ctx, 0, 0, 30, 30, '#0f172a', '#60a5fa', '#020617', out);
+      rect(ctx, 1, 1, 28, 28, '#0f172a');
+      // Exact period-6 photovoltaic cell matrix across full interior
+      for (let gy = 1; gy < 29; gy += 6) {
+        for (let gx = 1; gx < 29; gx += 6) {
+          const cw = Math.min(5, 29 - gx);
+          const ch = Math.min(5, 29 - gy);
+          rect(ctx, gx, gy, cw, ch, '#1d4ed8');
+          rect(ctx, gx, gy, cw, 1, '#3b82f6');
+          px(ctx, gx, gy, '#93c5fd');
         }
       }
-      rect(ctx, 14, 1, 2, 28, '#facc15');
-      rect(ctx, 1, 14, 28, 2, '#facc15');
+      // Continuous gold busbars aligned to exact midlines (join seamlessly across adjacent tiles)
+      rect(ctx, 14, 1, 2, 28, '#eab308');
+      rect(ctx, 14, 1, 1, 28, '#fef08a');
+      rect(ctx, 1, 14, 28, 2, '#eab308');
+      rect(ctx, 1, 14, 28, 1, '#fef08a');
       return true;
     }
     case 1104: {
-      // Reinforced Viewglass — Armored orbital viewport window
-      bevel30(ctx, 0, 0, 30, 30, '#334155', '#94a3b8', '#0f172a', out);
-      bevel30(ctx, 4, 4, 22, 22, '#082f49', '#67e8f9', '#020617', out);
-      drawLine30(ctx, 7, 13, 13, 7, '#ffffff', 2);
-      drawLine30(ctx, 15, 22, 22, 15, '#38bdf8', 2);
+      // Reinforced Viewglass — Translucent panoramic aerospace glass that merges 4-way seamlessly
+      // Translucent cyan glass interior across the full 26x26 interior
+      rect(ctx, 2, 2, 26, 26, 'rgba(14, 116, 144, 0.24)');
+      rect(ctx, 2, 2, 26, 26, 'rgba(125, 211, 252, 0.16)');
+      // Clean subtle diagonal specular glare inside center (away from 2px join strips)
+      drawLine30(ctx, 7, 13, 13, 7, 'rgba(224, 242, 254, 0.62)', 1);
+      drawLine30(ctx, 9, 14, 14, 9, 'rgba(255, 255, 255, 0.35)', 1);
+      drawLine30(ctx, 17, 22, 22, 17, 'rgba(125, 211, 252, 0.42)', 1);
+      // Crisp 2-texel outer armored alloy frame (erased cleanly on shared edges by seamless join!)
+      rect(ctx, 0, 0, 30, 2, '#334155');
+      rect(ctx, 0, 28, 30, 2, '#1e293b');
+      rect(ctx, 0, 0, 2, 30, '#334155');
+      rect(ctx, 28, 0, 2, 30, '#1e293b');
+      rect(ctx, 0, 0, 30, 1, '#94a3b8');
+      rect(ctx, 0, 0, 1, 30, '#94a3b8');
+      rect(ctx, 0, 29, 30, 1, out);
+      rect(ctx, 29, 0, 1, 30, out);
+      // Corner alloy bolts on outer perimeter
+      px(ctx, 1, 1, '#e2e8f0');
+      px(ctx, 28, 1, '#cbd5e1');
+      px(ctx, 1, 28, '#cbd5e1');
+      px(ctx, 28, 28, '#64748b');
       return true;
     }
     case 1105: {
-      // Ion Conduit Trim — High-voltage plasma pipeline block
+      // Ion Conduit Trim — Continuous dark hull casing with edge-to-edge luminous plasma rail
       bevel30(ctx, 0, 0, 30, 30, s, p, '#090d16', out);
-      bevel30(ctx, 1, 9, 28, 12, '#0f172a', '#38bdf8', '#020617', out);
-      rect(ctx, 2, 13, 26, 4, '#22d3ee');
-      rect(ctx, 2, 14, 26, 2, '#ffffff');
+      rect(ctx, 1, 1, 28, 8, s);
+      rect(ctx, 1, 2, 28, 2, p);
+      rect(ctx, 1, 21, 28, 8, s);
+      rect(ctx, 1, 26, 28, 2, '#0f172a');
+      // Continuous edge-to-edge recessed conduit trench (no vertical end-caps!)
+      rect(ctx, 1, 9, 28, 12, '#020617');
+      rect(ctx, 1, 9, 28, 1, '#475569');
+      rect(ctx, 1, 20, 28, 1, '#475569');
+      // Continuous luminous cyan ion core beam
+      rect(ctx, 1, 11, 28, 8, '#0c4a6e');
+      rect(ctx, 1, 12, 28, 6, '#0284c7');
+      rect(ctx, 1, 13, 28, 4, '#22d3ee');
+      rect(ctx, 1, 14, 28, 2, '#ecfeff');
+      // Periodic alloy containment rings spaced away from tile seams
+      for (const rx of [9, 19]) {
+        rect(ctx, rx, 9, 2, 12, '#334155');
+        rect(ctx, rx, 9, 1, 12, '#94a3b8');
+        px(ctx, rx, 14, '#38bdf8');
+      }
       return true;
     }
-    case 1106:
-    case 1107:
-    case 1108:
-    case 1109:
-    case 1110:
-    case 1111: {
-      // Sci-Fi Background Walls (Bulkhead, Telemetry, Starfield, Power Spine, Quarantine, Hex-Vent)
+    case 1106: {
+      // Starship Bulkhead Wall — Seamless horizontal matte-steel corridor cladding
+      bevel30(ctx, 0, 0, 30, 30, p, a, s, out);
+      rect(ctx, 1, 1, 28, 28, p);
+      // Continuous horizontal brushed bulkhead panels (period 10)
+      for (const py0 of [1, 11, 21]) {
+        rect(ctx, 1, py0, 28, 1, a);
+        rect(ctx, 1, py0 + 8, 28, 2, s);
+      }
+      // Subtle flush rivet accents
+      for (const rx of [8, 21]) {
+        px(ctx, rx, 5, s);
+        px(ctx, rx, 15, s);
+        px(ctx, rx, 25, s);
+      }
+      return true;
+    }
+    case 1107: {
+      // Telemetry Array Backdrop — Seamless dark orbital command wall with continuous diagnostic grid
       bevel30(ctx, 0, 0, 30, 30, s, p, '#020617', out);
-      if (itemId === 1108) {
-        // Starfield Viewport Wall — Deep space stars & nebula glow
-        rect(ctx, 2, 2, 26, 26, '#020617');
-        for (const [sx, sy, col] of [
-          [6, 6, '#ffffff'],
-          [19, 5, '#38bdf8'],
-          [11, 13, '#fef08a'],
-          [24, 15, '#ffffff'],
-          [7, 22, '#c084fc'],
-          [17, 23, '#ffffff'],
-        ] as const) {
-          px(ctx, sx, sy, col);
-        }
-      } else {
-        bevel30(ctx, 4, 4, 22, 22, shadeHex(s, -0.2), p, '#020617', out);
-        rect(ctx, 6, 14, 18, 2, a);
+      rect(ctx, 1, 1, 28, 28, '#0b182d');
+      // Subtle periodic telemetry grid lines
+      for (let y = 5; y < 29; y += 6) {
+        rect(ctx, 1, y, 28, 1, '#142b4c');
+      }
+      for (let x = 5; x < 29; x += 6) {
+        rect(ctx, x, 1, 1, 28, '#142b4c');
+      }
+      // Continuous horizontal data bus tracks
+      rect(ctx, 1, 9, 28, 2, '#0f294a');
+      rect(ctx, 1, 10, 28, 1, '#0e7490');
+      rect(ctx, 1, 21, 28, 2, '#0f294a');
+      rect(ctx, 1, 22, 28, 1, '#0e7490');
+      // Quiet cyan diagnostic pulses centered inside cells
+      rect(ctx, 8, 14, 4, 2, '#38e8d8');
+      rect(ctx, 14, 13, 3, 3, '#0284c7');
+      rect(ctx, 19, 15, 4, 1, '#38bdf8');
+      px(ctx, 20, 10, '#67e8f9');
+      px(ctx, 9, 22, '#67e8f9');
+      return true;
+    }
+    case 1108: {
+      // Starfield Viewport Wall — Seamless deep-space observatory backdrop
+      bevel30(ctx, 0, 0, 30, 30, '#0f172a', '#334155', '#020617', out);
+      rect(ctx, 1, 1, 28, 28, '#030712');
+      // Soft indigo-teal nebula wash inside center
+      rect(ctx, 5, 7, 14, 10, '#0c1633');
+      rect(ctx, 11, 12, 12, 9, '#131d42');
+      // Multi-depth crisp stars
+      for (const [sx, sy, col] of [
+        [5, 5, '#ffffff'],
+        [18, 4, '#38bdf8'],
+        [25, 8, '#bae6fd'],
+        [11, 12, '#fef08a'],
+        [23, 16, '#ffffff'],
+        [6, 21, '#c084fc'],
+        [16, 23, '#e0f2fe'],
+        [24, 25, '#93c5fd'],
+      ] as const) {
+        px(ctx, sx, sy, col);
+      }
+      return true;
+    }
+    case 1109: {
+      // Power Spine Wall — Continuous vertical energy & coolant spine running top-to-bottom
+      bevel30(ctx, 0, 0, 30, 30, s, '#334155', '#020617', out);
+      rect(ctx, 1, 1, 28, 28, '#101b2e');
+      // Subtle horizontal backing ribs
+      for (let y = 3; y < 29; y += 6) {
+        rect(ctx, 1, y, 28, 2, '#1b2b42');
+      }
+      // Continuous vertical energy conduit spine (runs full height y=1..28 so stacked tiles fuse cleanly)
+      rect(ctx, 10, 1, 10, 28, '#082f49');
+      rect(ctx, 12, 1, 6, 28, '#0e7490');
+      rect(ctx, 13, 1, 4, 28, '#22d3ee');
+      rect(ctx, 14, 1, 2, 28, '#cffafe');
+      // Periodic spine coupler bands
+      for (const cy of [7, 21]) {
+        rect(ctx, 9, cy, 12, 2, '#334155');
+        rect(ctx, 9, cy, 12, 1, '#64748b');
+      }
+      return true;
+    }
+    case 1110: {
+      // Quarantine Bay Lining — Seamless clean ceramic-slate laboratory wall
+      bevel30(ctx, 0, 0, 30, 30, p, a, s, out);
+      rect(ctx, 1, 1, 28, 28, '#cbd5e1');
+      // Clean horizontal ceramic wall bands edge-to-edge
+      rect(ctx, 1, 1, 28, 3, '#e2e8f0');
+      rect(ctx, 1, 14, 28, 2, '#94a3b8');
+      rect(ctx, 1, 16, 28, 1, '#f8fafc');
+      rect(ctx, 1, 26, 28, 3, '#94a3b8');
+      // Subtle sterile cyan accent strip along mid-rail
+      rect(ctx, 1, 12, 28, 1, '#38bdf8');
+      return true;
+    }
+    case 1111: {
+      // Hex-Vent Reactor Wall — Continuous slotted louver vents over cyan reactor underglow
+      bevel30(ctx, 0, 0, 30, 30, p, '#64748b', s, out);
+      rect(ctx, 1, 1, 28, 28, '#082032');
+      // Continuous thermal louver bars (exact period 3 aligns seamlessly across tiles)
+      for (let y = 1; y < 29; y += 3) {
+        rect(ctx, 1, y, 28, 2, '#1e293b');
+        rect(ctx, 1, y, 28, 1, '#475569');
+      }
+      // Subtle vertical structural ribs & cyan exhaust sheen
+      rect(ctx, 9, 1, 2, 28, '#334155');
+      rect(ctx, 19, 1, 2, 28, '#334155');
+      for (let y = 3; y < 28; y += 6) {
+        rect(ctx, 12, y, 6, 1, '#0284c7');
+        rect(ctx, 13, y, 4, 1, '#38bdf8');
       }
       return true;
     }
@@ -2673,14 +2946,45 @@ export function drawCatalogItemRaw30(
       drawDisc30(ctx, 15, 15, 3.2, '#0284c7', '#67e8f9', '#0c4a6e', out);
       return true;
     }
-    case 1113:
+    case 1113: {
+      // Hover-Grate Platform — Horizontally mergable alloy repulsor deck
+      // Continuous top deck slab (x=2..27 uniform so left/right seamless joins fuse cleanly!)
+      bevel30(ctx, 0, 0, 30, 8, p, '#cbd5e1', s, out);
+      rect(ctx, 1, 1, 28, 1, '#e2e8f0');
+      rect(ctx, 1, 2, 28, 4, p);
+      // Exact period-2 perforated grate pattern across full interior
+      for (let gx = 2; gx < 28; gx += 2) {
+        rect(ctx, gx, 3, 1, 2, '#0f172a');
+      }
+      // Continuous cyan hover-rail trim along lower deck edge
+      rect(ctx, 1, 6, 28, 1, '#38bdf8');
+      // Underside repulsor emitters positioned cleanly inside (x=6..10 & x=19..23, clear of 2px edge strips)
+      rect(ctx, 6, 8, 5, 2, '#1e293b');
+      rect(ctx, 7, 9, 3, 2, '#38bdf8');
+      rect(ctx, 8, 10, 1, 2, '#e0f2fe');
+      rect(ctx, 19, 8, 5, 2, '#1e293b');
+      rect(ctx, 20, 9, 3, 2, '#38bdf8');
+      rect(ctx, 21, 10, 1, 2, '#e0f2fe');
+      return true;
+    }
     case 1114: {
-      // Hover-Grate Platform (1113) & Holo-Beam Catwalk (1114)
-      bevel30(ctx, 0, 0, 30, 8, p, a, s, out);
-      rect(ctx, 3, 3, 24, 2, a);
-      // Thruster / holo emitter glow beneath platform
-      rect(ctx, 5, 8, 5, 3, a);
-      rect(ctx, 20, 8, 5, 3, a);
+      // Holo-Beam Catwalk — Horizontally mergable translucent hard-light cyan bridge
+      // Outer emitter end-caps at x=0..1 and x=28..29 (automatically replaced by continuous beam on connected edges!)
+      rect(ctx, 0, 0, 2, 8, '#334155');
+      rect(ctx, 0, 1, 1, 6, '#94a3b8');
+      rect(ctx, 28, 0, 2, 8, '#334155');
+      rect(ctx, 29, 1, 1, 6, '#0f172a');
+      // Continuous luminous hard-light deck across x=2..27
+      rect(ctx, 2, 0, 26, 1, '#ecfeff');
+      rect(ctx, 2, 1, 26, 2, '#67e8f9');
+      rect(ctx, 2, 3, 26, 2, '#22d3ee');
+      rect(ctx, 2, 5, 26, 2, 'rgba(6, 182, 212, 0.72)');
+      rect(ctx, 2, 7, 26, 1, 'rgba(14, 116, 144, 0.45)');
+      // Periodic holographic phase ticks (period 4)
+      for (let gx = 4; gx < 26; gx += 4) {
+        px(ctx, gx, 2, '#ffffff');
+        px(ctx, gx + 1, 4, '#cffafe');
+      }
       return true;
     }
 
@@ -2690,74 +2994,87 @@ export function drawCatalogItemRaw30(
 
     // --- 4 Mergable Solid Blocks (1115..1118) ---
     case 1115: {
-      // Aegis Deck Armor — Heavy brushed orbital steel with cyan weld channels & corner bolts
+      // Aegis Deck Armor — Seamless brushed orbital steel armor plating with continuous weld grooves
       bevel30(ctx, 0, 0, 30, 30, '#475569', '#94a3b8', '#1e293b', out);
-      bevel30(ctx, 3, 3, 24, 24, '#334155', '#64748b', '#0f172a', out);
-      // Recessed cyan weld groove cross
-      rect(ctx, 4, 14, 22, 2, '#0c4a6e');
-      rect(ctx, 5, 14, 20, 1, '#38bdf8');
-      rect(ctx, 14, 4, 2, 22, '#0c4a6e');
-      rect(ctx, 14, 5, 1, 20, '#38bdf8');
-      // Center titanium junction cap
-      bevel30(ctx, 11, 11, 8, 8, '#64748b', '#cbd5e1', '#1e293b', out);
+      rect(ctx, 1, 1, 28, 28, '#475569');
+      // Subtle brushed steel horizontal tone shifts
+      rect(ctx, 1, 1, 28, 3, '#64748b');
+      rect(ctx, 1, 26, 28, 3, '#334155');
+      // Continuous recessed cyan weld grooves running completely edge-to-edge
+      rect(ctx, 1, 14, 28, 2, '#0c4a6e');
+      rect(ctx, 1, 14, 28, 1, '#38bdf8');
+      rect(ctx, 14, 1, 2, 28, '#0c4a6e');
+      rect(ctx, 14, 1, 1, 28, '#38bdf8');
+      // Sleek flush titanium junction cap at center
+      rect(ctx, 12, 12, 6, 6, '#334155');
+      rect(ctx, 13, 13, 4, 4, '#64748b');
       rect(ctx, 14, 14, 2, 2, '#67e8f9');
-      // Corner rivets
-      for (const [rx, ry] of [[5, 5], [23, 5], [5, 23], [23, 23]] as const) {
-        rect(ctx, rx, ry, 2, 2, '#0f172a');
+      // Flush corner rivets positioned away from 2px border strips
+      for (const [rx, ry] of [[6, 6], [22, 6], [6, 22], [22, 22]] as const) {
+        rect(ctx, rx, ry, 2, 2, '#1e293b');
         px(ctx, rx, ry, '#cbd5e1');
       }
       return true;
     }
     case 1116: {
-      // Pulse Conduit Steel — Armored bulkhead framing twin horizontal cyan plasma conduits
+      // Pulse Conduit Steel — Seamless armored bulkhead with continuous twin cyan plasma rails
       bevel30(ctx, 0, 0, 30, 30, '#1e293b', '#64748b', '#090d16', out);
-      // Upper and lower steel rail plates
-      bevel30(ctx, 2, 2, 26, 6, '#334155', '#94a3b8', '#0f172a', out);
-      bevel30(ctx, 2, 22, 26, 6, '#334155', '#94a3b8', '#0f172a', out);
+      // Continuous upper and lower steel deck flanges (edge-to-edge, zero vertical end-caps!)
+      rect(ctx, 1, 1, 28, 7, '#334155');
+      rect(ctx, 1, 1, 28, 2, '#64748b');
+      rect(ctx, 1, 7, 28, 1, '#0f172a');
+      rect(ctx, 1, 22, 28, 7, '#334155');
+      rect(ctx, 1, 22, 28, 1, '#64748b');
+      rect(ctx, 1, 27, 28, 2, '#0f172a');
       // Recessed energy bay
-      rect(ctx, 2, 8, 26, 14, '#020617');
-      // Twin cyan plasma rails
-      rect(ctx, 2, 10, 26, 4, '#0284c7');
-      rect(ctx, 2, 11, 26, 2, '#22d3ee');
-      rect(ctx, 2, 11, 26, 1, '#e0f2fe');
-      rect(ctx, 2, 16, 26, 4, '#0284c7');
-      rect(ctx, 2, 17, 26, 2, '#22d3ee');
-      // Vertical clamp ribs with amber status LEDs
-      for (const cx of [7, 20]) {
-        bevel30(ctx, cx, 8, 3, 14, '#475569', '#cbd5e1', '#1e293b', out);
-        px(ctx, cx + 1, 14, '#f59e0b');
+      rect(ctx, 1, 8, 28, 14, '#020617');
+      // Twin continuous cyan plasma rails running edge-to-edge
+      rect(ctx, 1, 10, 28, 4, '#0284c7');
+      rect(ctx, 1, 11, 28, 2, '#22d3ee');
+      rect(ctx, 1, 11, 28, 1, '#e0f2fe');
+      rect(ctx, 1, 16, 28, 4, '#0284c7');
+      rect(ctx, 1, 17, 28, 2, '#22d3ee');
+      // Vertical clamp ribs placed cleanly inside (away from 2px edge strips)
+      for (const cx of [8, 20]) {
+        rect(ctx, cx, 8, 2, 14, '#475569');
+        rect(ctx, cx, 8, 1, 14, '#94a3b8');
+        px(ctx, cx, 14, '#f59e0b');
       }
       return true;
     }
     case 1117: {
-      // Amber Caution Plating — Industrial orbital hull with amber hazard bands & steel decking
+      // Amber Caution Plating — Seamless industrial orbital hull with periodic amber hazard bands
       bevel30(ctx, 0, 0, 30, 30, '#334155', '#94a3b8', '#0f172a', out);
-      // Top & bottom amber-black chevron hazard stripes
-      for (let x = 2; x < 28; x++) {
-        const stripeTop = (((x + 2) >> 2) & 1) === 0 ? '#f59e0b' : '#0f172a';
-        const stripeBot = (((x + 5) >> 2) & 1) === 0 ? '#f59e0b' : '#0f172a';
-        rect(ctx, x, 2, 1, 4, stripeTop);
-        rect(ctx, x, 24, 1, 4, stripeBot);
-        if (stripeTop === '#f59e0b') px(ctx, x, 2, '#fde68a');
-        if (stripeBot === '#f59e0b') px(ctx, x, 24, '#fde68a');
+      rect(ctx, 1, 1, 28, 28, '#475569');
+      // Continuous top & bottom amber-black chevron hazard stripes (exact period 4 aligns across tile seams)
+      for (let x = 1; x < 29; x++) {
+        const stripeTop = ((x >> 1) & 1) === 0 ? '#f59e0b' : '#0f172a';
+        const stripeBot = (((x + 2) >> 1) & 1) === 0 ? '#f59e0b' : '#0f172a';
+        rect(ctx, x, 1, 1, 4, stripeTop);
+        rect(ctx, x, 25, 1, 4, stripeBot);
+        if (stripeTop === '#f59e0b') px(ctx, x, 1, '#fde68a');
+        if (stripeBot === '#f59e0b') px(ctx, x, 25, '#fde68a');
       }
-      // Central brushed steel core panel
-      bevel30(ctx, 2, 7, 26, 16, '#475569', '#cbd5e1', '#1e293b', out);
-      rect(ctx, 5, 11, 20, 1, '#1e293b');
-      rect(ctx, 5, 18, 20, 1, '#1e293b');
-      // Amber indicator slit + cyan diagnostic dot
-      rect(ctx, 9, 14, 10, 2, '#b45309');
-      rect(ctx, 10, 14, 8, 1, '#fbbf24');
-      rect(ctx, 21, 14, 2, 2, '#38bdf8');
+      // Continuous brushed steel center band (no side vertical seams!)
+      rect(ctx, 1, 5, 28, 2, '#0f172a');
+      rect(ctx, 1, 7, 28, 16, '#475569');
+      rect(ctx, 1, 7, 28, 1, '#94a3b8');
+      rect(ctx, 1, 11, 28, 1, '#334155');
+      rect(ctx, 1, 18, 28, 1, '#334155');
+      rect(ctx, 1, 23, 28, 2, '#0f172a');
+      // Centered amber status slit + cyan telemetry dot
+      rect(ctx, 10, 14, 8, 2, '#b45309');
+      rect(ctx, 11, 14, 6, 1, '#fbbf24');
+      rect(ctx, 20, 14, 2, 2, '#38bdf8');
       return true;
     }
     case 1118: {
-      // Carbon Hull Lattice — Dark reinforced carbon-steel mesh with diagonal ribs & cyan nodal pins
+      // Carbon Hull Lattice — Seamless reinforced carbon-steel diamond mesh & continuous cross-ribs
       bevel30(ctx, 0, 0, 30, 30, '#1e293b', '#475569', '#090d16', out);
-      rect(ctx, 2, 2, 26, 26, '#0f172a');
-      // Carbon diamond weave
-      for (let y = 3; y < 27; y++) {
-        for (let x = 3; x < 27; x++) {
+      rect(ctx, 1, 1, 28, 28, '#0f172a');
+      // Exact period-6 carbon diamond weave across full interior (divides 30 evenly -> seamless!)
+      for (let y = 1; y < 29; y++) {
+        for (let x = 1; x < 29; x++) {
           const d1 = (x + y) % 6;
           const d2 = (x - y + 30) % 6;
           if (d1 === 0 || d2 === 0) {
@@ -2767,17 +3084,17 @@ export function drawCatalogItemRaw30(
           }
         }
       }
-      // Structural steel cross-frame
-      rect(ctx, 13, 2, 4, 26, '#334155');
-      rect(ctx, 2, 13, 26, 4, '#334155');
-      rect(ctx, 14, 2, 1, 26, '#64748b');
-      rect(ctx, 2, 14, 26, 1, '#64748b');
+      // Continuous structural steel cross-frame running edge-to-edge
+      rect(ctx, 13, 1, 4, 28, '#334155');
+      rect(ctx, 1, 13, 28, 4, '#334155');
+      rect(ctx, 14, 1, 1, 28, '#64748b');
+      rect(ctx, 1, 14, 28, 1, '#64748b');
       // Glowing cyan center node & amber micro-bolts
       drawDisc30(ctx, 15, 15, 2.5, '#0284c7', '#67e8f9', '#0c4a6e', out);
-      px(ctx, 5, 5, '#f59e0b');
-      px(ctx, 24, 5, '#f59e0b');
-      px(ctx, 5, 24, '#f59e0b');
-      px(ctx, 24, 24, '#f59e0b');
+      px(ctx, 6, 6, '#f59e0b');
+      px(ctx, 23, 6, '#f59e0b');
+      px(ctx, 6, 23, '#f59e0b');
+      px(ctx, 23, 23, '#f59e0b');
       return true;
     }
 
@@ -2827,84 +3144,87 @@ export function drawCatalogItemRaw30(
 
     // --- 5 Recessed Background Walls (1121..1125) ---
     case 1121: {
-      // Orbital Ribbing Wall — Horizontal ribbed station bulkhead backing
+      // Orbital Ribbing Wall — Seamless horizontal ribbed station bulkhead backing
       bevel30(ctx, 0, 0, 30, 30, '#1e293b', '#475569', '#090d16', out);
-      for (let ry = 3; ry <= 23; ry += 5) {
-        bevel30(ctx, 2, ry, 26, 4, '#334155', '#64748b', '#0f172a', out);
+      rect(ctx, 1, 1, 28, 28, '#0f172a');
+      // Exact period-6 continuous horizontal steel ribs (no side end-caps!)
+      for (let ry = 1; ry < 29; ry += 6) {
+        const rh = Math.min(4, 29 - ry);
+        rect(ctx, 1, ry, 28, rh, '#334155');
+        rect(ctx, 1, ry, 28, 1, '#64748b');
+        if (rh >= 4) rect(ctx, 1, ry + 3, 28, 1, '#1e293b');
       }
-      // Vertical tie spine & muted cyan status pin
-      rect(ctx, 14, 2, 2, 26, '#0f172a');
+      // Continuous vertical tie spine & muted cyan status pin
+      rect(ctx, 14, 1, 2, 28, '#0f172a');
       rect(ctx, 14, 14, 2, 2, '#38bdf8');
       return true;
     }
     case 1122: {
-      // Cyan Circuit Backing — Dark telemetry wall etched with glowing cyan data traces
+      // Cyan Circuit Backing — Seamless telemetry wall with edge-connecting cyan circuit traces
       bevel30(ctx, 0, 0, 30, 30, '#0f172a', '#334155', '#020617', out);
-      rect(ctx, 2, 2, 26, 26, '#0a1628');
-      // Etched circuit pathways
-      rect(ctx, 4, 7, 10, 2, '#0369a1');
-      rect(ctx, 12, 7, 2, 10, '#0369a1');
-      rect(ctx, 12, 15, 14, 2, '#0369a1');
-      rect(ctx, 6, 21, 18, 2, '#0369a1');
-      // Bright cyan trace core
-      rect(ctx, 5, 7, 8, 1, '#22d3ee');
-      rect(ctx, 13, 8, 1, 8, '#22d3ee');
-      rect(ctx, 13, 15, 12, 1, '#22d3ee');
-      rect(ctx, 7, 21, 16, 1, '#22d3ee');
-      // Circuit solder nodes
-      for (const [nx, ny] of [[4, 7], [13, 15], [24, 15], [6, 21], [22, 21]] as const) {
+      rect(ctx, 1, 1, 28, 28, '#0a1628');
+      // Continuous horizontal & vertical circuit trunks connecting seamlessly across tile borders
+      rect(ctx, 1, 8, 28, 2, '#0369a1');
+      rect(ctx, 1, 8, 28, 1, '#22d3ee');
+      rect(ctx, 1, 20, 28, 2, '#0369a1');
+      rect(ctx, 1, 20, 28, 1, '#22d3ee');
+      rect(ctx, 14, 1, 2, 28, '#0369a1');
+      rect(ctx, 14, 1, 1, 28, '#22d3ee');
+      // Circuit solder nodes & quiet amber diagnostic chip
+      for (const [nx, ny] of [[7, 8], [14, 8], [14, 20], [22, 20]] as const) {
         rect(ctx, nx, ny, 2, 2, '#e0f2fe');
       }
-      // Amber diagnostic chip
-      bevel30(ctx, 18, 5, 6, 6, '#1e293b', '#475569', '#020617', out);
-      rect(ctx, 20, 7, 2, 2, '#f59e0b');
+      rect(ctx, 19, 12, 5, 5, '#1e293b');
+      rect(ctx, 20, 13, 3, 3, '#0f172a');
+      rect(ctx, 21, 14, 1, 1, '#f59e0b');
       return true;
     }
     case 1123: {
-      // Amber Bay Warning Wall — Hangar bay interior wall with amber caution stripe
+      // Amber Bay Warning Wall — Seamless hangar bay wall with continuous mid-height amber caution stripe
       bevel30(ctx, 0, 0, 30, 30, '#1e293b', '#475569', '#090d16', out);
-      rect(ctx, 2, 2, 26, 26, '#273449');
-      // Mid-height amber hangar stripe
-      rect(ctx, 2, 11, 26, 8, '#0f172a');
-      for (let x = 2; x < 28; x++) {
-        const c = (((x + 1) >> 2) & 1) === 0 ? '#d97706' : '#1e293b';
+      rect(ctx, 1, 1, 28, 28, '#273449');
+      // Continuous mid-height amber hangar stripe (exact period 4 aligns cleanly across tiles)
+      rect(ctx, 1, 11, 28, 8, '#0f172a');
+      for (let x = 1; x < 29; x++) {
+        const c = ((x >> 1) & 1) === 0 ? '#d97706' : '#1e293b';
         rect(ctx, x, 12, 1, 6, c);
         if (c === '#d97706') px(ctx, x, 12, '#fbbf24');
       }
-      // Subtle panel seams above & below
-      rect(ctx, 14, 2, 2, 9, '#0f172a');
-      rect(ctx, 14, 19, 2, 9, '#0f172a');
-      px(ctx, 5, 5, '#64748b');
-      px(ctx, 24, 5, '#64748b');
-      px(ctx, 5, 24, '#64748b');
-      px(ctx, 24, 24, '#64748b');
+      // Subtle continuous vertical seam above & below
+      rect(ctx, 14, 1, 2, 10, '#0f172a');
+      rect(ctx, 14, 19, 2, 10, '#0f172a');
+      px(ctx, 6, 5, '#64748b');
+      px(ctx, 23, 5, '#64748b');
+      px(ctx, 6, 24, '#64748b');
+      px(ctx, 23, 24, '#64748b');
       return true;
     }
     case 1124: {
-      // Reinforced Grate Wall — Industrial perforated steel ventilation backing
+      // Reinforced Grate Wall — Seamless perforated steel ventilation backing
       bevel30(ctx, 0, 0, 30, 30, '#334155', '#64748b', '#0f172a', out);
-      rect(ctx, 3, 3, 24, 24, '#090d16');
-      // Metallic ventilation louver bars
-      for (let y = 4; y < 26; y += 3) {
-        rect(ctx, 4, y, 22, 2, '#334155');
-        rect(ctx, 4, y, 22, 1, '#64748b');
+      rect(ctx, 1, 1, 28, 28, '#090d16');
+      // Continuous metallic ventilation louver bars (exact period 3 aligns across tiles)
+      for (let y = 1; y < 29; y += 3) {
+        rect(ctx, 1, y, 28, 2, '#334155');
+        rect(ctx, 1, y, 28, 1, '#64748b');
       }
-      // Vertical steel cross-braces
-      rect(ctx, 10, 3, 2, 24, '#475569');
-      rect(ctx, 18, 3, 2, 24, '#475569');
-      // Faint cyan airflow glow inside vent
+      // Continuous vertical steel cross-braces
+      rect(ctx, 9, 1, 2, 28, '#475569');
+      rect(ctx, 19, 1, 2, 28, '#475569');
+      // Subtle cyan airflow core glow
       rect(ctx, 13, 12, 4, 6, '#0c4a6e');
       rect(ctx, 14, 14, 2, 2, '#38bdf8');
       return true;
     }
     case 1125: {
-      // Cryo Coolant Conduit Wall — Twin recessed vertical cryo pipes along steel backing
+      // Cryo Coolant Conduit Wall — Seamless twin vertical cryo pipes along steel backing
       bevel30(ctx, 0, 0, 30, 30, '#1e293b', '#475569', '#090d16', out);
-      rect(ctx, 2, 2, 26, 26, '#172334');
-      // Twin vertical cryo coolant pipes
+      rect(ctx, 1, 1, 28, 28, '#172334');
+      // Twin continuous vertical cryo coolant pipes running full height
       for (const px0 of [7, 18]) {
-        bevel30(ctx, px0, 1, 5, 28, '#0284c7', '#7dd3fc', '#0c4a6e', out);
-        rect(ctx, px0 + 2, 2, 1, 26, '#e0f2fe');
+        rect(ctx, px0, 1, 5, 28, '#0c4a6e');
+        rect(ctx, px0 + 1, 1, 3, 28, '#0284c7');
+        rect(ctx, px0 + 2, 1, 1, 28, '#e0f2fe');
         // Pipe collar clamps
         rect(ctx, px0 - 1, 8, 7, 3, '#475569');
         rect(ctx, px0 - 1, 19, 7, 3, '#475569');
@@ -3014,37 +3334,41 @@ export function drawCatalogItemRaw30(
 
     // --- 2 Horizontally Mergable Platforms (1131..1132) ---
     case 1131: {
-      // Titanium Grate Decking — Thin steel catwalk deck with perforated slots & amber safety edge
-      // Top continuous deck slab (full 0..30 width for crisp horizontal joining)
+      // Titanium Grate Decking — Seamless horizontally-merging steel catwalk deck with amber safety lip
       bevel30(ctx, 0, 0, 30, 8, '#475569', '#cbd5e1', '#1e293b', out);
-      // Perforated grate slots along deck
-      for (let gx = 3; gx <= 25; gx += 4) {
-        rect(ctx, gx, 2, 2, 3, '#0f172a');
+      rect(ctx, 1, 1, 28, 1, '#cbd5e1');
+      rect(ctx, 1, 2, 28, 4, '#475569');
+      // Exact period-2 perforated grate slots so stamping 2-texel edge strips tiles seamlessly
+      for (let gx = 3; gx < 28; gx += 2) {
+        rect(ctx, gx, 2, 1, 3, '#0f172a');
         px(ctx, gx, 2, '#38bdf8');
       }
-      // Amber trim underside lip
+      // Continuous amber trim underside lip
       rect(ctx, 1, 6, 28, 1, '#f59e0b');
-      // Under-deck support trusses
-      rect(ctx, 4, 8, 3, 3, '#334155');
-      rect(ctx, 23, 8, 3, 3, '#334155');
-      rect(ctx, 5, 8, 1, 2, '#94a3b8');
-      rect(ctx, 24, 8, 1, 2, '#94a3b8');
+      // Under-deck support trusses positioned clear of 2-texel join edges
+      rect(ctx, 6, 8, 3, 3, '#334155');
+      rect(ctx, 21, 8, 3, 3, '#334155');
+      rect(ctx, 7, 8, 1, 2, '#94a3b8');
+      rect(ctx, 22, 8, 1, 2, '#94a3b8');
       return true;
     }
     case 1132: {
-      // Mag-Rail Bridge — Sleek steel bridge beam with continuous cyan mag-lev core strip
+      // Mag-Rail Bridge — Seamless horizontally-merging steel bridge beam with continuous cyan mag-lev core
       bevel30(ctx, 0, 0, 30, 9, '#334155', '#94a3b8', '#0f172a', out);
-      // Continuous glowing cyan magnetic core channel (joins cleanly edge-to-edge)
+      rect(ctx, 1, 1, 28, 2, '#475569');
+      rect(ctx, 1, 1, 28, 1, '#94a3b8');
+      // Continuous glowing cyan magnetic core channel (fuses seamlessly edge-to-edge)
       rect(ctx, 1, 3, 28, 3, '#0284c7');
       rect(ctx, 1, 4, 28, 1, '#67e8f9');
-      // Mag-lev clamp emitters beneath bridge
-      bevel30(ctx, 4, 8, 6, 4, '#475569', '#cbd5e1', '#1e293b', out);
-      bevel30(ctx, 20, 8, 6, 4, '#475569', '#cbd5e1', '#1e293b', out);
-      rect(ctx, 6, 11, 2, 2, '#22d3ee');
-      rect(ctx, 22, 11, 2, 2, '#22d3ee');
+      rect(ctx, 1, 6, 28, 2, '#1e293b');
+      // Mag-lev clamp emitters positioned cleanly inside (clear of 2-texel join edges)
+      bevel30(ctx, 6, 8, 5, 4, '#475569', '#cbd5e1', '#1e293b', out);
+      bevel30(ctx, 19, 8, 5, 4, '#475569', '#cbd5e1', '#1e293b', out);
+      rect(ctx, 7, 11, 3, 2, '#22d3ee');
+      rect(ctx, 20, 11, 3, 2, '#22d3ee');
       // Amber safety studs on top deck
-      px(ctx, 7, 1, '#f59e0b');
-      px(ctx, 22, 1, '#f59e0b');
+      px(ctx, 8, 1, '#f59e0b');
+      px(ctx, 21, 1, '#f59e0b');
       return true;
     }
 
@@ -3166,36 +3490,119 @@ export function drawCatalogItemRaw30(
     }
 
     case 567: {
-      // WorldCore Fish Archive — Walkable aqua stasis specimen tank linked to WorldCore Lv.10
-      bevel30(ctx, 2, 1, 26, 28, '#1e293b', '#475569', '#090d16', out);
-      // Top & bottom WorldCore gold/cyan trim caps
-      rect(ctx, 4, 2, 22, 4, '#0f172a');
-      rect(ctx, 6, 3, 18, 2, '#f5b942');
-      rect(ctx, 4, 24, 22, 4, '#0f172a');
-      rect(ctx, 6, 25, 18, 2, '#38bdf8');
-      // Deep aqua specimen glass tank window
-      rect(ctx, 4, 6, 22, 18, '#042f4b');
-      rect(ctx, 5, 7, 20, 16, '#084c6b');
-      rect(ctx, 5, 7, 20, 3, '#0ea5e9');
-      // Specimen fish silhouette inside tank
-      rect(ctx, 11, 13, 8, 4, '#fde047');
-      rect(ctx, 12, 14, 6, 2, '#fb923c');
-      rect(ctx, 9, 14, 2, 2, '#f59e0b');
-      rect(ctx, 19, 12, 2, 6, '#fb923c');
-      px(ctx, 11, 14, '#090d16'); // eye
-      // Stasis bubbles & glass reflection
-      px(ctx, 8, 11, '#bae6fd');
-      px(ctx, 16, 10, '#e0f2fe');
-      px(ctx, 21, 18, '#bae6fd');
-      rect(ctx, 6, 8, 1, 14, 'rgba(224, 242, 254, 0.5)');
+      // WorldCore Fish Archive — Sculpted backgroundless-corner aqua specimen vault with brass & aether dome
+      // Top crowned brass/slate canopy (tapered, leaving upper outer corners transparent)
+      rect(ctx, 6, 1, 18, 2, out);
+      rect(ctx, 7, 2, 16, 2, '#f59e0b');
+      rect(ctx, 9, 2, 12, 1, '#fef08a');
+      rect(ctx, 4, 3, 22, 3, out);
+      rect(ctx, 5, 4, 20, 2, '#334155');
+      rect(ctx, 7, 4, 16, 1, '#94a3b8');
+      px(ctx, 14, 4, '#38bdf8');
+      px(ctx, 15, 4, '#e0f2fe');
+
+      // Outer glass tank columns (leaving 2px outer margins clean)
+      rect(ctx, 2, 6, 26, 19, out);
+      rect(ctx, 3, 7, 2, 17, '#475569');
+      rect(ctx, 3, 7, 1, 17, '#94a3b8');
+      rect(ctx, 25, 7, 2, 17, '#334155');
+      rect(ctx, 26, 7, 1, 17, '#1e293b');
+      // Brass side clamp brackets
+      rect(ctx, 2, 10, 3, 2, '#f59e0b');
+      rect(ctx, 2, 19, 3, 2, '#f59e0b');
+      rect(ctx, 25, 10, 3, 2, '#d97706');
+      rect(ctx, 25, 19, 3, 2, '#d97706');
+
+      // Deep layered illuminated water basin inside crystal tank
+      rect(ctx, 5, 7, 20, 17, '#032942');
+      rect(ctx, 5, 7, 20, 4, '#0c4a6e');
+      rect(ctx, 5, 7, 20, 2, '#0ea5e9');
+      rect(ctx, 5, 11, 20, 6, '#075985');
+      // Seabed coral pebbles & aquatic kelp fronds
+      rect(ctx, 5, 22, 20, 2, '#1e3a5f');
+      rect(ctx, 7, 21, 3, 2, '#0f766e');
+      rect(ctx, 8, 19, 1, 3, '#10b981');
+      rect(ctx, 20, 20, 2, 3, '#059669');
+      rect(ctx, 21, 18, 1, 3, '#34d399');
+
+      // Detailed multi-tone trophy fish specimen suspended in stasis light
+      rect(ctx, 10, 12, 8, 5, '#f59e0b');
+      rect(ctx, 11, 13, 6, 3, '#fde047');
+      rect(ctx, 12, 11, 4, 1, '#fb923c'); // dorsal fin
+      rect(ctx, 12, 17, 3, 1, '#ea580c'); // ventral fin
+      rect(ctx, 8, 13, 2, 3, '#fb923c');  // snout
+      rect(ctx, 18, 13, 2, 3, '#ea580c'); // tail stem
+      rect(ctx, 20, 11, 2, 2, '#f59e0b'); // upper tail lobe
+      rect(ctx, 20, 16, 2, 2, '#f59e0b'); // lower tail lobe
+      px(ctx, 10, 14, '#090d16'); // dark eye
+      px(ctx, 11, 13, '#ffffff'); // specular scale
+
+      // Rising stasis micro-bubbles & crisp diagonal glass shine
+      px(ctx, 7, 11, '#bae6fd');
+      px(ctx, 9, 9, '#e0f2fe');
+      px(ctx, 17, 9, '#7dd3fc');
+      px(ctx, 22, 16, '#bae6fd');
+      rect(ctx, 6, 8, 1, 12, 'rgba(224, 242, 254, 0.55)');
+      rect(ctx, 7, 8, 1, 5, 'rgba(255, 255, 255, 0.45)');
+
+      // Stepped grounded pedestal base with aether trim
+      rect(ctx, 1, 25, 28, 5, out);
+      rect(ctx, 2, 26, 26, 3, '#334155');
+      rect(ctx, 2, 26, 26, 1, '#64748b');
+      rect(ctx, 6, 27, 18, 1, '#38bdf8');
+      rect(ctx, 11, 27, 8, 1, '#e0f2fe');
+      return true;
+    }
+
+    case 3: {
+      // BG_SKY — Cosmic Aether Starfield & Twilight Nebula Backdrop
+      rect(ctx, 0, 0, 30, 30, '#071428');
+      rect(ctx, 0, 0, 30, 10, '#0a1e3c');
+      rect(ctx, 0, 10, 30, 10, '#0e2952');
+      rect(ctx, 0, 20, 30, 10, '#133668');
+      // Nebula cloud wisps
+      rect(ctx, 3, 6, 10, 3, '#1e40af');
+      rect(ctx, 6, 5, 6, 2, '#3b82f6');
+      rect(ctx, 16, 15, 11, 3, '#1d4ed8');
+      rect(ctx, 18, 14, 7, 2, '#38bdf8');
+      // Twinkling starlight pixels
+      px(ctx, 5, 3, '#e0f2fe');
+      px(ctx, 23, 4, '#fde047');
+      px(ctx, 22, 4, '#fef08a');
+      px(ctx, 23, 3, '#fef08a');
+      px(ctx, 24, 4, '#fef08a');
+      px(ctx, 23, 5, '#fef08a');
+      px(ctx, 12, 11, '#bae6fd');
+      px(ctx, 26, 12, '#e0f2fe');
+      px(ctx, 4, 19, '#7dd3fc');
+      px(ctx, 14, 24, '#fef08a');
+      px(ctx, 25, 25, '#bae6fd');
       return true;
     }
 
     default: {
-      // Dynamic / custom item fallback in full 30-bit resolution
+      // Ornate Alteria Cosmic Aether Relic Core (for any dynamic or custom item ID)
       const ramp = deriveColorRamp(p);
       bevel30(ctx, 0, 0, 30, 30, ramp.base, ramp.highlight, ramp.shadow, ramp.outline);
+      // Recessed inner runic frame
+      bevel30(ctx, 3, 3, 24, 24, shadeHex(ramp.base, -0.22), ramp.shadow, ramp.highlight, ramp.outline);
+      // Corner golden Aether clasps
+      for (const [cx, cy] of [
+        [2, 2],
+        [25, 2],
+        [2, 25],
+        [25, 25],
+      ]) {
+        rect(ctx, cx, cy, 3, 3, '#f5b942');
+        px(ctx, cx, cy, '#fef08a');
+        px(ctx, cx + 2, cy + 2, '#92400e');
+      }
+      // Cardinal starlight conduits
+      rect(ctx, 14, 5, 2, 20, '#38bdf8');
+      rect(ctx, 5, 14, 20, 2, '#38bdf8');
+      // Central multi-layered Aether Crystal Core
       drawDiamond30(ctx, 15, 15, 7, 7, a, '#ffffff', s, ramp.outline);
+      drawDiamond30(ctx, 15, 15, 3, 3, '#e0f2fe', '#ffffff', '#38bdf8', '#0284c7');
       return true;
     }
   }

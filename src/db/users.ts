@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { db, isCloudSqlConfigured } from './index.ts';
 import { appState, users, worlds } from './schema.ts';
 import type { WorldState } from '../game/worldGen.ts';
@@ -246,3 +246,74 @@ export async function loadAllSnapshotsFromSql(): Promise<{
     return { userProfiles: [], worldStates: [], appStates: {} };
   }
 }
+
+export async function deletePlayerSnapshotFromSql(uid: string): Promise<boolean> {
+  if (!isCloudSqlConfigured()) return false;
+  const cleanUid = String(uid ?? '').trim();
+  if (!cleanUid) return false;
+  try {
+    await withSqlRetry(() => db.delete(users).where(eq(users.uid, cleanUid)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteWorldSnapshotFromSql(worldName: string): Promise<boolean> {
+  if (!isCloudSqlConfigured()) return false;
+  const cleanName = String(worldName ?? '').trim().toUpperCase();
+  if (!cleanName) return false;
+  try {
+    await withSqlRetry(() => db.delete(worlds).where(eq(worlds.name, cleanName)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteTestingSnapshotsFromSql(
+  uids: string[],
+  worldNames: string[]
+): Promise<{ deletedUsers: number; deletedWorlds: number }> {
+  if (!isCloudSqlConfigured()) {
+    return { deletedUsers: 0, deletedWorlds: 0 };
+  }
+
+  const uniqueUids = Array.from(
+    new Set(uids.map((id) => String(id ?? '').trim()).filter(Boolean))
+  );
+  const uniqueWorlds = Array.from(
+    new Set(worldNames.map((w) => String(w ?? '').trim().toUpperCase()).filter(Boolean))
+  );
+
+  let deletedUsers = 0;
+  let deletedWorlds = 0;
+  const CHUNK_SIZE = 100;
+
+  for (let i = 0; i < uniqueUids.length; i += CHUNK_SIZE) {
+    const chunk = uniqueUids.slice(i, i + CHUNK_SIZE);
+    try {
+      const removed = await withSqlRetry(() =>
+        db.delete(users).where(inArray(users.uid, chunk)).returning({ uid: users.uid })
+      );
+      deletedUsers += removed.length;
+    } catch {
+      // Best-effort chunk deletion
+    }
+  }
+
+  for (let i = 0; i < uniqueWorlds.length; i += CHUNK_SIZE) {
+    const chunk = uniqueWorlds.slice(i, i + CHUNK_SIZE);
+    try {
+      const removed = await withSqlRetry(() =>
+        db.delete(worlds).where(inArray(worlds.name, chunk)).returning({ name: worlds.name })
+      );
+      deletedWorlds += removed.length;
+    } catch {
+      // Best-effort chunk deletion
+    }
+  }
+
+  return { deletedUsers, deletedWorlds };
+}
+

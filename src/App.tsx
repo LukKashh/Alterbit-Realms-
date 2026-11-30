@@ -5,6 +5,7 @@ import {
   type ActiveBuff,
   type AuthUserProfile,
   type ChatMessage,
+  type ClientMessage,
   type ConnectionStateInfo,
   type ExchangeSnapshot,
   type FishingCastState,
@@ -23,7 +24,8 @@ import {
   getZoomViewPreset,
   useViewportOrientation,
 } from './game/orientation.ts';
-import { cloneGameConfig, DEFAULT_GAME_CONFIG, type GameConfig } from './game/config.ts';
+import { cloneGameConfig, DEFAULT_GAME_CONFIG, setActiveDatasetConfig, type GameConfig } from './game/config.ts';
+import type { RiftTier } from './game/rifts.ts';
 import { syncLiveTextureOverrides } from './game/textureOverrides.ts';
 import { isFishingRodItem, isWearableHandTool, sortInventorySlots } from './game/rules.ts';
 import type { EquippedWearables } from './game/pixelArt.ts';
@@ -31,6 +33,8 @@ import { TitleScreen } from './components/TitleScreen.tsx';
 import { LoadingScreen } from './components/LoadingScreen.tsx';
 import { ModeSelection } from './components/ModeSelection.tsx';
 import { GameHud } from './components/GameHud.tsx';
+import { GameActionsProvider } from './contexts/GameActionsContext.tsx';
+import { LeaderboardModal } from './components/LeaderboardModal.tsx';
 import type { CaughtFishSummary } from './components/hud/FishingMinigameHud.tsx';
 import {
   DEFAULT_ANNOUNCEMENTS,
@@ -48,6 +52,8 @@ import { testFirestoreConnection } from './lib/firebase.ts';
 import {
   publishWorldPresence,
   subscribeWorldPresence,
+  cancelPendingFirestoreSync,
+  cleanupTestingAccountFirestoreDocs,
   flushPendingFirestoreSync,
   scheduleUserSyncToFirestore,
   scheduleWorldSyncToFirestore,
@@ -110,8 +116,11 @@ export default function App() {
   const socketRef = useRef<GameSocketClient | null>(null);
   const modeRef = useRef<AppState>('auth');
   const playerIdRef = useRef<string>('');
+  const playerNameRef = useRef<string>('Explorer');
+  const isTestingAccountRef = useRef<boolean>(false);
 
   const [appState, setAppState] = useState<AppState>('auth');
+  const [leaderboardOpen, setLeaderboardOpen] = useState<boolean>(false);
   const [loadingText, setLoadingText] = useState<{ title: string; subtitle?: string }>({
     title: 'Loading Alteria...',
     subtitle: 'Connecting to world servers',
@@ -126,8 +135,17 @@ export default function App() {
   const [ownedWorldName, setOwnedWorldName] = useState<string | null>(null);
   const [worldOwner, setWorldOwner] = useState<string | null>(null);
   const [worldOwnerId, setWorldOwnerId] = useState<string | null>(null);
-  const [worldKind, setWorldKind] = useState<'standard' | 'mine_shaft'>('standard');
+  const [worldKind, setWorldKind] = useState<'standard' | 'mine_shaft' | 'rift'>('standard');
   const [mineExpiresAt, setMineExpiresAt] = useState<number | null>(null);
+  const [riftCompletions, setRiftCompletions] = useState<Record<number, number>>({});
+  const [riftPermits, setRiftPermits] = useState<Record<number, boolean>>({});
+  const [riftProgress, setRiftProgress] = useState<{
+    riftTier: number;
+    riftOresMined: number;
+    riftOreQuota: number;
+    riftTotalOres: number;
+    riftCompleted: boolean;
+  } | null>(null);
   const [playerCount, setPlayerCount] = useState<number>(1);
   const [serverRevision, setServerRevision] = useState<number>(0);
   const [coords, setCoords] = useState<{ tx: number; ty: number }>({ tx: 50, ty: 29 });
@@ -357,6 +375,8 @@ export default function App() {
   const applyUserProfile = useCallback(
     (user: AuthUserProfile) => {
       playerIdRef.current = user.playerId;
+      playerNameRef.current = user.playerName;
+      isTestingAccountRef.current = Boolean(user.isTestingAccount);
       setPlayerId(user.playerId);
       setPlayerName(user.playerName);
       setEmail(user.email);
@@ -389,6 +409,8 @@ export default function App() {
       const buffs = user.activeBuffs ?? [];
       setActiveBuffs(buffs);
       setUnclaimedWl(user.unclaimedWl ?? 0);
+      setRiftCompletions(user.riftCompletions ?? {});
+      setRiftPermits(user.riftPermits ?? {});
       engineRef.current?.setLocalIdentity(
         user.playerId,
         user.playerName,
@@ -432,6 +454,7 @@ export default function App() {
   }, [zoomMultiplier, orientation]);
 
   useEffect(() => {
+    setActiveDatasetConfig(gameConfig.datasets);
     syncLiveTextureOverrides(gameConfig);
   }, [gameConfig]);
 
@@ -675,7 +698,12 @@ export default function App() {
         socket.send({ type: 'place_tile', tx, ty, itemId, ...(adminEdit ? { adminEdit: true } : {}) }),
       onPlowTile: (tx, ty, adminEdit) =>
         socket.send({ type: 'plow_tile', tx, ty, ...(adminEdit ? { adminEdit: true } : {}) }),
-      onPickupDrop: (dropId) => socket.send({ type: 'pickup_drop', dropId }),
+      onPickupDrop: (dropId, x, y) =>
+        socket.send({
+          type: 'pickup_drop',
+          dropId,
+          ...(typeof x === 'number' && typeof y === 'number' ? { x, y } : {}),
+        }),
       onInspectTile: (info) => setInspectInfo(info),
       onInspectPlayer: (targetPlayerId) =>
         socket.send({ type: 'inspect_player', targetPlayerId }),
@@ -696,15 +724,28 @@ export default function App() {
         handleFishingActionPressRef.current();
       },
       onUseConsumable: (itemId) => socket.send({ type: 'use_consumable', itemId }),
-      onUseDoor: (tx, ty) => socket.send({ type: 'use_door', tx, ty }),
+      onUseDoor: (tx, ty) =>
+        socket.send({ type: 'tile_action', kind: 'use_door', tx, ty, payload: {} }),
       onUseEntrancePortal: () => socket.send({ type: 'use_entrance_portal' }),
       onPlaceWorldCoreVaultbox: (tx, ty) => {
         setVaultboxPlacementActive(false);
-        socket.send({ type: 'unlock_worldcore_vaultbox', tx, ty });
+        socket.send({
+          type: 'tile_action',
+          kind: 'unlock_worldcore_vaultbox',
+          tx,
+          ty,
+          payload: {},
+        });
       },
       onPlaceWorldCoreFishArchive: (tx, ty) => {
         setFishArchivePlacementActive(false);
-        socket.send({ type: 'place_worldcore_fish_archive', tx, ty });
+        socket.send({
+          type: 'tile_action',
+          kind: 'place_worldcore_fish_archive',
+          tx,
+          ty,
+          payload: {},
+        });
       },
       onHazardHit: (hazard) =>
         engineRef.current?.queuePlayerAnnouncement(
@@ -766,7 +807,12 @@ export default function App() {
             activeBuffs: msg.activeBuffs,
             unclaimedWl: msg.unclaimedWl,
             hasClaimedStarterLootbox: msg.hasClaimedStarterLootbox,
+            fishingScore: msg.fishingScore ?? 0,
+            isTestingAccount: Boolean(msg.isTestingAccount),
+            riftCompletions: msg.riftCompletions ?? {},
+            riftPermits: msg.riftPermits ?? {},
           });
+          setActiveDatasetConfig(msg.gameConfig.datasets);
           setGameConfig(msg.gameConfig);
           engine.applyGameConfig(msg.gameConfig);
           if (msg.exchange) setExchangeSnapshot(msg.exchange);
@@ -815,6 +861,7 @@ export default function App() {
           setAppState('auth');
           break;
         case 'config_updated':
+          setActiveDatasetConfig(msg.gameConfig.datasets);
           setGameConfig(msg.gameConfig);
           engine.applyGameConfig(msg.gameConfig);
           if (msg.notice) engine.queuePlayerAnnouncement(msg.notice, 'info');
@@ -845,6 +892,17 @@ export default function App() {
           }
           setWorldKind(msg.world.worldKind ?? 'standard');
           setMineExpiresAt(msg.world.expiresAt ?? null);
+          if (msg.world.worldKind === 'rift') {
+            setRiftProgress({
+              riftTier: msg.world.riftTier ?? 1,
+              riftOresMined: msg.world.riftOresMined ?? 0,
+              riftOreQuota: msg.world.riftOreQuota ?? 15,
+              riftTotalOres: msg.world.riftTotalOres ?? 30,
+              riftCompleted: Boolean(msg.world.riftCompleted),
+            });
+          } else {
+            setRiftProgress(null);
+          }
           if (fishingControllerRef.current) {
             fishingControllerRef.current.forceReset();
             fishingInputRef.current = { left: false, right: false };
@@ -920,7 +978,8 @@ export default function App() {
             msg.revision,
             msg.displayBlock,
             msg.guestbook,
-            msg.fishArchive
+            msg.fishArchive,
+            msg.oreCrusher
           );
           if (typeof msg.revision === 'number') {
             setServerRevision((prev) => Math.max(prev, msg.revision));
@@ -981,11 +1040,64 @@ export default function App() {
           setRecentWorlds(msg.recentWorlds?.length ? msg.recentWorlds : ['NEXUS']);
           setActiveBuffs(msg.activeBuffs ?? []);
           setUnclaimedWl(msg.unclaimedWl ?? 0);
+          if (msg.riftCompletions) setRiftCompletions(msg.riftCompletions);
+          if (msg.riftPermits) setRiftPermits(msg.riftPermits);
           engine.setLocalEquipped(safeEquipped);
           engine.setActiveBuffs(msg.activeBuffs ?? []);
+          if (msg.isTestingAccount !== undefined) {
+            isTestingAccountRef.current = Boolean(msg.isTestingAccount);
+          }
+          if (playerIdRef.current && !isTestingAccountRef.current) {
+            scheduleUserSyncToFirestore(
+              {
+                playerId: playerIdRef.current,
+                playerName: playerNameRef.current,
+                email: msg.email,
+                role: msg.role,
+                ownedWorldName: msg.ownedWorldName ?? null,
+                gems: msg.gems,
+                alterbits: msg.alterbits ?? 0,
+                pixobytes: msg.pixobytes ?? 0,
+                xp: msg.xp,
+                level: msg.level,
+                cropMasteryXp: msg.cropMasteryXp ?? 0,
+                cropMasteryLevel: msg.cropMasteryLevel ?? 1,
+                farmablockMasteryXp: msg.farmablockMasteryXp ?? 0,
+                farmablockMasteryLevel: msg.farmablockMasteryLevel ?? 1,
+                inventory: cleanInv,
+                maxInventorySlots: msg.maxInventorySlots,
+                equipped: safeEquipped,
+                stats: { ...DEFAULT_STATS, ...(msg.stats ?? {}) },
+                claimedAchievements: msg.claimedAchievements ?? [],
+                friends: msg.friends ?? [],
+                incomingRequests: msg.incomingRequests ?? [],
+                favoriteWorlds: msg.favoriteWorlds?.length ? msg.favoriteWorlds : ['NEXUS'],
+                recentWorlds: msg.recentWorlds?.length ? msg.recentWorlds : ['NEXUS'],
+                activeBuffs: msg.activeBuffs ?? [],
+                unclaimedWl: msg.unclaimedWl ?? 0,
+                hasClaimedStarterLootbox: msg.hasClaimedStarterLootbox,
+                fishingScore: msg.fishingScore ?? 0,
+                isTestingAccount: isTestingAccountRef.current,
+                riftCompletions: msg.riftCompletions,
+                riftPermits: msg.riftPermits,
+              },
+              socketRef.current?.getActiveWorldName() ?? ''
+            );
+          }
           if (msg.notice) engine.queuePlayerAnnouncement(msg.notice, 'info');
           break;
         }
+        case 'rift_progress_updated':
+          if (engine.getWorldState().name === msg.worldName) {
+            setRiftProgress({
+              riftTier: msg.riftTier,
+              riftOresMined: msg.riftOresMined,
+              riftOreQuota: msg.riftOreQuota,
+              riftTotalOres: msg.riftTotalOres,
+              riftCompleted: msg.riftCompleted,
+            });
+          }
+          break;
         case 'world_xp_updated':
           if (engine.getWorldState().name === msg.worldName) {
             engine.updateWorldXp(
@@ -1123,6 +1235,7 @@ export default function App() {
             const caughtDepth = msg.caughtDepth ?? 1;
             const caughtGemValue = msg.gemValue;
             const caughtInstant = msg.isInstantCatch;
+            const caughtFishingScoreGain = msg.fishingScoreGain;
 
             const showCaughtModalAndAnnounce = (originX?: number, originY?: number) => {
               setCaughtFishSummary({
@@ -1132,6 +1245,7 @@ export default function App() {
                 sizeTier: caughtSizeTier,
                 caughtDepth,
                 gemValue: caughtGemValue,
+                fishingScoreGain: caughtFishingScoreGain,
                 isInstantCatch: caughtInstant,
                 morphOrigin:
                   typeof originX === 'number' && typeof originY === 'number'
@@ -1435,15 +1549,25 @@ export default function App() {
   );
 
   const handleReturnToHub = useCallback(() => {
-    void flushPendingFirestoreSync();
-    socketRef.current?.leaveWorld();
+    if (isTestingAccountRef.current) {
+      cancelPendingFirestoreSync();
+    } else {
+      void flushPendingFirestoreSync();
+    }
+    socketRef.current?.leaveWorld({ cleanupTemporary: true });
     void fetchWorldsList();
     setInspectInfo(null);
     setAppState('hub');
   }, [fetchWorldsList]);
 
   const handleSignOut = useCallback(async () => {
-    await flushPendingFirestoreSync();
+    const isTesting = isTestingAccountRef.current;
+    if (isTesting) {
+      await cleanupTestingAccountFirestoreDocs().catch(() => {});
+    } else {
+      await flushPendingFirestoreSync();
+    }
+    socketRef.current?.leaveWorld({ cleanupTemporary: true });
     let token: string | null = null;
     try {
       token = localStorage.getItem(TOKEN_STORAGE_KEY);
@@ -1454,9 +1578,14 @@ export default function App() {
     if (token) {
       await fetch('/api/auth/logout', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ cleanupTestingAccount: isTesting }),
       }).catch(() => {});
     }
+    isTestingAccountRef.current = false;
     socketRef.current?.disconnect();
     setHotbarItemIds(EMPTY_HOTBAR);
     setSelectedItemId(ITEM_IDS.FIST);
@@ -1466,6 +1595,7 @@ export default function App() {
     engineRef.current?.setAdminWorldEdit(false, null);
     setRole('player');
     setOwnedWorldName(null);
+    setLeaderboardOpen(false);
     setAppState('auth');
   }, []);
 
@@ -1624,11 +1754,15 @@ export default function App() {
           onManageAnnouncement={handleManageAnnouncement}
           onReconnectNow={() => socketRef.current?.reconnectNow()}
           onEnterWorld={handleEnterWorld}
+          onOpenLeaderboard={() => setLeaderboardOpen(true)}
           onSignOut={handleSignOut}
         />
       )}
 
       {(appState === 'playing' || appState === 'paused') && (
+        <GameActionsProvider
+          sendMessage={(msg: ClientMessage) => socketRef.current?.send(msg)}
+        >
         <GameHud
           mode={appState}
           playerId={playerId}
@@ -1709,6 +1843,7 @@ export default function App() {
               socketRef.current?.updateLocalPose(engineRef.current.getLocalPose());
             }
           }}
+          onOpenLeaderboard={() => setLeaderboardOpen(true)}
           onReturnToHub={handleReturnToHub}
           onLeaveWorld={handleSignOut}
           worlds={worlds}
@@ -1743,18 +1878,6 @@ export default function App() {
           onFriendAction={(action, targetNameOrId) =>
             socketRef.current?.send({ type: 'friend_action', action, targetNameOrId })
           }
-          onConfigureLock={(tx, ty, opts) =>
-            socketRef.current?.send({ type: 'configure_lock', tx, ty, ...opts })
-          }
-          onConfigureVending={(tx, ty, opts) =>
-            socketRef.current?.send({ type: 'configure_vending', tx, ty, ...opts })
-          }
-          onBuyVending={(tx, ty, units) =>
-            socketRef.current?.send({ type: 'buy_vending', tx, ty, units, txId: makeTxId() })
-          }
-          onConfigureSign={(tx, ty, text) =>
-            socketRef.current?.send({ type: 'configure_sign', tx, ty, text })
-          }
           inspectInfo={inspectInfo}
           onDismissInspect={() => setInspectInfo(null)}
           toastMessage={toastMessage}
@@ -1762,6 +1885,12 @@ export default function App() {
           onReconnectNow={() => socketRef.current?.reconnectNow()}
           worldKind={worldKind}
           mineExpiresAt={mineExpiresAt}
+          riftCompletions={riftCompletions}
+          riftPermits={riftPermits}
+          riftProgress={riftProgress}
+          onRiftAction={(action: 'buy_permit' | 'buy_key' | 'enter_rift', tier: RiftTier) =>
+            socketRef.current?.send({ type: 'rift_action', action, tier })
+          }
           activeBuffs={activeBuffs}
           unclaimedWl={unclaimedWl}
           exchange={exchangeSnapshot}
@@ -1780,27 +1909,12 @@ export default function App() {
           onUseConsumable={(itemId) =>
             socketRef.current?.send({ type: 'use_consumable', itemId })
           }
-          onConfigureFurnace={(tx, ty, opts) =>
-            socketRef.current?.send({ type: 'configure_furnace', tx, ty, ...opts })
-          }
-          onConfigureBfg={(tx, ty, opts) =>
-            socketRef.current?.send({ type: 'configure_bfg', tx, ty, ...opts })
-          }
           onExchangeAction={(opts) =>
             socketRef.current?.send({
               type: 'exchange_action',
               ...opts,
               txId: opts.action === 'buy' || opts.action === 'post' ? makeTxId() : undefined,
             })
-          }
-          onUpgradeMatteragen={(tx, ty) =>
-            socketRef.current?.send({ type: 'upgrade_matteragen', tx, ty })
-          }
-          onClaimMatteragen={(tx, ty) =>
-            socketRef.current?.send({ type: 'claim_matteragen', tx, ty })
-          }
-          onUnlockWorldCoreFurnace={() =>
-            socketRef.current?.send({ type: 'unlock_worldcore_furnace' })
           }
           onStartWorldCoreVaultboxPlacement={() => {
             setFishArchivePlacementActive(false);
@@ -1819,34 +1933,13 @@ export default function App() {
           onDropInventoryItem={(opts) =>
             socketRef.current?.send({ type: 'drop_inventory_item', ...opts })
           }
-          onApplyShifterOrb={(tx, ty, orbItemId) =>
-            socketRef.current?.send({ type: 'apply_shifter_orb', tx, ty, orbItemId })
-          }
           maxInventorySlots={maxInventorySlots}
           onUpgradeInventorySlots={() =>
             socketRef.current?.send({ type: 'upgrade_inventory_slots' })
           }
-          onConfigureVaultbox={(tx, ty, opts) =>
-            socketRef.current?.send({ type: 'configure_vaultbox', tx, ty, ...opts })
-          }
-          onConfigureDisplayBlock={(tx, ty, opts) =>
-            socketRef.current?.send({ type: 'configure_display_block', tx, ty, ...opts })
-          }
-          onConfigureGuestbook={(tx, ty, opts) =>
-            socketRef.current?.send({ type: 'configure_guestbook', tx, ty, ...opts })
-          }
-          onConfigureFishArchive={(tx, ty, opts) =>
-            socketRef.current?.send({ type: 'configure_fish_archive', tx, ty, ...opts })
-          }
           hasClaimedStarterLootbox={hasClaimedStarterLootbox}
           onVendorAction={(opts) =>
             socketRef.current?.send({ type: 'vendor_action', ...opts })
-          }
-          onConfigureDoor={(tx, ty, targetX, targetY, label) =>
-            socketRef.current?.send({ type: 'configure_door', tx, ty, targetX, targetY, label })
-          }
-          onUseDoor={(tx, ty) =>
-            socketRef.current?.send({ type: 'use_door', tx, ty })
           }
           onNexusTeleport={(targetX, targetY, label) => {
             engineRef.current?.teleportLocalPlayer(targetX, targetY);
@@ -1870,6 +1963,7 @@ export default function App() {
           onToggleGhostPreview={() => setShowGhostPreview((v) => !v)}
           onToggleReachRing={() => setShowReachRing((v) => !v)}
         />
+        </GameActionsProvider>
       )}
 
       {/* Pixel Worlds / Growtopia-style Live Connectivity & Zero-Loss Reconnect Overlay */}
@@ -1937,6 +2031,12 @@ export default function App() {
         </div>
       ) : null}
 
+      <LeaderboardModal
+        open={leaderboardOpen && appState !== 'auth'}
+        currentPlayerId={playerId}
+        currentPlayerName={playerName}
+        onClose={() => setLeaderboardOpen(false)}
+      />
       </main>
   );
 }

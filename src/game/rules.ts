@@ -68,7 +68,10 @@ export function isBedrockRow(ty: number, height = WORLD_HEIGHT): boolean {
   return ty >= height - BEDROCK_ROWS;
 }
 
-export function isBedrockRowWorld(world: Pick<WorldState, 'height'>, ty: number): boolean {
+export function isBedrockRowWorld(world: Pick<WorldState, 'height' | 'worldKind'>, ty: number): boolean {
+  if (world.worldKind === 'rift') {
+    return ty <= 0 || ty >= worldHeight(world) - 1;
+  }
   return isBedrockRow(ty, worldHeight(world));
 }
 
@@ -99,8 +102,8 @@ export function playerOverlapsTile(player: PlayerContext, tx: number, ty: number
 }
 
 /**
- * Direct walk-over / body-touch collision check between the player hitbox and a floating world drop.
- * No magnetic pull: the player must physically walk on top of / touch the floating item to collect it.
+ * Whole-tile walk-over pickup check between the player hitbox and the full tile containing a floating drop.
+ * No magnetic pull: touching any part of the drop's 60x60 tile immediately collects the floating item.
  */
 export function isPlayerTouchingDrop(
   player: { x: number; y: number; width?: number; height?: number },
@@ -109,16 +112,18 @@ export function isPlayerTouchingDrop(
 ): boolean {
   const pw = player.width ?? PLAYER_WIDTH;
   const ph = player.height ?? PLAYER_HEIGHT;
-  const half = DROP_TOUCH_HALF_EXTENT + Math.max(0, padPx);
-  const dropLeft = drop.x - half;
-  const dropRight = drop.x + half;
-  const dropTop = drop.y - half;
-  const dropBottom = drop.y + half;
+  const dropTx = Math.floor(drop.x / TILE_SIZE);
+  const dropTy = Math.floor(drop.y / TILE_SIZE);
+  const pad = Math.max(0, padPx);
+  const tileLeft = dropTx * TILE_SIZE - pad;
+  const tileRight = (dropTx + 1) * TILE_SIZE + pad;
+  const tileTop = dropTy * TILE_SIZE - pad;
+  const tileBottom = (dropTy + 1) * TILE_SIZE + pad;
   return (
-    player.x <= dropRight &&
-    player.x + pw >= dropLeft &&
-    player.y <= dropBottom &&
-    player.y + ph >= dropTop
+    player.x < tileRight &&
+    player.x + pw > tileLeft &&
+    player.y < tileBottom &&
+    player.y + ph > tileTop
   );
 }
 
@@ -211,6 +216,27 @@ export function getMarketStandAt(
       }
       if (fgId === ITEM_IDS.GREENS_VENDOR_NPC) {
         return { kind: 'greens_vendor', anchorX: ax, anchorY: ay, itemId: ITEM_IDS.GREENS_VENDOR_NPC };
+      }
+    }
+  }
+  return null;
+}
+
+export function getRiftTerminalAt(
+  world: WorldState,
+  tx: number,
+  ty: number
+): { anchorX: number; anchorY: number; itemId: number } | null {
+  if (!inBoundsWorld(world, tx, ty)) return null;
+  // 3×3 Rift Gate Terminal NPC anchored at bottom-center (anchorX, anchorY),
+  // spanning [anchorX - 1 .. anchorX + 1] horizontally and [anchorY - 2 .. anchorY] vertically.
+  for (let dy = 0; dy <= 2; dy++) {
+    const ay = ty + dy;
+    for (let dx = -1; dx <= 1; dx++) {
+      const ax = tx - dx;
+      if (!inBoundsWorld(world, ax, ay)) continue;
+      if (world.fg[tileIndexIn(world, ax, ay)] === ITEM_IDS.RIFT_TERMINAL_NPC) {
+        return { anchorX: ax, anchorY: ay, itemId: ITEM_IDS.RIFT_TERMINAL_NPC };
       }
     }
   }
@@ -315,7 +341,7 @@ export function canPlaceWorldCoreVaultbox(
       reason: `Vaultbox must be placed within a ${VAULTBOX_PLACEMENT_RADIUS}-tile radius of the WorldCore.`,
     };
   }
-  if (getEntrancePortalAt(world, tx, ty) || getMarketStandAt(world, tx, ty) || getPixobyteDigichangeAt(world, tx, ty)) {
+  if (getEntrancePortalAt(world, tx, ty) || getMarketStandAt(world, tx, ty) || getRiftTerminalAt(world, tx, ty) || getPixobyteDigichangeAt(world, tx, ty)) {
     return { ok: false, reason: 'Cannot place Vaultbox over a Portal or special world structure.' };
   }
   if (isIndestructiblePregenTile(world, tx, ty)) {
@@ -361,7 +387,7 @@ export function canPlaceWorldCoreFishArchive(
       reason: `Fish Archive must be placed within a ${FISH_ARCHIVE_PLACEMENT_RADIUS}-tile radius of the WorldCore.`,
     };
   }
-  if (getEntrancePortalAt(world, tx, ty) || getMarketStandAt(world, tx, ty) || getPixobyteDigichangeAt(world, tx, ty)) {
+  if (getEntrancePortalAt(world, tx, ty) || getMarketStandAt(world, tx, ty) || getRiftTerminalAt(world, tx, ty) || getPixobyteDigichangeAt(world, tx, ty)) {
     return { ok: false, reason: 'Cannot place Fish Archive over a Portal or special world structure.' };
   }
   if (isIndestructiblePregenTile(world, tx, ty)) {
@@ -458,8 +484,8 @@ export function canBreakTile(
   if (!adminEdit && !hasEditPermission(world, player.id, tx, ty, 'break')) {
     return { ok: false, reason: 'Protected by Lock.' };
   }
-  if (!adminEdit && getMarketStandAt(world, tx, ty)) {
-    return { ok: false, reason: 'This market stand cannot be broken.' };
+  if (!adminEdit && (getMarketStandAt(world, tx, ty) || getRiftTerminalAt(world, tx, ty))) {
+    return { ok: false, reason: 'This NPC structure cannot be broken.' };
   }
 
   const key = `${tx},${ty}`;
@@ -474,7 +500,8 @@ export function canBreakTile(
       if (
         fgId === ITEM_IDS.WORLD_CORE ||
         fgId === ITEM_IDS.LANDLORD_NPC ||
-        fgId === ITEM_IDS.GREENS_VENDOR_NPC
+        fgId === ITEM_IDS.GREENS_VENDOR_NPC ||
+        fgId === ITEM_IDS.RIFT_TERMINAL_NPC
       ) {
         return { ok: false, reason: 'This special world object cannot be broken.' };
       }
@@ -512,6 +539,15 @@ export function canBreakTile(
         }
         if (db && db.item && db.item.qty > 0) {
           return { ok: false, reason: 'Withdraw the showcased item from Display Block before breaking.' };
+        }
+      }
+      if (fgId === ITEM_IDS.ORE_CRUSHER) {
+        const oc = world.oreCrushers?.[key];
+        if (oc && oc.ownerId !== player.id && world.worldLock?.ownerId !== player.id) {
+          return { ok: false, reason: 'Only the Ore Crusher owner can break it.' };
+        }
+        if (oc && (oc.recipeId || oc.readyOutputItemId > 0)) {
+          return { ok: false, reason: 'Wait for or collect items from Ore Crusher before breaking.' };
         }
       }
     }
@@ -594,14 +630,15 @@ export function canPlaceTile(
     return { ok: false, reason: 'Protected by Lock.' };
   }
 
-  if (!adminEdit && getMarketStandAt(world, tx, ty)) {
-    return { ok: false, reason: 'Market stand space is reserved.' };
+  if (!adminEdit && (getMarketStandAt(world, tx, ty) || getRiftTerminalAt(world, tx, ty))) {
+    return { ok: false, reason: 'NPC structure space is reserved.' };
   }
   if (
     !adminEdit &&
     (itemId === ITEM_IDS.WORLD_CORE ||
       itemId === ITEM_IDS.LANDLORD_NPC ||
-      itemId === ITEM_IDS.GREENS_VENDOR_NPC)
+      itemId === ITEM_IDS.GREENS_VENDOR_NPC ||
+      itemId === ITEM_IDS.RIFT_TERMINAL_NPC)
   ) {
     return { ok: false, reason: 'This special world object cannot be placed.' };
   }
@@ -705,8 +742,13 @@ export function canPlaceTile(
     return { ok: false, reason: 'Cannot place solid block on yourself.' };
   }
 
-  if (isMine && (def.category === 'lock' || def.category === 'interactive')) {
-    return { ok: false, reason: 'Locks and machines cannot be placed inside Mining Shafts.' };
+  if ((isMine || world.worldKind === 'rift') && (def.category === 'lock' || def.category === 'interactive')) {
+    return {
+      ok: false,
+      reason: isMine
+        ? 'Locks and machines cannot be placed inside Mining Shafts.'
+        : 'Locks and machines cannot be placed inside temporary Rifts.',
+    };
   }
 
   if (itemId === ITEM_IDS.SCENIC_MODULATOR) {
@@ -884,11 +926,25 @@ export function addMasteryXp(
 
 const CROP_MASTERY_UNLOCKS: Record<number, number> = {
   [ITEM_IDS.CROP_SEED_RADISH]: 1,
-  [ITEM_IDS.CROP_SEED_CARROT]: 1,
-  [ITEM_IDS.CROP_SEED_CABBAGE]: 2,
-  [ITEM_IDS.CROP_SEED_TOMATO]: 3,
-  [ITEM_IDS.CROP_SEED_CORN]: 5,
-  [ITEM_IDS.CROP_SEED_MELON]: 7,
+  [ITEM_IDS.CROP_SEED_CARROT]: 3,
+  [ITEM_IDS.CROP_SEED_CABBAGE]: 5,
+  [ITEM_IDS.CROP_SEED_TOMATO]: 7,
+  [ITEM_IDS.CROP_SEED_CORN]: 9,
+  [ITEM_IDS.CROP_SEED_EGGPLANT]: 11,
+  [ITEM_IDS.CROP_SEED_CHILI]: 12,
+  [ITEM_IDS.CROP_SEED_SQUASH]: 14,
+  [ITEM_IDS.CROP_SEED_STRAWBERRY]: 16,
+  [ITEM_IDS.CROP_SEED_PUMPKIN]: 19,
+  [ITEM_IDS.CROP_SEED_PINEAPPLE]: 22,
+  [ITEM_IDS.CROP_SEED_MELON]: 24,
+  [ITEM_IDS.CROP_SEED_FROSTBERRY]: 26,
+  [ITEM_IDS.CROP_SEED_ARTICHOKE]: 29,
+  [ITEM_IDS.CROP_SEED_DRAGONFRUIT]: 31,
+  [ITEM_IDS.CROP_SEED_BELLFLOWER]: 33,
+  [ITEM_IDS.CROP_SEED_LOTUS]: 37,
+  [ITEM_IDS.CROP_SEED_TRUFFLE]: 40,
+  [ITEM_IDS.CROP_SEED_ELDERBERRY]: 42,
+  [ITEM_IDS.CROP_SEED_AMBROSIA]: 45,
 };
 
 export function getCropMasteryRequiredLevel(itemId: number): number {
@@ -898,7 +954,7 @@ export function getCropMasteryRequiredLevel(itemId: number): number {
   if (typeof custom === 'number' && Number.isFinite(custom) && custom >= 1) {
     return Math.round(custom);
   }
-  return CROP_MASTERY_UNLOCKS[seedId] ?? 1;
+  return spec?.requiredCropLevel ?? CROP_MASTERY_UNLOCKS[seedId] ?? 1;
 }
 
 const FARMABLE_TIER_MASTERY_UNLOCKS: Record<number, number> = {
@@ -958,7 +1014,7 @@ export function sortInventorySlots<
   });
 }
 
-export type WardrobeCategoryKey = 'head' | 'face' | 'torso' | 'back' | 'hand' | 'legs' | 'feet' | 'bait';
+export type WardrobeCategoryKey = 'head' | 'face' | 'torso' | 'back' | 'hand' | 'legs' | 'feet' | 'aura' | 'bait';
 
 export const WARDROBE_EQUIP_CATEGORIES: ReadonlyArray<{
   key: WardrobeCategoryKey;
@@ -971,6 +1027,7 @@ export const WARDROBE_EQUIP_CATEGORIES: ReadonlyArray<{
   { key: 'hand', label: 'Hand' },
   { key: 'legs', label: 'Legs' },
   { key: 'feet', label: 'Feet' },
+  { key: 'aura', label: 'Aura' },
 ];
 
 export function isFishingRodItem(itemId?: number | null): boolean {

@@ -13,6 +13,7 @@ import { formatHudNumber } from '../game/format.ts';
 import { useViewportOrientation } from '../game/orientation.ts';
 import type { UserRole } from '../game/network.ts';
 import { RedGemIcon } from './RedGemIcon.tsx';
+import { FisherPointIcon } from './FisherPointIcon.tsx';
 import { AnimatedCurrencyValue } from './AnimatedCurrencyValue.tsx';
 import {
   Compass,
@@ -30,6 +31,10 @@ import {
 
 const AnnouncementStudioModal = lazy(() => import('./AnnouncementStudioModal.tsx'));
 
+if (import.meta.env.DEV) {
+  void import('./AnnouncementStudioModal.tsx');
+}
+
 interface ModeSelectionProps {
   playerName: string;
   role: UserRole;
@@ -46,6 +51,7 @@ interface ModeSelectionProps {
   }) => void;
   onReconnectNow: () => void;
   onEnterWorld: (worldName: string) => void;
+  onOpenLeaderboard?: () => void;
   onSignOut: () => void;
 }
 
@@ -542,92 +548,211 @@ const AnnouncementCardView: React.FC<{
   );
 };
 
-const ModeArtwork: React.FC<{ modeId: (typeof MODES)[number]['id'] }> = () => {
+const NexusWorldGraphicBox: React.FC<{
+  onEnter: () => void;
+}> = ({ onEnter }) => {
   return (
-    <div
-      className="relative w-full h-12 sm:h-18 rounded-[8px] border-2 border-[#38bdf8]/55 bg-[#060c22] overflow-hidden mb-1 sm:mb-2 shadow-[inset_0_1px_0_rgba(165,243,252,0.22),0_4px_14px_rgba(2,6,23,0.65)] flex items-center gap-2.5 sm:gap-3.5 px-2.5 sm:px-4"
-      aria-hidden="true"
+    <button
+      type="button"
+      data-testid="mode-nexus"
+      onClick={onEnter}
+      className="group relative w-full h-full min-h-[180px] sm:min-h-[240px] rounded-[12px] border-2 border-[#38bdf8]/75 bg-[#060c22] overflow-hidden shadow-[inset_0_1px_0_rgba(165,243,252,0.3),0_10px_28px_rgba(2,6,23,0.8)] hover:border-[#7dd3fc] hover:shadow-[0_0_28px_rgba(56,189,248,0.35)] transition-all cursor-pointer flex flex-col justify-end p-4 sm:p-5 text-left"
     >
       <svg
-        viewBox="0 0 600 96"
-        preserveAspectRatio="none"
+        viewBox="0 0 600 320"
+        preserveAspectRatio="xMidYMid slice"
         className="absolute inset-0 w-full h-full pointer-events-none"
+        aria-hidden="true"
       >
         <defs>
-          <linearGradient id="hubSkyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#060c22" />
-            <stop offset="55%" stopColor="#0d1b42" />
-            <stop offset="100%" stopColor="#141e4e" />
+          <linearGradient id="nexusBoxSky" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#050b1f" />
+            <stop offset="50%" stopColor="#0d1e4a" />
+            <stop offset="100%" stopColor="#17255a" />
+          </linearGradient>
+          <linearGradient id="nexusCitadelGlow" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#67e8f9" stopOpacity="0.9" />
+            <stop offset="55%" stopColor="#38bdf8" stopOpacity="0.55" />
+            <stop offset="100%" stopColor="#1e3a8a" stopOpacity="0.1" />
           </linearGradient>
         </defs>
+        <rect width="600" height="320" fill="url(#nexusBoxSky)" />
 
-        <rect width="600" height="96" fill="url(#hubSkyGrad)" />
+        {/* Starfield */}
+        <rect x="42" y="28" width="4" height="4" fill="#a5f3fc" />
+        <rect x="130" y="54" width="3" height="3" fill="#e0f2fe" />
+        <rect x="240" y="22" width="5" height="5" fill="#fde047" />
+        <rect x="420" y="34" width="4" height="4" fill="#c084fc" />
+        <rect x="525" y="48" width="4" height="4" fill="#67e8f9" />
+        <rect x="485" y="96" width="3" height="3" fill="#bae6fd" />
 
+        {/* Orbital Halo Rings */}
         <ellipse
-          cx="310"
-          cy="56"
-          rx="268"
-          ry="24"
-          transform="rotate(-4 310 56)"
-          fill="none"
-          stroke="#38bdf8"
-          strokeWidth="1.75"
-          strokeOpacity="0.35"
-        />
-
-        <rect x="24" y="10" width="4" height="4" fill="#a5f3fc" />
-        <rect x="168" y="10" width="5" height="5" fill="#c084fc" />
-        <rect x="536" y="14" width="4" height="4" fill="#fde047" />
-
-        <rect y="80" width="600" height="3" fill="#38bdf8" opacity="0.85" />
-        <rect y="83" width="600" height="13" fill="#09112b" />
-      </svg>
-
-      {/* Dedicated Left Cosmic Hex Crest */}
-      <svg
-        viewBox="0 0 68 64"
-        className="relative z-10 w-9 h-9 sm:w-13 sm:h-13 shrink-0 pb-0.5"
-      >
-        <defs>
-          <linearGradient id="hubBannerCoreGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#67e8f9" />
-            <stop offset="50%" stopColor="#38bdf8" />
-            <stop offset="100%" stopColor="#818cf8" />
-          </linearGradient>
-        </defs>
-        <ellipse
-          cx="34"
-          cy="32"
-          rx="30"
-          ry="11"
-          transform="rotate(-20 34 32)"
+          cx="300"
+          cy="145"
+          rx="235"
+          ry="52"
+          transform="rotate(-8 300 145)"
           fill="none"
           stroke="#38bdf8"
           strokeWidth="2.5"
-          strokeOpacity="0.72"
+          strokeOpacity="0.4"
         />
+        <ellipse
+          cx="300"
+          cy="145"
+          rx="170"
+          ry="34"
+          transform="rotate(6 300 145)"
+          fill="none"
+          stroke="#818cf8"
+          strokeWidth="2"
+          strokeOpacity="0.35"
+        />
+
+        {/* Nexus System Spire & Floating Islands Silhouette */}
+        <polygon points="90,235 160,185 225,235" fill="#0b1739" stroke="#38bdf8" strokeWidth="1.5" strokeOpacity="0.45" />
+        <polygon points="375,235 445,178 515,235" fill="#0b1739" stroke="#38bdf8" strokeWidth="1.5" strokeOpacity="0.45" />
+
+        {/* Central Nexus Core Monolith */}
         <polygon
-          points="34,5 56,18 56,46 34,59 12,46 12,18"
-          fill="#0b1330"
-          stroke="#7dd3fc"
+          points="300,46 356,96 356,222 244,222 244,96"
+          fill="#0a1433"
+          stroke="#67e8f9"
           strokeWidth="3"
         />
         <polygon
-          points="34,14 46,43 39,43 34,31 29,43 22,43"
-          fill="url(#hubBannerCoreGrad)"
+          points="300,66 334,104 334,205 266,205 266,104"
+          fill="url(#nexusCitadelGlow)"
         />
-        <rect x="28" y="36" width="12" height="4" fill="#e0f2fe" />
+        <polygon
+          points="300,90 318,136 306,136 300,118 294,136 282,136"
+          fill="#e0f2fe"
+        />
+        <rect x="288" y="146" width="24" height="6" fill="#fde047" />
+        <text
+          x="300"
+          y="310"
+          textAnchor="middle"
+          fill="#7dd3fc"
+          fontFamily="'Silkscreen', 'Pixelify Sans', monospace"
+          fontSize="8"
+          fontWeight="700"
+          opacity="0"
+        >
+          ALTERIA REALMS
+        </text>
+
+        {/* Plaza Horizon Deck */}
+        <rect x="0" y="222" width="600" height="4" fill="#38bdf8" opacity="0.85" />
+        <rect x="0" y="226" width="600" height="94" fill="#050a1c" opacity="0.92" />
       </svg>
 
-      <div className="relative z-10 pb-0.5 flex flex-col justify-center min-w-0 flex-1">
-        <span className="alteria-font-art text-xs sm:text-lg leading-tight truncate block">
-          NEXUS REALMS
+      <div className="relative z-10 flex items-center justify-between gap-3 pt-2">
+        <span className="alteria-font-art text-base sm:text-xl tracking-wider text-[#ecf6ff] drop-shadow-[0_2px_8px_rgba(56,189,248,0.5)]">
+          NEXUS SYSTEM WORLD
         </span>
-        <span className="alteria-subtitle-art text-[8px] sm:text-[10px] mt-0.5 truncate block">
-          WORLDCORE SANCTUARY &amp; MULTIPLAYER HUB
+        <span className="px-3 py-1 rounded-[8px] bg-[#0ea5e9]/25 border border-[#38bdf8] font-pixel text-[11px] sm:text-xs text-[#7dd3fc] group-hover:bg-[#38bdf8] group-hover:text-[#041022] transition-colors shrink-0">
+          ENTER →
         </span>
       </div>
-    </div>
+    </button>
+  );
+};
+
+const PersonalWorldGraphicBox: React.FC<{
+  ownedWorldName?: string | null;
+  onEnter: () => void;
+}> = ({ ownedWorldName, onEnter }) => {
+  return (
+    <button
+      type="button"
+      data-testid="mode-my-world"
+      onClick={onEnter}
+      className="group relative w-full h-full min-h-[180px] sm:min-h-[240px] rounded-[12px] border-2 border-[#34d399]/75 bg-[#051c18] overflow-hidden shadow-[inset_0_1px_0_rgba(167,243,208,0.3),0_10px_28px_rgba(2,6,23,0.8)] hover:border-[#6ee7b7] hover:shadow-[0_0_28px_rgba(52,211,153,0.35)] transition-all cursor-pointer flex flex-col justify-end p-4 sm:p-5 text-left"
+    >
+      <svg
+        viewBox="0 0 600 320"
+        preserveAspectRatio="xMidYMid slice"
+        className="absolute inset-0 w-full h-full pointer-events-none"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="personalBoxSky" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#041916" />
+            <stop offset="52%" stopColor="#082e2b" />
+            <stop offset="100%" stopColor="#0c2642" />
+          </linearGradient>
+          <linearGradient id="personalCoreGlow" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#a7f3d0" />
+            <stop offset="50%" stopColor="#34d399" />
+            <stop offset="100%" stopColor="#059669" />
+          </linearGradient>
+        </defs>
+        <rect width="600" height="320" fill="url(#personalBoxSky)" />
+
+        {/* Sanctuary Starlight */}
+        <rect x="64" y="34" width="4" height="4" fill="#a7f3d0" />
+        <rect x="174" y="24" width="4" height="4" fill="#fde047" />
+        <rect x="442" y="30" width="5" height="5" fill="#6ee7b7" />
+        <rect x="518" y="64" width="3" height="3" fill="#a5f3fc" />
+
+        {/* Sanctuary Dome Shield Arc */}
+        <path
+          d="M 110 222 A 190 145 0 0 1 490 222"
+          fill="none"
+          stroke="#34d399"
+          strokeWidth="2.5"
+          strokeDasharray="10 6"
+          strokeOpacity="0.5"
+        />
+        <path
+          d="M 150 222 A 150 112 0 0 1 450 222"
+          fill="#06372c"
+          fillOpacity="0.35"
+          stroke="#6ee7b7"
+          strokeWidth="1.75"
+          strokeOpacity="0.4"
+        />
+
+        {/* WorldCore Sanctuary Beacon */}
+        <polygon
+          points="300,64 352,102 352,190 300,214 248,190 248,102"
+          fill="#062820"
+          stroke="#6ee7b7"
+          strokeWidth="3"
+        />
+        <polygon
+          points="300,84 334,110 334,174 300,194 266,174 266,110"
+          fill="url(#personalCoreGlow)"
+        />
+        <rect x="286" y="128" width="28" height="22" rx="3" fill="#041916" stroke="#ecfdf5" strokeWidth="2.5" />
+        <rect x="296" y="136" width="8" height="8" fill="#fde047" />
+
+        {/* Horizon Platform */}
+        <rect x="0" y="222" width="600" height="4" fill="#34d399" opacity="0.85" />
+        <rect x="0" y="226" width="600" height="94" fill="#031311" opacity="0.92" />
+      </svg>
+
+      <div className="relative z-10 flex items-center justify-between gap-3 pt-2">
+        <div className="min-w-0">
+          <span className="alteria-font-art text-base sm:text-xl tracking-wider text-[#ecfdf5] drop-shadow-[0_2px_8px_rgba(52,211,153,0.5)] block truncate">
+            PERSONAL WORLD
+          </span>
+          {ownedWorldName && (
+            <span className="font-pixel text-[10px] sm:text-xs text-[#6ee7b7] tracking-widest block truncate mt-0.5">
+              {ownedWorldName}
+            </span>
+          )}
+        </div>
+        <span
+          data-testid="mode-my-world-enter-btn"
+          className="px-3 py-1 rounded-[8px] bg-[#10b981]/25 border border-[#34d399] font-pixel text-[11px] sm:text-xs text-[#6ee7b7] group-hover:bg-[#34d399] group-hover:text-[#031a14] transition-colors shrink-0"
+        >
+          ENTER →
+        </span>
+      </div>
+    </button>
   );
 };
 
@@ -643,14 +768,33 @@ export const ModeSelection: React.FC<ModeSelectionProps> = ({
   onManageAnnouncement,
   onReconnectNow,
   onEnterWorld,
+  onOpenLeaderboard,
   onSignOut,
 }) => {
   const isAdmin = canManageAnnouncements(role);
   const orientation = useViewportOrientation();
-  const isPortrait = orientation === 'portrait';
 
-  // Separated Main Hub Category Dock state
+  // Bottom Navigation Dock state: Play & Explore | News Feed | My Profile
   const [hubCategory, setHubCategory] = useState<'play' | 'news' | 'account'>('play');
+
+  // Full-scale Announcement Modal state when pressing a banner in News Feed
+  const [selectedAnnouncementId, setSelectedAnnouncementId] = useState<string | null>(null);
+  const selectedAnnouncement =
+    announcements.find((a) => a.id === selectedAnnouncementId) ?? null;
+
+  // Pointer-drag list state for News Feed banner list
+  const listRef = React.useRef<HTMLDivElement | null>(null);
+  const dragStateRef = React.useRef<{
+    isDown: boolean;
+    startY: number;
+    scrollTop: number;
+    moved: boolean;
+  }>({
+    isDown: false,
+    startY: 0,
+    scrollTop: 0,
+    moved: false,
+  });
 
   // Lazy-loaded Admin Announcement Studio modal state
   const [editorOpen, setEditorOpen] = useState(false);
@@ -666,158 +810,35 @@ export const ModeSelection: React.FC<ModeSelectionProps> = ({
     setEditorOpen(true);
   };
 
+  const handleListPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = listRef.current;
+    if (!el) return;
+    dragStateRef.current = {
+      isDown: true,
+      startY: e.clientY,
+      scrollTop: el.scrollTop,
+      moved: false,
+    };
+  };
+
+  const handleListPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const st = dragStateRef.current;
+    const el = listRef.current;
+    if (!st.isDown || !el) return;
+    const dy = e.clientY - st.startY;
+    if (Math.abs(dy) > 6) {
+      st.moved = true;
+      el.scrollTop = st.scrollTop - dy;
+    }
+  };
+
+  const handleListPointerUpOrCancel = () => {
+    dragStateRef.current.isDown = false;
+  };
+
   return (
-    <div className="fixed inset-0 z-20 h-dvh max-h-dvh overflow-hidden flex flex-col items-center justify-center px-2.5 sm:px-6 py-2 sm:py-3">
-      <div className="pointer-events-auto flex flex-col gap-2 sm:gap-2.5 w-full max-w-[700px] h-full max-h-[840px] min-h-0 mx-auto">
-        {/* 1. SEPARATED TOP PANEL: Brand Crest, Explorer Identity & Live Uplink Strip */}
-        <header
-          data-testid="hub-identity-bar"
-          className="shrink-0 alteria-window alteria-login-box px-3 py-2 sm:px-4 sm:py-2.5 flex flex-wrap items-center justify-between gap-2"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <svg
-              viewBox="0 0 80 80"
-              className="w-9 h-9 sm:w-11 sm:h-11 shrink-0 drop-shadow-[0_3px_10px_rgba(56,189,248,0.35)]"
-              role="img"
-              aria-label="Alteria Realms Crest"
-            >
-              <defs>
-                <linearGradient id="hubCoreGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#67e8f9" />
-                  <stop offset="50%" stopColor="#38bdf8" />
-                  <stop offset="100%" stopColor="#818cf8" />
-                </linearGradient>
-              </defs>
-              <ellipse
-                cx="40"
-                cy="40"
-                rx="34"
-                ry="13"
-                transform="rotate(-22 40 40)"
-                fill="none"
-                stroke="#38bdf8"
-                strokeWidth="3"
-                strokeOpacity="0.72"
-              />
-              <polygon
-                points="40,8 66,23 66,57 40,72 14,57 14,23"
-                fill="#0b1330"
-                stroke="#7dd3fc"
-                strokeWidth="3.5"
-              />
-              <polygon
-                points="40,18 55,54 46,54 40,39 34,54 25,54"
-                fill="url(#hubCoreGrad)"
-              />
-              <rect x="33" y="45" width="14" height="5" fill="#e0f2fe" />
-              <text
-                x="40"
-                y="76"
-                textAnchor="middle"
-                fill="#7dd3fc"
-                fontFamily="'Silkscreen', 'Pixelify Sans', monospace"
-                fontSize="8"
-                fontWeight="700"
-                opacity="0"
-              >
-                ALTERIA REALMS
-              </text>
-            </svg>
-            <div className="min-w-0">
-              <div className="alteria-font-art text-sm sm:text-lg leading-none truncate">
-                ALTERIA REALMS
-              </div>
-              <div className="text-[10px] sm:text-[11px] text-[#96b7d8] flex items-center gap-1.5 mt-0.5 truncate">
-                <span className="font-semibold text-[#ecf6ff] truncate max-w-[110px] sm:max-w-[180px]">
-                  {playerName}
-                </span>
-                {isAdmin && (
-                  <span className="font-pixel text-[9px] text-[#f5b942] uppercase">· Admin</span>
-                )}
-                <span aria-hidden="true">·</span>
-                <span className="font-pixel text-[#7dd3fc]">Lv.{formatHudNumber(level)}</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="alteria-well px-2.5 py-1 flex items-center gap-1.5 text-xs font-mono-num font-bold text-[#ecf6ff]">
-              <RedGemIcon className="w-3.5 h-3.5 shrink-0" />
-              <AnimatedCurrencyValue value={gems} testId="hub-gem-ticker" />
-            </div>
-            <span
-              className={`text-[10px] sm:text-[11px] font-pixel whitespace-nowrap ${
-                connected ? 'text-[#34d399]' : 'text-[#f87171]'
-              }`}
-            >
-              {connected ? 'Online' : 'Offline'}
-            </span>
-            {!connected && (
-              <button
-                type="button"
-                onClick={onReconnectNow}
-                className="alteria-utility-btn !px-2 !py-1 !text-[10px] whitespace-nowrap"
-              >
-                Retry
-              </button>
-            )}
-          </div>
-        </header>
-
-        {/* 2. SEPARATED CATEGORY DOCK PANEL: Play | News | Account */}
-        <nav
-          data-testid="hub-category-dock"
-          aria-label="Main Hub Categories"
-          className="shrink-0 alteria-window p-1.5 grid grid-cols-3 gap-1.5"
-        >
-          <button
-            type="button"
-            data-testid="hub-tab-play"
-            onClick={() => setHubCategory('play')}
-            className={`min-h-[42px] px-3 py-2 rounded-[8px] border text-xs sm:text-sm font-pixel flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
-              hubCategory === 'play'
-                ? 'bg-[#0ea5e9]/25 border-[#38bdf8] text-[#ecf6ff] shadow-[inset_0_1px_0_rgba(186,230,253,0.35),0_0_14px_rgba(56,189,248,0.22)]'
-                : 'bg-[#060c1a]/60 border-[#36628f]/45 text-[#96b7d8] hover:text-[#ecf6ff] hover:border-[#5aa3dc]'
-            }`}
-          >
-            <Compass className="w-4 h-4 shrink-0" />
-            <span>Play</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="hub-tab-news"
-            onClick={() => setHubCategory('news')}
-            className={`min-h-[42px] px-3 py-2 rounded-[8px] border text-xs sm:text-sm font-pixel flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
-              hubCategory === 'news'
-                ? 'bg-[#0ea5e9]/25 border-[#38bdf8] text-[#ecf6ff] shadow-[inset_0_1px_0_rgba(186,230,253,0.35),0_0_14px_rgba(56,189,248,0.22)]'
-                : 'bg-[#060c1a]/60 border-[#36628f]/45 text-[#96b7d8] hover:text-[#ecf6ff] hover:border-[#5aa3dc]'
-            }`}
-          >
-            <Megaphone className="w-4 h-4 shrink-0" />
-            <span>News</span>
-            {announcements.length > 0 && (
-              <span className="text-[10px] font-mono-num text-[#7dd3fc]">
-                ({announcements.length})
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            data-testid="hub-tab-account"
-            onClick={() => setHubCategory('account')}
-            className={`min-h-[42px] px-3 py-2 rounded-[8px] border text-xs sm:text-sm font-pixel flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
-              hubCategory === 'account'
-                ? 'bg-[#0ea5e9]/25 border-[#38bdf8] text-[#ecf6ff] shadow-[inset_0_1px_0_rgba(186,230,253,0.35),0_0_14px_rgba(56,189,248,0.22)]'
-                : 'bg-[#060c1a]/60 border-[#36628f]/45 text-[#96b7d8] hover:text-[#ecf6ff] hover:border-[#5aa3dc]'
-            }`}
-          >
-            <User className="w-4 h-4 shrink-0" />
-            <span>Account</span>
-          </button>
-        </nav>
-
+    <div className="fixed inset-0 z-20 h-dvh max-h-dvh overflow-hidden flex flex-col items-center justify-between px-2.5 sm:px-6 py-2.5 sm:py-4">
+      <div className="pointer-events-auto flex flex-col gap-2.5 sm:gap-3 w-full max-w-[780px] h-full max-h-[860px] min-h-0 mx-auto">
         {toastMessage && (
           <div
             role="status"
@@ -827,146 +848,39 @@ export const ModeSelection: React.FC<ModeSelectionProps> = ({
           </div>
         )}
 
-        {/* 3. SEPARATED ACTIVE CATEGORY CONTENT PANEL */}
+        {/* 1. MAIN ACTIVE SCREEN PANEL */}
         <main className="flex-1 min-h-0 flex flex-col overflow-hidden">
           {hubCategory === 'play' && (
             <section
               key="play"
               data-testid="hub-panel-play"
-              aria-label="Play Realms"
-              className="hud-subview-enter flex-1 min-h-0 alteria-window flex flex-col overflow-hidden"
+              aria-label="Play & Explore"
+              className="hud-subview-enter flex-1 min-h-0 alteria-window alteria-login-box p-3 sm:p-5 flex flex-col gap-3 sm:gap-4 overflow-hidden"
             >
-              <div className="alteria-window-header px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-2 shrink-0">
-                <div>
-                  <h1 className="ui-pixel-heading text-sm sm:text-base">Choose Your Realm</h1>
-                  <p className="text-[11px] text-[#96b7d8]">
-                    Persistent sandbox realms · WorldCore sanctuaries &amp; shared economy
-                  </p>
+              {onOpenLeaderboard && (
+                <div className="shrink-0 flex items-center justify-between gap-2 pb-2 border-b border-[#254973]/60">
+                  <div className="min-w-0">
+                    <span className="font-pixel text-[11px] sm:text-xs text-[#96b7d8] truncate block">
+                      {playerName} · Lv.{formatHudNumber(level)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="hub-fishing-leaderboard-btn"
+                    onClick={onOpenLeaderboard}
+                    className="alteria-utility-btn min-h-[38px] px-3 py-1.5 text-xs font-pixel flex items-center gap-2 whitespace-nowrap shrink-0 !border-[#38bdf8]/65 hover:!border-[#7dd3fc]"
+                  >
+                    <FisherPointIcon size={18} title="Fisher Points (Fp)" />
+                    <span>Fishing Leaderboard</span>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setHubCategory('news')}
-                  className="alteria-utility-btn !px-2.5 !py-1.5 !text-[11px] whitespace-nowrap shrink-0"
-                >
-                  <Megaphone className="w-3.5 h-3.5 text-[#7dd3fc]" />
-                  <span>{announcements.length} Updates</span>
-                </button>
-              </div>
-
-              <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 flex flex-col justify-between gap-3">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {MODES.map((mode) => (
-                    <div
-                      key={mode.id}
-                      data-testid={`mode-${mode.id}`}
-                      onClick={() => onEnterWorld(mode.worldName)}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          onEnterWorld(mode.worldName);
-                        }
-                      }}
-                      className="alteria-well p-3 sm:p-4 text-left transition-all duration-150 hover:border-[#38bdf8] hover:shadow-[0_0_22px_rgba(56,189,248,0.22)] cursor-pointer flex flex-col justify-between gap-3"
-                    >
-                      <div className="flex flex-col gap-2">
-                        <ModeArtwork modeId={mode.id} />
-                        <div className="flex flex-col gap-1">
-                          <span className="alteria-font-art text-sm sm:text-base block">
-                            {mode.title}
-                          </span>
-                          <span className="text-[11px] font-medium text-[#7dd3fc]">
-                            {mode.detail}
-                          </span>
-                          <span className="text-xs text-[#c8e1f7]">
-                            {mode.subtitle}
-                          </span>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onEnterWorld(mode.worldName);
-                        }}
-                        className="alteria-cta-btn w-full min-h-[44px] py-2.5 text-sm whitespace-nowrap"
-                      >
-                        Enter NEXUS Realms →
-                      </button>
-                    </div>
-                  ))}
-
-                  {/* Direct My World Shortcut */}
-                  {(() => {
-                    const targetWorld = ownedWorldName || 'NEXUS';
-                    return (
-                      <div
-                        data-testid="mode-my-world"
-                        onClick={() => onEnterWorld(targetWorld)}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            onEnterWorld(targetWorld);
-                          }
-                        }}
-                        className="alteria-well p-3 sm:p-4 text-left transition-all duration-150 hover:border-[#34d399] hover:shadow-[0_0_22px_rgba(52,211,153,0.22)] cursor-pointer flex flex-col justify-between gap-3"
-                      >
-                        <div className="flex flex-col gap-2">
-                          <div
-                            className="relative w-full h-12 sm:h-18 rounded-[8px] border-2 border-[#34d399]/55 bg-gradient-to-br from-[#06241d] via-[#0a2f3a] to-[#0b1f3d] overflow-hidden mb-1 sm:mb-2 shadow-[inset_0_1px_0_rgba(167,243,208,0.22),0_4px_14px_rgba(2,6,23,0.65)] flex items-center gap-3 px-3 sm:px-4"
-                            aria-hidden="true"
-                          >
-                            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-[8px] border border-[#6ee7b7]/60 bg-[#052e16]/75 flex items-center justify-center shrink-0">
-                              <Home className="w-5 h-5 sm:w-6 sm:h-6 text-[#6ee7b7]" />
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <span className="alteria-font-art text-xs sm:text-base leading-tight truncate block text-[#ecfdf5]">
-                                MY WORLD
-                              </span>
-                              <span className="alteria-subtitle-art text-[8px] sm:text-[10px] mt-0.5 truncate block !text-[#6ee7b7]">
-                                {ownedWorldName ? `SANCTUARY · ${ownedWorldName}` : 'PRIVATE WORLDCORE REALM'}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="flex flex-col gap-1">
-                            <span className="alteria-font-art text-sm sm:text-base block">
-                              MY WORLD
-                            </span>
-                            <span className="text-[11px] font-medium text-[#6ee7b7]">
-                              {ownedWorldName
-                                ? `Owned Sanctuary: ${ownedWorldName}`
-                                : 'Create & claim your private sanctuary'}
-                            </span>
-                            <span className="text-xs text-[#c8e1f7]">
-                              {ownedWorldName
-                                ? 'Teleport directly into your personal owned WorldCore realm.'
-                                : 'Enter NEXUS to conjure your personal WorldCore realm.'}
-                            </span>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          data-testid="mode-my-world-enter-btn"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onEnterWorld(targetWorld);
-                          }}
-                          className="pixel-btn pixel-btn-emerald w-full min-h-[44px] py-2.5 text-sm whitespace-nowrap"
-                        >
-                          {ownedWorldName ? `Enter ${ownedWorldName} →` : 'Open My World →'}
-                        </button>
-                      </div>
-                    );
-                  })()}
-                </div>
-
-                <p className="text-center text-[11px] text-[#96b7d8]">
-                  Shared explorer profile across all realms · Personal sanctuaries are 50×40 WorldCore-protected worlds.
-                </p>
+              )}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-5 w-full flex-1 min-h-0 items-stretch">
+                <NexusWorldGraphicBox onEnter={() => onEnterWorld('NEXUS')} />
+                <PersonalWorldGraphicBox
+                  ownedWorldName={ownedWorldName}
+                  onEnter={() => onEnterWorld(ownedWorldName || 'NEXUS')}
+                />
               </div>
             </section>
           )}
@@ -975,19 +889,13 @@ export const ModeSelection: React.FC<ModeSelectionProps> = ({
             <section
               key="news"
               data-testid="hub-news-feed"
-              aria-label="Main Game Announcements"
+              aria-label="News Feed"
               className="hud-subview-enter flex-1 min-h-0 alteria-window flex flex-col overflow-hidden"
             >
               <div className="alteria-window-header px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-2 shrink-0">
-                <div className="min-w-0">
-                  <h2 className="ui-pixel-heading text-sm sm:text-base truncate">
-                    Announcements &amp; Promotions
-                  </h2>
-                  <p className="text-[11px] text-[#96b7d8] truncate">
-                    Live server broadcasts · {announcements.length}{' '}
-                    {announcements.length === 1 ? 'post' : 'posts'}
-                  </p>
-                </div>
+                <h2 className="ui-pixel-heading text-sm sm:text-base truncate">
+                  News Feed
+                </h2>
 
                 {isAdmin && (
                   <button
@@ -997,30 +905,59 @@ export const ModeSelection: React.FC<ModeSelectionProps> = ({
                     className="pixel-btn pixel-btn-gold !px-3 !py-1.5 !text-[11px] flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
                     <Sparkles size={13} className="shrink-0" />
-                    <span className="sm:hidden">Studio</span>
-                    <span className="hidden sm:inline">Announcement Studio</span>
+                    <span>Announcement Studio</span>
                   </button>
                 )}
               </div>
 
-              <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 flex flex-col gap-2.5">
+              <div
+                ref={listRef}
+                data-testid="hub-announcements-list"
+                onPointerDown={handleListPointerDown}
+                onPointerMove={handleListPointerMove}
+                onPointerUp={handleListPointerUpOrCancel}
+                onPointerCancel={handleListPointerUpOrCancel}
+                onPointerLeave={handleListPointerUpOrCancel}
+                className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 flex flex-col gap-3 select-none cursor-grab active:cursor-grabbing"
+              >
                 {announcements.length === 0 ? (
                   <div className="text-center py-8 text-xs text-[#96b7d8] font-pixel">
                     No server announcements posted yet.
                   </div>
                 ) : (
-                  announcements.map((ann) => (
-                    <AnnouncementCardView
-                      key={ann.id}
-                      ann={ann}
-                      isAdmin={isAdmin}
-                      showAdminActions={isAdmin}
-                      onPin={() => onManageAnnouncement({ action: 'toggle_pin', id: ann.id })}
-                      onEdit={() => openEditEditor(ann)}
-                      onDelete={() => onManageAnnouncement({ action: 'delete', id: ann.id })}
-                      onEnterWorld={onEnterWorld}
-                    />
-                  ))
+                  announcements.map((ann) => {
+                    const style = ACCENT_STYLES[ann.accent] ?? ACCENT_STYLES.cyan;
+                    return (
+                      <button
+                        key={ann.id}
+                        type="button"
+                        data-testid={`hub-announcement-banner-${ann.id}`}
+                        onClick={() => {
+                          if (dragStateRef.current.moved) {
+                            dragStateRef.current.moved = false;
+                            return;
+                          }
+                          setSelectedAnnouncementId(ann.id);
+                        }}
+                        className={`shrink-0 w-full text-left rounded-[10px] border-2 bg-[#07102a]/92 p-2.5 sm:p-3.5 flex flex-col gap-2 transition-all hover:brightness-110 cursor-pointer ${style.border}`}
+                      >
+                        <PromoBannerArtwork
+                          preset={ann.bannerPreset === 'none' ? 'cosmic_update' : ann.bannerPreset}
+                          bannerImageUrl={ann.bannerImageUrl}
+                          caption={ann.bannerCaption}
+                          title={ann.title || 'Announcement'}
+                        />
+                        <div className="flex items-center justify-between gap-2 px-0.5">
+                          <span className="alteria-font-art text-xs sm:text-base text-[#ecf6ff] leading-snug truncate">
+                            {ann.title || 'Untitled Server Announcement'}
+                          </span>
+                          <span className="font-pixel text-[9px] sm:text-[10px] text-[#7dd3fc] shrink-0">
+                            OPEN →
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })
                 )}
               </div>
             </section>
@@ -1030,14 +967,14 @@ export const ModeSelection: React.FC<ModeSelectionProps> = ({
             <section
               key="account"
               data-testid="hub-panel-account"
-              aria-label="Explorer Account and Connection"
+              aria-label="My Profile"
               className="hud-subview-enter flex-1 min-h-0 alteria-window flex flex-col overflow-hidden"
             >
               <div className="alteria-window-header px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-2 shrink-0">
                 <div>
-                  <h2 className="ui-pixel-heading text-sm sm:text-base">Explorer Account</h2>
+                  <h2 className="ui-pixel-heading text-sm sm:text-base">My Profile</h2>
                   <p className="text-[11px] text-[#96b7d8]">
-                    Identity, server uplink, and session controls
+                    Explorer identity, server uplink, and session controls
                   </p>
                 </div>
               </div>
@@ -1133,7 +1070,7 @@ export const ModeSelection: React.FC<ModeSelectionProps> = ({
                     onClick={() => setHubCategory('play')}
                     className="alteria-utility-btn min-h-[42px] px-4 text-xs"
                   >
-                    Back to Play
+                    Back to Play &amp; Explore
                   </button>
                   <button
                     type="button"
@@ -1148,7 +1085,100 @@ export const ModeSelection: React.FC<ModeSelectionProps> = ({
             </section>
           )}
         </main>
+
+        {/* 2. BOTTOM NAVIGATION DOCK: Play & Explore | News Feed | My Profile */}
+        <nav
+          data-testid="hub-category-dock"
+          aria-label="Main Hub Categories"
+          className="shrink-0 alteria-window p-1.5 grid grid-cols-3 gap-1.5"
+        >
+          <button
+            type="button"
+            data-testid="hub-tab-play"
+            onClick={() => setHubCategory('play')}
+            className={`min-h-[46px] px-2.5 sm:px-3 py-2 rounded-[8px] border text-xs sm:text-sm font-pixel flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+              hubCategory === 'play'
+                ? 'bg-[#0ea5e9]/25 border-[#38bdf8] text-[#ecf6ff] shadow-[inset_0_1px_0_rgba(186,230,253,0.35),0_0_14px_rgba(56,189,248,0.22)]'
+                : 'bg-[#060c1a]/60 border-[#36628f]/45 text-[#96b7d8] hover:text-[#ecf6ff] hover:border-[#5aa3dc]'
+            }`}
+          >
+            <Compass className="w-4 h-4 shrink-0" />
+            <span>Play &amp; Explore</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="hub-tab-news"
+            onClick={() => setHubCategory('news')}
+            className={`min-h-[46px] px-2.5 sm:px-3 py-2 rounded-[8px] border text-xs sm:text-sm font-pixel flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+              hubCategory === 'news'
+                ? 'bg-[#0ea5e9]/25 border-[#38bdf8] text-[#ecf6ff] shadow-[inset_0_1px_0_rgba(186,230,253,0.35),0_0_14px_rgba(56,189,248,0.22)]'
+                : 'bg-[#060c1a]/60 border-[#36628f]/45 text-[#96b7d8] hover:text-[#ecf6ff] hover:border-[#5aa3dc]'
+            }`}
+          >
+            <Megaphone className="w-4 h-4 shrink-0" />
+            <span>News Feed</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="hub-tab-account"
+            onClick={() => setHubCategory('account')}
+            className={`min-h-[46px] px-2.5 sm:px-3 py-2 rounded-[8px] border text-xs sm:text-sm font-pixel flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+              hubCategory === 'account'
+                ? 'bg-[#0ea5e9]/25 border-[#38bdf8] text-[#ecf6ff] shadow-[inset_0_1px_0_rgba(186,230,253,0.35),0_0_14px_rgba(56,189,248,0.22)]'
+                : 'bg-[#060c1a]/60 border-[#36628f]/45 text-[#96b7d8] hover:text-[#ecf6ff] hover:border-[#5aa3dc]'
+            }`}
+          >
+            <User className="w-4 h-4 shrink-0" />
+            <span>My Profile</span>
+          </button>
+        </nav>
       </div>
+
+      {/* Full-Scale Announcement Overlay Modal when an Announcement Banner is pressed */}
+      {selectedAnnouncement && (
+        <div
+          data-testid="hub-announcement-fullscreen-modal"
+          className="fixed inset-3 sm:inset-6 z-40 pointer-events-auto alteria-window flex flex-col overflow-hidden shadow-[0_24px_64px_rgba(2,6,23,0.92)]"
+        >
+          <div className="alteria-window-header px-4 py-2.5 flex items-center justify-between gap-2 shrink-0">
+            <span className="ui-pixel-heading text-xs sm:text-sm truncate">
+              {selectedAnnouncement.title || 'Announcement Details'}
+            </span>
+            <button
+              type="button"
+              data-testid="hub-announcement-fullscreen-close"
+              onClick={() => setSelectedAnnouncementId(null)}
+              className="pixel-btn pixel-btn-danger !px-3 !py-1 !text-xs font-bold shrink-0"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-5 flex flex-col">
+            <AnnouncementCardView
+              ann={selectedAnnouncement}
+              isAdmin={isAdmin}
+              showAdminActions={isAdmin}
+              onPin={() =>
+                onManageAnnouncement({ action: 'toggle_pin', id: selectedAnnouncement.id })
+              }
+              onEdit={() => {
+                setSelectedAnnouncementId(null);
+                openEditEditor(selectedAnnouncement);
+              }}
+              onDelete={() => {
+                onManageAnnouncement({ action: 'delete', id: selectedAnnouncement.id });
+                setSelectedAnnouncementId(null);
+              }}
+              onEnterWorld={(w) => {
+                setSelectedAnnouncementId(null);
+                onEnterWorld(w);
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Lazy-Loaded Admin Announcement Studio Modal */}
       {isAdmin && editorOpen && (

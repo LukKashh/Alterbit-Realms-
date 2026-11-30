@@ -8,6 +8,10 @@ import {
   PLAYER_LOGICAL_W,
 } from '../../game/playerSpriteHD.ts';
 import {
+  isKnightCapeWearable,
+  isWearableAuraItem,
+} from '../../game/wearableKnightAuraArt.ts';
+import {
   isFishingRodItem,
   WARDROBE_EQUIP_CATEGORIES,
   type WardrobeCategoryKey,
@@ -21,56 +25,158 @@ interface WardrobeWornSetViewProps {
   onSelectEmptySlot?: (slot: WardrobeCategoryKey) => void;
 }
 
-const CategoryPlaceholderIcon: React.FC<{ slot: WardrobeCategoryKey }> = ({ slot }) => {
+/**
+ * Bespoke 16x16 pixel-art Cosmic Aether equipment crest emblems for empty Wardrobe Worn Set sockets.
+ * Each emblem uses crisp pixel-art shading (dark outline, recessed cobalt bevel, cyan/gold highlights)
+ * so unequipped wardrobe sockets look like handcrafted MMO armor/tool slots rather than placeholders.
+ */
+const WardrobeSlotCrestArt: React.FC<{ slot: WardrobeCategoryKey }> = ({ slot }) => {
   switch (slot) {
     case 'head':
+      // Aether Crown & Crest Helm
       return (
-        <svg viewBox="0 0 16 16" className="w-4 h-4 opacity-45" aria-hidden="true">
-          <path d="M3 10h10v2H3v-2zm1-4l2 2 2-4 2 4 2-2v4H4V6z" fill="#7dd3fc" />
+        <svg viewBox="0 0 16 16" className="w-5 h-5 pixelated" shapeRendering="crispEdges" aria-hidden="true">
+          <rect x="2" y="10" width="12" height="3" fill="#060d1b" />
+          <rect x="2" y="5" width="3" height="6" fill="#060d1b" />
+          <rect x="6" y="3" width="4" height="8" fill="#060d1b" />
+          <rect x="11" y="5" width="3" height="6" fill="#060d1b" />
+          <rect x="3" y="6" width="2" height="4" fill="#1e4068" />
+          <rect x="7" y="4" width="2" height="6" fill="#2c5c94" />
+          <rect x="11" y="6" width="2" height="4" fill="#163252" />
+          <rect x="3" y="10" width="10" height="2" fill="#285588" />
+          <rect x="3" y="10" width="10" height="1" fill="#5da6e8" />
+          <rect x="7" y="4" width="1" height="2" fill="#7dd3fc" />
+          <rect x="7" y="8" width="2" height="2" fill="#38bdf8" />
+          <rect x="7" y="8" width="1" height="1" fill="#e0f2fe" />
         </svg>
       );
     case 'face':
+      // Cyber Aether Tech Visor
       return (
-        <svg viewBox="0 0 16 16" className="w-4 h-4 opacity-45" aria-hidden="true">
-          <rect x="2" y="6" width="5" height="4" rx="1" fill="#7dd3fc" />
-          <rect x="9" y="6" width="5" height="4" rx="1" fill="#7dd3fc" />
-          <rect x="7" y="7" width="2" height="1.5" fill="#7dd3fc" />
+        <svg viewBox="0 0 16 16" className="w-5 h-5 pixelated" shapeRendering="crispEdges" aria-hidden="true">
+          <rect x="1" y="5" width="14" height="6" fill="#060d1b" />
+          <rect x="3" y="11" width="4" height="1" fill="#060d1b" />
+          <rect x="9" y="11" width="4" height="1" fill="#060d1b" />
+          <rect x="2" y="6" width="12" height="1" fill="#5da6e8" />
+          <rect x="2" y="7" width="5" height="3" fill="#1a4470" />
+          <rect x="9" y="7" width="5" height="3" fill="#1a4470" />
+          <rect x="7" y="7" width="2" height="2" fill="#285588" />
+          <rect x="3" y="7" width="3" height="2" fill="#38bdf8" />
+          <rect x="10" y="7" width="3" height="2" fill="#38bdf8" />
+          <rect x="3" y="7" width="1" height="1" fill="#e0f2fe" />
+          <rect x="10" y="7" width="1" height="1" fill="#e0f2fe" />
         </svg>
       );
     case 'torso':
+      // Astral Cuirass Breastplate with Aether Core
       return (
-        <svg viewBox="0 0 16 16" className="w-4 h-4 opacity-45" aria-hidden="true">
-          <path d="M5 3l3 1.5L11 3l3 2.5-1.5 2.5H11v5H5V8H3.5L2 5.5 5 3z" fill="#7dd3fc" />
+        <svg viewBox="0 0 16 16" className="w-5 h-5 pixelated" shapeRendering="crispEdges" aria-hidden="true">
+          <rect x="2" y="2" width="4" height="4" fill="#060d1b" />
+          <rect x="10" y="2" width="4" height="4" fill="#060d1b" />
+          <rect x="3" y="3" width="10" height="11" fill="#060d1b" />
+          <rect x="3" y="3" width="2" height="3" fill="#3b72ad" />
+          <rect x="11" y="3" width="2" height="3" fill="#1e4068" />
+          <rect x="4" y="5" width="8" height="8" fill="#244c7a" />
+          <rect x="4" y="5" width="8" height="1" fill="#5da6e8" />
+          <rect x="5" y="11" width="6" height="2" fill="#163252" />
+          <rect x="7" y="7" width="2" height="3" fill="#38bdf8" />
+          <rect x="7" y="7" width="1" height="1" fill="#e0f2fe" />
         </svg>
       );
     case 'back':
+      // Twin Starlight Pinion Wings Crest
       return (
-        <svg viewBox="0 0 16 16" className="w-4 h-4 opacity-45" aria-hidden="true">
-          <path d="M7 4C4 4 2 6.5 2 9.5c0 2 1.5 3 3 3l2-2V4zm2 0v6.5l2 2c1.5 0 3-1 3-3C14 6.5 12 4 9 4z" fill="#7dd3fc" />
+        <svg viewBox="0 0 16 16" className="w-5 h-5 pixelated" shapeRendering="crispEdges" aria-hidden="true">
+          <rect x="1" y="3" width="6" height="9" fill="#060d1b" />
+          <rect x="9" y="3" width="6" height="9" fill="#060d1b" />
+          <rect x="6" y="5" width="4" height="7" fill="#060d1b" />
+          <rect x="2" y="4" width="4" height="3" fill="#3b72ad" />
+          <rect x="3" y="7" width="3" height="4" fill="#244c7a" />
+          <rect x="10" y="4" width="4" height="3" fill="#2c5c94" />
+          <rect x="10" y="7" width="3" height="4" fill="#1a3a5e" />
+          <rect x="2" y="4" width="3" height="1" fill="#7dd3fc" />
+          <rect x="11" y="4" width="3" height="1" fill="#5da6e8" />
+          <rect x="7" y="6" width="2" height="4" fill="#38bdf8" />
+          <rect x="7" y="6" width="1" height="1" fill="#e0f2fe" />
         </svg>
       );
     case 'hand':
+      // Aether Pickaxe & Tool Crest
       return (
-        <svg viewBox="0 0 16 16" className="w-4 h-4 opacity-45" aria-hidden="true">
-          <path d="M11.5 2.5l2 2-5.5 5.5-2-2 5.5-5.5zM4.5 9.5l2 2L4 14H2v-2l2.5-2.5z" fill="#7dd3fc" />
+        <svg viewBox="0 0 16 16" className="w-5 h-5 pixelated" shapeRendering="crispEdges" aria-hidden="true">
+          <rect x="6" y="2" width="7" height="3" fill="#060d1b" />
+          <rect x="11" y="4" width="3" height="6" fill="#060d1b" />
+          <rect x="2" y="6" width="10" height="8" fill="#060d1b" />
+          <rect x="7" y="3" width="5" height="2" fill="#38bdf8" />
+          <rect x="7" y="3" width="3" height="1" fill="#e0f2fe" />
+          <rect x="11" y="5" width="2" height="4" fill="#285588" />
+          <rect x="9" y="5" width="2" height="2" fill="#7dd3fc" />
+          <rect x="7" y="7" width="2" height="2" fill="#3b72ad" />
+          <rect x="5" y="9" width="2" height="2" fill="#285588" />
+          <rect x="3" y="11" width="2" height="2" fill="#5da6e8" />
         </svg>
       );
     case 'legs':
+      // Engraved Aether Greaves
       return (
-        <svg viewBox="0 0 16 16" className="w-4 h-4 opacity-45" aria-hidden="true">
-          <path d="M4 3h8v4l-1 6H8.5L8 8.5 7.5 13H5L4 7V3z" fill="#7dd3fc" />
+        <svg viewBox="0 0 16 16" className="w-5 h-5 pixelated" shapeRendering="crispEdges" aria-hidden="true">
+          <rect x="3" y="2" width="10" height="5" fill="#060d1b" />
+          <rect x="3" y="7" width="4" height="7" fill="#060d1b" />
+          <rect x="9" y="7" width="4" height="7" fill="#060d1b" />
+          <rect x="4" y="3" width="8" height="3" fill="#2c5c94" />
+          <rect x="4" y="3" width="8" height="1" fill="#5da6e8" />
+          <rect x="7" y="4" width="2" height="1" fill="#38bdf8" />
+          <rect x="4" y="6" width="2" height="7" fill="#244c7a" />
+          <rect x="10" y="6" width="2" height="7" fill="#1a3a5e" />
+          <rect x="4" y="8" width="2" height="1" fill="#7dd3fc" />
+          <rect x="10" y="8" width="2" height="1" fill="#5da6e8" />
         </svg>
       );
     case 'feet':
+      // Winged Aether Sabatons
       return (
-        <svg viewBox="0 0 16 16" className="w-4 h-4 opacity-45" aria-hidden="true">
-          <path d="M3 4h4v5l2 1v2H3V4zm6 0h4v5l2 1v2H9V4z" fill="#7dd3fc" />
+        <svg viewBox="0 0 16 16" className="w-5 h-5 pixelated" shapeRendering="crispEdges" aria-hidden="true">
+          <rect x="1" y="3" width="6" height="10" fill="#060d1b" />
+          <rect x="8" y="3" width="7" height="10" fill="#060d1b" />
+          <rect x="2" y="4" width="3" height="5" fill="#2c5c94" />
+          <rect x="2" y="9" width="4" height="3" fill="#3b72ad" />
+          <rect x="2" y="11" width="4" height="1" fill="#7dd3fc" />
+          <rect x="9" y="4" width="3" height="5" fill="#1e4068" />
+          <rect x="9" y="9" width="5" height="3" fill="#285588" />
+          <rect x="9" y="11" width="5" height="1" fill="#5da6e8" />
+          <rect x="2" y="5" width="1" height="2" fill="#e0f2fe" />
+        </svg>
+      );
+    case 'aura':
+      // Cosmic Starlight Halo Crest
+      return (
+        <svg viewBox="0 0 16 16" className="w-5 h-5 pixelated" shapeRendering="crispEdges" aria-hidden="true">
+          <rect x="4" y="4" width="8" height="8" fill="#060d1b" />
+          <rect x="6" y="1" width="4" height="14" fill="#060d1b" />
+          <rect x="1" y="6" width="14" height="4" fill="#060d1b" />
+          <rect x="7" y="2" width="2" height="12" fill="#38bdf8" />
+          <rect x="2" y="7" width="12" height="2" fill="#38bdf8" />
+          <rect x="5" y="5" width="6" height="6" fill="#facc15" />
+          <rect x="7" y="7" width="2" height="2" fill="#ffffff" />
+          <rect x="3" y="3" width="2" height="2" fill="#fef08a" />
+          <rect x="11" y="3" width="2" height="2" fill="#7dd3fc" />
+          <rect x="3" y="11" width="2" height="2" fill="#7dd3fc" />
+          <rect x="11" y="11" width="2" height="2" fill="#fef08a" />
         </svg>
       );
     case 'bait':
+      // Luminous Barbed Angler Lure Crest
       return (
-        <svg viewBox="0 0 16 16" className="w-4 h-4 opacity-60" aria-hidden="true">
-          <path d="M8 2a2 2 0 100 4 2 2 0 000-4zm0 4v5a2.5 2.5 0 005 0V9l-2 1.5" stroke="#34d399" strokeWidth="1.5" fill="none" />
+        <svg viewBox="0 0 16 16" className="w-5 h-5 pixelated" shapeRendering="crispEdges" aria-hidden="true">
+          <rect x="5" y="1" width="5" height="5" fill="#060d1b" />
+          <rect x="6" y="6" width="3" height="7" fill="#060d1b" />
+          <rect x="8" y="9" width="5" height="5" fill="#060d1b" />
+          <rect x="6" y="2" width="3" height="3" fill="#10b981" />
+          <rect x="6" y="2" width="1" height="1" fill="#a7f3d0" />
+          <rect x="7" y="6" width="1" height="6" fill="#34d399" />
+          <rect x="8" y="12" width="3" height="1" fill="#34d399" />
+          <rect x="11" y="9" width="1" height="3" fill="#6ee7b7" />
+          <rect x="10" y="10" width="1" height="1" fill="#ecfdf5" />
         </svg>
       );
   }
@@ -118,7 +224,11 @@ export const WardrobeWornSetView: React.FC<WardrobeWornSetViewProps> = ({
 
     renderFrame(performance.now());
 
-    if (!isWingWearable(safeEquipped.back)) {
+    if (
+      !isWingWearable(safeEquipped.back) &&
+      !isKnightCapeWearable(safeEquipped.back) &&
+      !isWearableAuraItem(safeEquipped.aura)
+    ) {
       return;
     }
 
@@ -164,21 +274,44 @@ export const WardrobeWornSetView: React.FC<WardrobeWornSetViewProps> = ({
       </div>
 
       <div className="flex items-stretch gap-2">
-        {/* Live Player Worn Set Preview */}
+        {/* Live Player Worn Set Preview with Aether Pedestal Backdrop */}
         <div
           data-testid="wardrobe-avatar-preview"
-          className="relative w-[88px] shrink-0 rounded-[8px] border border-[#2c537e] bg-gradient-to-b from-[#071428] to-[#040a16] flex items-center justify-center overflow-hidden"
+          className="relative w-[88px] shrink-0 rounded-[8px] border-2 border-[#2c537e] bg-gradient-to-b from-[#0a1c36] via-[#071428] to-[#040a16] flex items-center justify-center overflow-hidden shadow-[inset_0_2px_10px_rgba(56,189,248,0.16)]"
         >
+          {/* Pixel-art Aether Chamber Backdrop & Glowing Dais Pedestal */}
+          <svg
+            viewBox="0 0 44 48"
+            className="pointer-events-none absolute inset-0 w-full h-full pixelated opacity-70"
+            shapeRendering="crispEdges"
+            aria-hidden="true"
+          >
+            {/* Corner frame rivets */}
+            <rect x="2" y="2" width="3" height="1" fill="#38bdf8" />
+            <rect x="2" y="2" width="1" height="3" fill="#38bdf8" />
+            <rect x="39" y="2" width="3" height="1" fill="#38bdf8" />
+            <rect x="41" y="2" width="1" height="3" fill="#38bdf8" />
+            {/* Starlight chamber flecks */}
+            <rect x="8" y="9" width="1" height="1" fill="#7dd3fc" />
+            <rect x="35" y="12" width="1" height="1" fill="#fde68a" />
+            <rect x="11" y="22" width="1" height="1" fill="#38bdf8" />
+            <rect x="33" y="24" width="1" height="1" fill="#7dd3fc" />
+            {/* Recessed Aether Dais Platform at feet */}
+            <rect x="7" y="42" width="30" height="2" fill="#0ea5e9" />
+            <rect x="11" y="41" width="22" height="1" fill="#bae6fd" />
+            <rect x="5" y="44" width="34" height="3" fill="#163252" />
+            <rect x="8" y="45" width="28" height="1" fill="#2c537e" />
+          </svg>
           <canvas
             ref={canvasRef}
             width={104}
             height={112}
-            className="w-[84px] h-[92px] pixelated pointer-events-none"
+            className="relative z-[1] w-[84px] h-[92px] pixelated pointer-events-none"
           />
           {equippedHandId ? (
             <div
               title={getItemDef(equippedHandId)?.name ?? 'Equipped Tool'}
-              className="absolute bottom-1 right-1 w-6 h-6 rounded-[6px] border border-[#34d399]/75 bg-[#052e16]/85 flex items-center justify-center shadow"
+              className="absolute bottom-1 right-1 z-[2] w-6 h-6 rounded-[6px] border border-[#34d399]/75 bg-[#052e16]/90 flex items-center justify-center shadow"
             >
               <img
                 src={getItemIconUrl(equippedHandId)}
@@ -229,14 +362,14 @@ export const WardrobeWornSetView: React.FC<WardrobeWornSetViewProps> = ({
                     onSelectEmptySlot?.(cat.key);
                   }
                 }}
-                className={`relative h-[46px] rounded-[7px] border flex flex-col items-center justify-between p-1 transition-colors ${
+                className={`alteria-wardrobe-socket relative h-[46px] rounded-[7px] border flex flex-col items-center justify-between p-1 transition-colors ${
                   isEquipped
-                    ? 'bg-[#052e16]/80 border-[#34d399]/85 hover:border-[#f5b942] cursor-pointer'
+                    ? 'bg-[#052e16]/85 border-[#34d399]/85 hover:border-[#f5b942] shadow-[inset_0_1px_0_rgba(110,231,183,0.28)] cursor-pointer'
                     : isAssortmentActive
                       ? 'bg-[#083344]/95 border-[#38bdf8] text-[#e0f2fe] ring-1 ring-[#38bdf8]/60 cursor-pointer'
                       : isAssortmentSelectable
                         ? 'bg-[#072629]/85 border-[#2dd4bf]/80 hover:border-[#38bdf8] text-[#5eead4] cursor-pointer'
-                        : 'bg-[#060f1f]/75 border-[#284a70]/65 text-[#7fa3c9] cursor-default'
+                        : 'bg-[#071326]/90 border-[#2c537e]/85 text-[#8cb4dc] shadow-[inset_0_1px_0_rgba(125,211,252,0.12)] cursor-default'
                 }`}
               >
                 <div className="flex-1 flex items-center justify-center min-h-0">
@@ -248,7 +381,7 @@ export const WardrobeWornSetView: React.FC<WardrobeWornSetViewProps> = ({
                       referrerPolicy="no-referrer"
                     />
                   ) : (
-                    <CategoryPlaceholderIcon slot={cat.key} />
+                    <WardrobeSlotCrestArt slot={cat.key} />
                   )}
                 </div>
                 <span
@@ -259,7 +392,7 @@ export const WardrobeWornSetView: React.FC<WardrobeWornSetViewProps> = ({
                         ? 'text-[#bae6fd]'
                         : isBaitSlot
                           ? 'text-[#5eead4]'
-                          : 'text-[#7fa3c9]'
+                          : 'text-[#8cb4dc]'
                   }`}
                 >
                   {cat.label}

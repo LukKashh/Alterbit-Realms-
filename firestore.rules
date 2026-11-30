@@ -148,6 +148,28 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidFishingLeaderboardEntry(data, playerId) {
+      return data.keys().hasAll(['uid', 'playerName', 'fishingScore', 'fishCaught', 'publicVisible', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'playerName', 'fishingScore', 'fishCaught', 'publicVisible', 'updatedAt'])
+        && data.uid is string
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.uid == playerId
+        && data.playerName is string
+        && data.playerName.size() >= 1
+        && data.playerName.size() <= 32
+        && data.fishingScore is number
+        && data.fishingScore >= 0
+        && data.fishingScore <= 100000000
+        && data.fishCaught is int
+        && data.fishCaught >= 0
+        && data.fishCaught <= 10000000
+        && data.publicVisible is bool
+        && data.publicVisible == true
+        && data.updatedAt == request.time;
+    }
+
     // Boot connection health check document
     match /test/{docId} {
       allow get: if docId == 'connection';
@@ -157,6 +179,26 @@ service cloud.firestore {
     match /admins/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list, create, update, delete: if false;
+    }
+
+    // Public PII-Free Global Fishing Leaderboard
+    match /fishing_leaderboard/{playerId} {
+      allow get: if isValidId(playerId) && resource.data.publicVisible == true;
+      allow list: if resource.data.publicVisible == true;
+      allow create: if isSignedIn()
+        && isValidId(playerId)
+        && isValidFishingLeaderboardEntry(incoming(), playerId)
+        && ((isVerified() && isOwner(playerId)) || isAdmin());
+      allow update: if isSignedIn()
+        && isValidId(playerId)
+        && isValidFishingLeaderboardEntry(incoming(), playerId)
+        && (
+          isAdmin() ||
+          (isVerified() && isOwner(playerId)
+            && incoming().uid == existing().uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['playerName', 'fishingScore', 'fishCaught', 'publicVisible', 'updatedAt']))
+        );
+      allow delete: if false;
     }
 
     // User Profiles (Split Collection: public vs PII-isolated private)

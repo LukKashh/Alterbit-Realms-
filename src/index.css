@@ -133,15 +133,17 @@
 /* ============================================================================
    UNIFIED WINDOW HULLS, HEADERS, WELLS & SLOTS
    All screens (Hub, HUD, Modals, Chat, Machines, Exchange, Bytomerge, Admin)
-   obey this single Deep Cosmic Slate & Frosted Aether Glass material rule.
+   obey this single Deep Cosmic Slate & Frosted Aether Glass material rule
+   with embedded pixel-art starlight lattice & corner rivet ornaments.
    ============================================================================ */
 .alteria-window,
 .pixel-box,
 .pixel-wood-box,
 .alteria-login-box,
 .bytomerge-terminal-box {
-  background:
-    radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.1), transparent 44%),
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' shape-rendering='crispEdges'%3E%3Crect x='0' y='0' width='1' height='1' fill='%2338bdf8' fill-opacity='0.14'/%3E%3Crect x='12' y='12' width='1' height='1' fill='%237dd3fc' fill-opacity='0.1'/%3E%3Crect x='6' y='18' width='1' height='1' fill='%23f5b942' fill-opacity='0.06'/%3E%3C/svg%3E"),
+    radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.14), transparent 46%),
     linear-gradient(180deg, var(--alteria-hull-top) 0%, var(--alteria-hull-bottom) 100%);
   backdrop-filter: blur(14px) saturate(135%);
   -webkit-backdrop-filter: blur(14px) saturate(135%);
@@ -149,10 +151,12 @@
   border-radius: 12px;
   color: var(--alteria-fg);
   box-shadow:
-    inset 0 1px 0 var(--alteria-frost-specular),
-    inset 0 -1px 0 rgba(56, 189, 248, 0.12),
+    inset 0 2px 0 var(--alteria-frost-specular),
+    inset 0 -2px 0 rgba(6, 13, 27, 0.72),
+    inset 2px 0 0 rgba(125, 211, 252, 0.14),
+    inset -2px 0 0 rgba(6, 13, 27, 0.55),
     0 12px 32px rgba(3, 7, 18, 0.68),
-    0 0 18px rgba(56, 189, 248, 0.1);
+    0 0 18px rgba(56, 189, 248, 0.12);
   animation: hudWindowQuickIn 0.14s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -160,15 +164,16 @@
 .pixel-box-header,
 .pixel-wood-header,
 .bytomerge-terminal-header {
-  background:
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Crect x='2' y='2' width='2' height='1' fill='%237dd3fc' fill-opacity='0.24'/%3E%3Crect x='2' y='2' width='1' height='2' fill='%237dd3fc' fill-opacity='0.24'/%3E%3C/svg%3E"),
     linear-gradient(180deg, var(--alteria-header-top) 0%, var(--alteria-header-bottom) 100%);
-  border-bottom: 1.5px solid var(--alteria-border);
+  border-bottom: 2px solid var(--alteria-border);
   border-top-left-radius: 10px;
   border-top-right-radius: 10px;
   color: var(--alteria-fg);
   box-shadow:
-    inset 0 1px 0 rgba(210, 238, 255, 0.24),
-    inset 0 -1px 0 rgba(6, 12, 26, 0.45);
+    inset 0 1px 0 rgba(210, 238, 255, 0.28),
+    inset 0 -1px 0 rgba(6, 12, 26, 0.55);
 }
 
 /* Harmonized Role & Domain Trims (strictly within the same Cosmic Slate hull) */
@@ -214,29 +219,47 @@
   border-radius: 9px;
   color: var(--alteria-fg);
   box-shadow:
-    inset 0 1px 0 rgba(186, 230, 253, 0.08),
-    inset 0 2px 6px rgba(2, 6, 18, 0.42);
+    inset 0 1px 0 rgba(186, 230, 253, 0.1),
+    inset 0 2px 6px rgba(2, 6, 18, 0.45);
 }
 
 .pixel-slot {
-  background: rgba(8, 17, 36, 0.82);
+  background-color: rgba(8, 17, 36, 0.86);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' shape-rendering='crispEdges'%3E%3Crect x='2' y='2' width='2' height='1' fill='%237dd3fc' fill-opacity='0.28'/%3E%3Crect x='2' y='2' width='1' height='2' fill='%237dd3fc' fill-opacity='0.28'/%3E%3Crect x='28' y='2' width='2' height='1' fill='%237dd3fc' fill-opacity='0.28'/%3E%3Crect x='29' y='2' width='1' height='2' fill='%237dd3fc' fill-opacity='0.28'/%3E%3Crect x='2' y='29' width='2' height='1' fill='%231e3a5f' fill-opacity='0.6'/%3E%3Crect x='28' y='29' width='2' height='1' fill='%231e3a5f' fill-opacity='0.6'/%3E%3C/svg%3E");
+  background-size: 100% 100%;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  border: 1.5px solid rgba(80, 134, 186, 0.55);
+  border: 1.5px solid rgba(80, 134, 186, 0.62);
   border-radius: 8px;
   color: var(--alteria-fg);
   box-shadow:
-    inset 0 1px 0 rgba(210, 238, 255, 0.14),
-    inset 0 -1px 0 rgba(4, 9, 20, 0.55);
+    inset 0 1px 0 rgba(210, 238, 255, 0.18),
+    inset 0 -2px 0 rgba(4, 9, 20, 0.65);
   transition: border-color 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease, transform 0.08s ease;
 }
 
 .pixel-slot:hover {
   border-color: var(--alteria-accent-cyan);
-  background: rgba(16, 33, 64, 0.9);
+  background-color: rgba(16, 33, 64, 0.92);
   box-shadow:
-    inset 0 1px 0 rgba(210, 238, 255, 0.24),
-    0 0 10px rgba(56, 189, 248, 0.24);
+    inset 0 1px 0 rgba(210, 238, 255, 0.28),
+    0 0 10px rgba(56, 189, 248, 0.26);
+}
+
+/* Game-Themed Empty Inventory / Wardrobe / Hotbar Recessed Aether Socket Artwork */
+.alteria-empty-slot {
+  background-color: rgba(6, 14, 29, 0.85);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Crect x='2' y='2' width='3' height='1' fill='%23285588'/%3E%3Crect x='2' y='2' width='1' height='3' fill='%23285588'/%3E%3Crect x='19' y='2' width='3' height='1' fill='%23285588'/%3E%3Crect x='21' y='2' width='1' height='3' fill='%23285588'/%3E%3Crect x='2' y='21' width='3' height='1' fill='%23163252'/%3E%3Crect x='2' y='19' width='1' height='3' fill='%23163252'/%3E%3Crect x='19' y='21' width='3' height='1' fill='%23163252'/%3E%3Crect x='21' y='19' width='1' height='3' fill='%23163252'/%3E%3Crect x='11' y='7' width='2' height='10' fill='%230d223d'/%3E%3Crect x='7' y='11' width='10' height='2' fill='%230d223d'/%3E%3Crect x='9' y='9' width='6' height='6' fill='%23122b4d'/%3E%3Crect x='10' y='10' width='4' height='4' fill='%231a3d6b'/%3E%3Crect x='11' y='11' width='2' height='2' fill='%232c5c94'/%3E%3Crect x='11' y='11' width='1' height='1' fill='%2338bdf8' fill-opacity='0.55'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 100%;
+  border: 1.5px solid rgba(44, 83, 126, 0.72);
+  border-radius: 8px;
+  box-shadow:
+    inset 0 2px 5px rgba(2, 6, 16, 0.78),
+    inset 0 -1px 0 rgba(125, 211, 252, 0.12);
 }
 
 /* Recessed Inputs */

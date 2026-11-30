@@ -2,27 +2,35 @@ import React from 'react';
 
 export const ConsoleCornerPlate: React.FC<{
   corner: 'tl' | 'tr' | 'bl' | 'br';
-  tone?: 'cyan' | 'gold' | 'emerald' | 'amber';
+  tone?: 'slate' | 'cyan' | 'gold' | 'emerald' | 'amber' | 'purple';
   className?: string;
 }> = ({ corner, tone = 'gold', className = '' }) => {
   const rotate =
     corner === 'tl' ? 0 : corner === 'tr' ? 90 : corner === 'br' ? 180 : 270;
   const stroke =
-    tone === 'emerald'
-      ? '#6ee7b7'
-      : tone === 'amber'
-        ? '#fbbf24'
-        : tone === 'cyan'
-          ? '#7dd3fc'
-          : '#f5b942';
+    tone === 'slate'
+      ? '#94a3b8'
+      : tone === 'emerald'
+        ? '#34d399'
+        : tone === 'purple'
+          ? '#c084fc'
+          : tone === 'amber'
+            ? '#fbbf24'
+            : tone === 'cyan'
+              ? '#38bdf8'
+              : '#f5b942';
   const rivet =
-    tone === 'emerald'
-      ? '#d1fae5'
-      : tone === 'amber'
-        ? '#fef08a'
-        : tone === 'cyan'
-          ? '#e0f2fe'
-          : '#fde68a';
+    tone === 'slate'
+      ? '#e2e8f0'
+      : tone === 'emerald'
+        ? '#d1fae5'
+        : tone === 'purple'
+          ? '#f3e8ff'
+          : tone === 'amber'
+            ? '#fef08a'
+            : tone === 'cyan'
+              ? '#e0f2fe'
+              : '#fde68a';
 
   return (
     <svg
@@ -36,6 +44,63 @@ export const ConsoleCornerPlate: React.FC<{
     >
       <path d="M1 12V3L3 1H12" fill="none" stroke={stroke} strokeWidth={2} />
       <rect x="2" y="2" width="3" height="3" fill={rivet} />
+    </svg>
+  );
+};
+
+export const FishRarityCrestSvg: React.FC<{
+  rarity: 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+}> = ({ rarity }) => {
+  const colors: Record<
+    'common' | 'uncommon' | 'rare' | 'epic' | 'legendary',
+    { outer: string; fill: string; core: string }
+  > = {
+    common: { outer: '#e2e8f0', fill: '#94a3b8', core: '#f8fafc' },
+    uncommon: { outer: '#a7f3d0', fill: '#10b981', core: '#ecfdf5' },
+    rare: { outer: '#bae6fd', fill: '#38bdf8', core: '#f0f9ff' },
+    epic: { outer: '#e9d5ff', fill: '#a855f7', core: '#faf5ff' },
+    legendary: { outer: '#fef08a', fill: '#f59e0b', core: '#fffbeb' },
+  };
+  const c = colors[rarity] ?? colors.common;
+
+  if (rarity === 'legendary') {
+    return (
+      <svg viewBox="0 0 14 14" width={12} height={12} aria-hidden="true" className="shrink-0">
+        <path
+          d="M7 1L8.9 4.8L13 5.4L10 8.3L10.7 12.5L7 10.5L3.3 12.5L4 8.3L1 5.4L5.1 4.8Z"
+          fill={c.fill}
+          stroke={c.outer}
+          strokeWidth={1.1}
+          strokeLinejoin="round"
+        />
+        <circle cx="7" cy="7" r="1.6" fill={c.core} />
+      </svg>
+    );
+  }
+  if (rarity === 'epic') {
+    return (
+      <svg viewBox="0 0 14 14" width={12} height={12} aria-hidden="true" className="shrink-0">
+        <polygon
+          points="7,1 12.5,5.5 10.5,12.5 3.5,12.5 1.5,5.5"
+          fill={c.fill}
+          stroke={c.outer}
+          strokeWidth={1.2}
+          strokeLinejoin="round"
+        />
+        <polygon points="7,3.5 9.5,6.8 7,10.2 4.5,6.8" fill={c.core} />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 14 14" width={12} height={12} aria-hidden="true" className="shrink-0">
+      <polygon
+        points="7,1.2 12.5,7 7,12.8 1.5,7"
+        fill={c.fill}
+        stroke={c.outer}
+        strokeWidth={1.2}
+        strokeLinejoin="round"
+      />
+      <rect x="5.8" y="5.8" width="2.4" height="2.4" fill={c.core} />
     </svg>
   );
 };
@@ -257,20 +322,68 @@ export const FishSizeEmblemSvg: React.FC<{
 
   const palette: Record<
     'tiny' | 'small' | 'medium' | 'large' | 'huge',
-    { fill: string; stroke: string; accent: string; rank: number; scale: number }
+    {
+      code: 'XS' | 'S' | 'M' | 'L' | 'XL';
+      fill: string;
+      stroke: string;
+      accent: string;
+      badgeBg: string;
+      textColor: string;
+      scale: number;
+    }
   > = {
-    tiny: { fill: '#94a3b8', stroke: '#e2e8f0', accent: '#cbd5e1', rank: 1, scale: 0.62 },
-    small: { fill: '#38bdf8', stroke: '#e0f2fe', accent: '#7dd3fc', rank: 2, scale: 0.74 },
-    medium: { fill: '#34d399', stroke: '#d1fae5', accent: '#6ee7b7', rank: 3, scale: 0.86 },
-    large: { fill: '#f5b942', stroke: '#fef08a', accent: '#fde047', rank: 4, scale: 0.98 },
-    huge: { fill: '#f472b6', stroke: '#fce7f3', accent: '#fde047', rank: 5, scale: 1.08 },
+    tiny: {
+      code: 'XS',
+      fill: '#94a3b8',
+      stroke: '#e2e8f0',
+      accent: '#cbd5e1',
+      badgeBg: '#0f172a',
+      textColor: '#e2e8f0',
+      scale: 0.56,
+    },
+    small: {
+      code: 'S',
+      fill: '#38bdf8',
+      stroke: '#e0f2fe',
+      accent: '#7dd3fc',
+      badgeBg: '#082f49',
+      textColor: '#bae6fd',
+      scale: 0.68,
+    },
+    medium: {
+      code: 'M',
+      fill: '#34d399',
+      stroke: '#d1fae5',
+      accent: '#6ee7b7',
+      badgeBg: '#064e3b',
+      textColor: '#a7f3d0',
+      scale: 0.78,
+    },
+    large: {
+      code: 'L',
+      fill: '#f5b942',
+      stroke: '#fef08a',
+      accent: '#fde047',
+      badgeBg: '#451a03',
+      textColor: '#fef08a',
+      scale: 0.88,
+    },
+    huge: {
+      code: 'XL',
+      fill: '#f472b6',
+      stroke: '#fce7f3',
+      accent: '#fde047',
+      badgeBg: '#500724',
+      textColor: '#fde047',
+      scale: 0.96,
+    },
   };
   const cfg = palette[tier];
 
   return (
-    <svg viewBox="0 0 28 28" width={24} height={24} aria-hidden="true" className="shrink-0">
-      {/* Progressive Fish Silhouette scaled strictly to tier (XS -> XL) */}
-      <g transform={`translate(14 11) scale(${cfg.scale}) translate(-14 -11)`}>
+    <svg viewBox="0 0 28 28" width={28} height={28} aria-hidden="true" className="shrink-0">
+      {/* Upper Zone: Scaled Fish Silhouette (XS -> XL) */}
+      <g transform={`translate(14 8) scale(${cfg.scale}) translate(-14 -11)`}>
         {tier === 'huge' && (
           <path
             d="M10.5 5.5L12.5 2.6L14 4.8L15.5 2.6L17.5 5.5Z"
@@ -310,23 +423,38 @@ export const FishSizeEmblemSvg: React.FC<{
         <circle cx="19.9" cy="10.1" r="0.35" fill="#ffffff" />
       </g>
 
-      {/* 5-Pip Progressive Scale Gauge at bottom (1..5 lit segments) */}
-      {[0, 1, 2, 3, 4].map((idx) => {
-        const lit = idx < cfg.rank;
-        return (
-          <rect
-            key={idx}
-            x={3 + idx * 4.7}
-            y={22}
-            width={3.6}
-            height={3.2}
-            rx={1}
-            fill={lit ? cfg.accent : '#1e293b'}
-            stroke={lit ? cfg.stroke : '#334155'}
-            strokeWidth={0.5}
-          />
-        );
-      })}
+      {/* Lower Zone: Integrated Framed Bold Pixel Size Code Badge (XS / S / M / L / XL) */}
+      <rect
+        x={2}
+        y={15}
+        width={24}
+        height={11.5}
+        rx={2.5}
+        fill={cfg.badgeBg}
+        stroke={cfg.accent}
+        strokeWidth={1.1}
+      />
+      <rect
+        x={3.2}
+        y={16.1}
+        width={21.6}
+        height={1.4}
+        rx={0.6}
+        fill={cfg.stroke}
+        fillOpacity={0.28}
+      />
+      <text
+        x="14"
+        y="23.5"
+        textAnchor="middle"
+        fill={cfg.textColor}
+        fontSize="8.5"
+        fontWeight="900"
+        fontFamily="monospace"
+        letterSpacing="0.4"
+      >
+        {cfg.code}
+      </text>
     </svg>
   );
 };

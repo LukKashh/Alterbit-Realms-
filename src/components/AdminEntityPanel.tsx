@@ -44,6 +44,7 @@ export interface AdminEntityPanelProps {
     summon?: boolean;
   }) => void;
   orientation?: DeviceOrientation;
+  embedded?: boolean;
   onBackToMenu: () => void;
   onClose?: () => void;
 }
@@ -57,6 +58,7 @@ export const AdminEntityPanel: React.FC<AdminEntityPanelProps> = ({
   onClearInventory,
   onTeleportEntity,
   orientation = 'landscape',
+  embedded = false,
   onBackToMenu,
   onClose,
 }) => {
@@ -169,7 +171,7 @@ export const AdminEntityPanel: React.FC<AdminEntityPanelProps> = ({
               <ArrowLeft size={11} />
               Back to Entity Roster
             </button>
-          ) : (
+          ) : !embedded ? (
             <button
               type="button"
               data-testid="admin-entities-back-to-menu"
@@ -179,7 +181,7 @@ export const AdminEntityPanel: React.FC<AdminEntityPanelProps> = ({
               <ArrowLeft size={11} />
               Tools Menu
             </button>
-          )}
+          ) : null}
           <Users size={15} className="text-[#38bdf8]" />
           <span className="text-xs font-bold uppercase tracking-wider text-[#ecf6ff]">
             {stepView === 'detail' && selectedEntity
@@ -238,7 +240,7 @@ export const AdminEntityPanel: React.FC<AdminEntityPanelProps> = ({
             <RefreshCw size={11} />
             Sync
           </button>
-          {onClose && (
+          {!embedded && onClose && (
             <WindowCloseButton
               size="sm"
               testId="admin-entity-close-btn"

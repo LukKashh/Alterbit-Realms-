@@ -7,6 +7,7 @@ import {
   getMysteryFishDataUrl,
 } from '../../game/fishingArt.ts';
 import {
+  formatFishingScoreNumber,
   formatFishWeightPrecise,
   getFishSizeBadgeSpec,
   getFishSizeLabel,
@@ -15,9 +16,13 @@ import {
   type FishingMinigameSnapshot,
   type FishingSystemConfig,
 } from '../../game/fishing.ts';
+import { FisherPointIcon } from '../FisherPointIcon.tsx';
 import type { InventorySlot } from '../../game/network.ts';
+import { getItemDef, type ItemRarity as Rarity } from '../../game/catalog.ts';
+import { openingFrameTick } from '../../game/openingFrameTick.ts';
 import {
   ConsoleCornerPlate,
+  FishRarityCrestSvg,
   FishSizeEmblemSvg,
   ModalCloseXSvg,
   PhaseBobberCancelSvg,
@@ -34,6 +39,7 @@ export interface CaughtFishSummary {
   sizeTier?: FishSizeTier;
   caughtDepth: number;
   gemValue?: number;
+  fishingScoreGain?: number;
   isInstantCatch?: boolean;
   morphOrigin?: { x: number; y: number } | null;
 }
@@ -462,9 +468,9 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
   // Position top sonar console safely below Top-Left Profile+Chat stack in portrait & top HUD row in landscape
   const consoleTopClass = isPortrait ? 'top-[98px]' : 'top-12 sm:top-14';
 
-  // Basic player nav UI (movement, toolbar, joystick, jump) is hidden while fishing is active,
-  // allowing fishing controls to occupy the clean bottom corners directly.
-  const controlsBottomClass = isPortrait ? 'bottom-4' : 'bottom-3 sm:bottom-5';
+  // Elevate fishing reel & steering controls cleanly above the bottom hotbar (51px)
+  // and touch control row so pressing HOOK!/LAND!/Reel In never overlaps or bleeds through to main UI buttons.
+  const controlsBottomClass = isPortrait ? 'bottom-[144px]' : 'bottom-[96px] sm:bottom-[104px]';
 
   const isCaughtLiveFish = Boolean(
     caughtFishSummary &&
@@ -480,6 +486,100 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
   const caughtPreciseWeight = isCaughtLiveFish
     ? formatFishWeightPrecise(caughtFishSummary?.weightGrams)
     : null;
+  const caughtRarity: Rarity =
+    (caughtFishSummary ? getItemDef(caughtFishSummary.itemId)?.rarity : undefined) ?? 'common';
+
+  const rarityThemes: Record<
+    Rarity,
+    {
+      label: string;
+      cornerTone: 'slate' | 'emerald' | 'cyan' | 'purple' | 'gold';
+      cardClass: string;
+      pillClass: string;
+      pillTextClass: string;
+      nameTextClass: string;
+      showcaseClass: string;
+      weightBorderClass: string;
+      collectBtnClass: string;
+    }
+  > = {
+    common: {
+      label: 'COMMON',
+      cornerTone: 'slate',
+      cardClass:
+        'border-[#94a3b8] bg-gradient-to-b from-[#1e293b] via-[#0f172a] to-[#070b14] shadow-[0_20px_52px_rgba(0,0,0,0.92),0_0_24px_rgba(148,163,184,0.22),inset_0_1px_0_rgba(226,232,240,0.34)]',
+      pillClass:
+        'border-[#cbd5e1]/80 bg-gradient-to-b from-[#334155] to-[#1e293b] shadow-[inset_0_1px_0_rgba(241,245,249,0.28)]',
+      pillTextClass: 'text-[#e2e8f0]',
+      nameTextClass: 'text-[#f8fafc]',
+      showcaseClass:
+        'border-[#94a3b8]/85 shadow-[0_0_18px_rgba(148,163,184,0.24),inset_0_2px_8px_rgba(0,0,0,0.65)]',
+      weightBorderClass: 'border-[#94a3b8]/75',
+      collectBtnClass:
+        'border-[#cbd5e1] bg-gradient-to-b from-[#475569] via-[#334155] to-[#1e293b] shadow-[0_5px_16px_rgba(51,65,85,0.48)]',
+    },
+    uncommon: {
+      label: 'UNCOMMON',
+      cornerTone: 'emerald',
+      cardClass:
+        'border-[#10b981] bg-gradient-to-b from-[#0b3328] via-[#07201a] to-[#04120f] shadow-[0_20px_52px_rgba(0,0,0,0.92),0_0_28px_rgba(16,185,129,0.28),inset_0_1px_0_rgba(167,243,208,0.38)]',
+      pillClass:
+        'border-[#34d399]/85 bg-gradient-to-b from-[#065f46] to-[#064e3b] shadow-[inset_0_1px_0_rgba(167,243,208,0.35)]',
+      pillTextClass: 'text-[#a7f3d0]',
+      nameTextClass: 'text-[#ecfdf5]',
+      showcaseClass:
+        'border-[#34d399]/85 shadow-[0_0_20px_rgba(16,185,129,0.28),inset_0_2px_8px_rgba(0,0,0,0.65)]',
+      weightBorderClass: 'border-[#34d399]/75',
+      collectBtnClass:
+        'border-[#6ee7b7] bg-gradient-to-b from-[#22c55e] via-[#16a34a] to-[#15803d] shadow-[0_5px_16px_rgba(22,163,74,0.48)]',
+    },
+    rare: {
+      label: 'RARE',
+      cornerTone: 'cyan',
+      cardClass:
+        'border-[#38bdf8] bg-gradient-to-b from-[#0c304e] via-[#081f36] to-[#04101f] shadow-[0_20px_52px_rgba(0,0,0,0.92),0_0_30px_rgba(56,189,248,0.32),inset_0_1px_0_rgba(186,230,253,0.42)]',
+      pillClass:
+        'border-[#7dd3fc]/85 bg-gradient-to-b from-[#0369a1] to-[#0c4a6e] shadow-[inset_0_1px_0_rgba(224,242,254,0.35)]',
+      pillTextClass: 'text-[#bae6fd]',
+      nameTextClass: 'text-[#f0f9ff]',
+      showcaseClass:
+        'border-[#38bdf8]/90 shadow-[0_0_22px_rgba(56,189,248,0.32),inset_0_2px_8px_rgba(0,0,0,0.65)]',
+      weightBorderClass: 'border-[#38bdf8]/80',
+      collectBtnClass:
+        'border-[#7dd3fc] bg-gradient-to-b from-[#0ea5e9] via-[#0284c7] to-[#0369a1] shadow-[0_5px_16px_rgba(14,165,233,0.48)]',
+    },
+    epic: {
+      label: 'EPIC',
+      cornerTone: 'purple',
+      cardClass:
+        'border-[#c084fc] bg-gradient-to-b from-[#2d134c] via-[#1b0b32] to-[#0d051a] shadow-[0_20px_52px_rgba(0,0,0,0.92),0_0_32px_rgba(192,132,252,0.36),inset_0_1px_0_rgba(233,213,255,0.44)]',
+      pillClass:
+        'border-[#d8b4fe]/90 bg-gradient-to-b from-[#6b21a8] to-[#4c1d95] shadow-[inset_0_1px_0_rgba(243,232,255,0.38)]',
+      pillTextClass: 'text-[#f3e8ff]',
+      nameTextClass: 'text-[#faf5ff]',
+      showcaseClass:
+        'border-[#c084fc]/90 shadow-[0_0_24px_rgba(168,85,247,0.36),inset_0_2px_8px_rgba(0,0,0,0.65)]',
+      weightBorderClass: 'border-[#c084fc]/80',
+      collectBtnClass:
+        'border-[#e9d5ff] bg-gradient-to-b from-[#a855f7] via-[#9333ea] to-[#7e22ce] shadow-[0_5px_16px_rgba(147,51,234,0.5)]',
+    },
+    legendary: {
+      label: 'LEGENDARY',
+      cornerTone: 'gold',
+      cardClass:
+        'border-[#fbbf24] bg-gradient-to-b from-[#3d2208] via-[#261404] to-[#130902] shadow-[0_20px_52px_rgba(0,0,0,0.92),0_0_36px_rgba(251,191,36,0.4),inset_0_1px_0_rgba(254,240,138,0.48)]',
+      pillClass:
+        'border-[#fde047]/95 bg-gradient-to-b from-[#b45309] to-[#78350f] shadow-[inset_0_1px_0_rgba(254,249,195,0.45)]',
+      pillTextClass: 'text-[#fef08a]',
+      nameTextClass: 'text-[#fffbeb]',
+      showcaseClass:
+        'border-[#fde047]/90 shadow-[0_0_24px_rgba(250,204,21,0.38),inset_0_2px_8px_rgba(0,0,0,0.65)]',
+      weightBorderClass: 'border-[#fbbf24]/85',
+      collectBtnClass:
+        'border-[#fef08a] bg-gradient-to-b from-[#f59e0b] via-[#d97706] to-[#b45309] shadow-[0_5px_18px_rgba(217,119,6,0.52)]',
+    },
+  };
+  const activeRarityTheme = rarityThemes[caughtRarity] ?? rarityThemes.common;
 
   let morphDxPx = 0;
   let morphDyPx = 36;
@@ -680,10 +780,21 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
         </div>
       )}
 
-      {/* TIER 2A: SIDEWAYS DRAGGABLE HORIZONTAL JOYSTICK BAR (CENTER-RESTING INNER BOX) */}
+      {/* TIER 2A: SIDEWAYS DRAGGABLE HORIZONTAL JOYSTICK BAR (ELEVATED ABOVE BOTTOM HUD) */}
       {showDualBars && (
         <div
           data-testid="fishing-direction-controls"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            openingFrameTick();
+          }}
+          onPointerUp={(e) => {
+            e.stopPropagation();
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            e.preventDefault();
+          }}
           className={`fixed ${controlsBottomClass} left-3 sm:left-6 flex items-center pointer-events-auto`}
         >
           <FishingSteerJoystick
@@ -694,14 +805,28 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
         </div>
       )}
 
-      {/* TIER 2C: BOTTOM-RIGHT TOUCH-SCALED PHASE ACTION MEDALLION */}
+      {/* TIER 2C: ELEVATED TOUCH-SCALED PHASE ACTION MEDALLION (CLEAR OF BOTTOM HOTBAR & TOUCH ROW) */}
       {isActive && (
-        <div className={`fixed ${controlsBottomClass} right-3 sm:right-6 pointer-events-auto`}>
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerUp={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          className={`fixed ${controlsBottomClass} right-3 sm:right-6 pointer-events-auto`}
+        >
           {phase === 'WAITING' && (
             <button
               type="button"
               data-testid="fishing-action-btn"
-              onClick={onCancelWaiting}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                openingFrameTick();
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                openingFrameTick();
+                onCancelWaiting();
+              }}
               className="relative min-w-[106px] h-[66px] sm:min-w-[118px] sm:h-[72px] px-4 rounded-[14px] bg-gradient-to-b from-[#142e54]/96 to-[#08152b]/96 hover:from-[#1b3c6e] hover:to-[#0c1f3e] active:scale-95 border-2 border-[#38bdf8] text-[#ecf6ff] flex flex-col items-center justify-center gap-0.5 shadow-[0_10px_24px_rgba(2,8,20,0.8),inset_0_1px_0_rgba(186,230,253,0.35)] cursor-pointer touch-none transition-transform"
             >
               <ConsoleCornerPlate corner="tl" tone="cyan" className="absolute top-0.5 left-0.5 scale-75" />
@@ -711,7 +836,7 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
                 Reel In
               </span>
               <span className="text-[10px] font-mono-num text-[#7dd3fc] whitespace-nowrap">
-                Depth {effectiveDepth}
+                {effectiveDepth === 3 ? 'Darkdepth' : effectiveDepth === 2 ? 'Ocean' : 'Shallow'}
               </span>
             </button>
           )}
@@ -721,8 +846,14 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
               type="button"
               data-testid="fishing-action-btn"
               onPointerDown={(e) => {
+                e.stopPropagation();
                 e.preventDefault();
+                openingFrameTick();
                 onActionPress();
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
               }}
               className="relative min-w-[116px] h-[72px] sm:min-w-[128px] sm:h-[78px] px-4 rounded-[14px] bg-gradient-to-b from-[#22c55e] via-[#16a34a] to-[#15803d] hover:brightness-110 active:scale-95 border-2 border-[#fef08a] text-[#ffffff] flex flex-col items-center justify-center gap-0.5 shadow-[0_0_28px_rgba(34,197,94,0.7),inset_0_1px_0_rgba(254,240,138,0.5)] cursor-pointer touch-none transition-transform overflow-hidden"
             >
@@ -751,8 +882,14 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
               aria-disabled="true"
               onPointerDown={(e) => {
                 // SAFETY GUARDRAIL: Premature tap during REELING (<100%) is safely ignored!
+                e.stopPropagation();
                 e.preventDefault();
+                openingFrameTick();
                 onActionPress();
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
               }}
               className="relative min-w-[102px] h-[58px] sm:min-w-[114px] sm:h-[64px] px-3.5 rounded-[14px] bg-gradient-to-b from-[#102342]/95 to-[#071224]/95 border-2 border-[#2d537d] text-[#94a3b8] flex flex-col items-center justify-center gap-0.5 shadow-[0_8px_20px_rgba(2,8,20,0.7)] touch-none cursor-default"
             >
@@ -783,8 +920,14 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
               type="button"
               data-testid="fishing-action-btn"
               onPointerDown={(e) => {
+                e.stopPropagation();
                 e.preventDefault();
+                openingFrameTick();
                 onActionPress();
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
               }}
               className="relative min-w-[112px] h-[58px] sm:min-w-[124px] sm:h-[64px] px-4 rounded-[14px] bg-gradient-to-b from-[#22c55e] via-[#16a34a] to-[#15803d] hover:brightness-110 active:scale-95 border-2 border-[#fef08a] text-[#ffffff] flex flex-col items-center justify-center gap-0.5 shadow-[0_0_28px_rgba(34,197,94,0.78),inset_0_1px_0_rgba(254,240,138,0.55)] cursor-pointer touch-none transition-transform"
             >
@@ -799,19 +942,24 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
         </div>
       )}
 
-      {/* TIER 3: COMPACT CATCH CARD (Name on Top · Picture Frame · Representative Size Icon + X.xxx Weight Pill Below) */}
+      {/* TIER 3: RARITY-THEMED CATCH CARD (Rarity Pill · Fish Name · Picture Frame · Integrated XS-XL Size Icon + Weight) */}
       {caughtFishSummary && (
         <div
           data-testid="fishing-catch-modal"
+          data-rarity={caughtRarity}
           role="dialog"
           aria-modal="true"
           aria-label="Successful Catch"
-          className="fixed inset-0 z-40 flex items-center justify-center bg-[#030914]/76 backdrop-blur-[2px] p-4 pointer-events-auto hud-backdrop-enter"
-          onClick={() => onDismissCaughtFish?.()}
+          className="fixed inset-0 z-40 flex items-center justify-center bg-[#030914]/78 p-4 pointer-events-auto hud-backdrop-enter"
+          onClick={(e) => {
+            e.stopPropagation();
+            openingFrameTick();
+            onDismissCaughtFish?.();
+          }}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="fish-catch-card-morph relative w-full max-w-[244px] rounded-[15px] border-2 border-[#f59e0b] bg-gradient-to-b from-[#11284a] via-[#0a1931] to-[#060f1e] px-3.5 pt-3 pb-3.5 text-[#ecf6ff] shadow-[0_20px_52px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(253,230,138,0.42)] flex flex-col items-center gap-2.5"
+            className={`fish-catch-card-morph relative w-full max-w-[264px] rounded-[15px] border-2 px-4 pt-3 pb-3.5 text-[#ecf6ff] flex flex-col items-center gap-2.5 ${activeRarityTheme.cardClass}`}
             style={
               {
                 '--morph-dx': `${morphDxPx}px`,
@@ -819,32 +967,51 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
               } as React.CSSProperties
             }
           >
-            <ConsoleCornerPlate corner="tl" tone="gold" className="absolute top-1 left-1 scale-90" />
-            <ConsoleCornerPlate corner="tr" tone="gold" className="absolute top-1 right-1 scale-90" />
-            <ConsoleCornerPlate corner="bl" tone="gold" className="absolute bottom-1 left-1 scale-90" />
-            <ConsoleCornerPlate corner="br" tone="gold" className="absolute bottom-1 right-1 scale-90" />
+            <ConsoleCornerPlate corner="tl" tone={activeRarityTheme.cornerTone} className="absolute top-1 left-1 scale-90" />
+            <ConsoleCornerPlate corner="tr" tone={activeRarityTheme.cornerTone} className="absolute top-1 right-1 scale-90" />
+            <ConsoleCornerPlate corner="bl" tone={activeRarityTheme.cornerTone} className="absolute bottom-1 left-1 scale-90" />
+            <ConsoleCornerPlate corner="br" tone={activeRarityTheme.cornerTone} className="absolute bottom-1 right-1 scale-90" />
 
             <button
               type="button"
               aria-label="Close Catch Window"
-              onClick={() => onDismissCaughtFish?.()}
+              onClick={(e) => {
+                e.stopPropagation();
+                openingFrameTick();
+                onDismissCaughtFish?.();
+              }}
               className="alteria-window-close-btn absolute top-2 right-2 w-7 h-7"
             >
               <ModalCloseXSvg />
             </button>
 
-            {/* 1. Fish Name on Top */}
-            <h3
-              data-testid="fishing-catch-name"
-              className="w-full px-6 text-center text-[15px] font-extrabold text-[#ffffff] leading-tight tracking-tight truncate"
-              title={caughtFishSummary.name}
-            >
-              {caughtFishSummary.name}
-            </h3>
+            {/* 1. Small Pill-Shaped Rarity Icon Title Frame directly above Fish Name */}
+            <div className="flex flex-col items-center gap-1 w-full px-6 pt-0.5">
+              <div
+                data-testid="fishing-catch-rarity-pill"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border ${activeRarityTheme.pillClass}`}
+              >
+                <FishRarityCrestSvg rarity={caughtRarity} />
+                <span
+                  className={`font-pixel text-[9px] font-extrabold uppercase tracking-[0.14em] leading-none ${activeRarityTheme.pillTextClass}`}
+                >
+                  {activeRarityTheme.label}
+                </span>
+              </div>
 
-            {/* 2. Size-Scaled Fish Texture Showcase */}
+              {/* 2. Fish Name directly below Rarity Pill */}
+              <h3
+                data-testid="fishing-catch-name"
+                className={`w-full text-center text-[15px] font-extrabold leading-tight tracking-tight truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] ${activeRarityTheme.nameTextClass}`}
+                title={caughtFishSummary.name}
+              >
+                {caughtFishSummary.name}
+              </h3>
+            </div>
+
+            {/* 3. Size-Scaled Fish Texture Showcase */}
             <div
-              className="fish-catch-sprite-pop relative w-[92px] h-[92px] rounded-[12px] border-2 border-[#fde047]/85 flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(250,204,21,0.22),inset_0_2px_8px_rgba(0,0,0,0.65)] overflow-hidden"
+              className={`fish-catch-sprite-pop relative w-[96px] h-[96px] rounded-[12px] border-2 flex items-center justify-center shrink-0 overflow-hidden ${activeRarityTheme.showcaseClass}`}
               style={{
                 backgroundImage: waterTrackBgUrl ? `url(${waterTrackBgUrl})` : undefined,
                 backgroundSize: 'cover',
@@ -855,7 +1022,7 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
                 data-testid="fishing-catch-sprite"
                 src={getItemIconUrl(caughtFishSummary.itemId)}
                 alt={caughtFishSummary.name}
-                className="w-[76px] h-[76px] object-contain drop-shadow-[0_3px_8px_rgba(0,0,0,0.92)]"
+                className="w-[78px] h-[78px] object-contain drop-shadow-[0_3px_8px_rgba(0,0,0,0.92)]"
                 style={{
                   imageRendering: 'pixelated',
                   transform: `scale(${caughtFishSpriteScale})`,
@@ -863,36 +1030,51 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
               />
             </div>
 
-            {/* 3. Size Representative Icon + Weight Pill (X.xxxkg) Centered Below Picture */}
+            {/* 4. Integrated XS-XL Size Icon + Weight Readout Below Picture */}
             {isCaughtLiveFish && caughtPreciseWeight ? (
-              <div className="flex items-center justify-center gap-2 w-full">
-                <div
-                  data-testid="fishing-catch-size-icon"
-                  title={`Size: ${caughtSizeLabel} (${caughtSizeBadge.code})`}
-                  aria-label={`Size: ${caughtSizeLabel} (${caughtSizeBadge.code})`}
-                  className="w-8 h-8 rounded-[9px] border-2 flex items-center justify-center shrink-0 shadow-[0_3px_10px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.18)]"
-                  style={{
-                    backgroundColor: caughtSizeBadge.bgColor,
-                    borderColor: caughtSizeBadge.borderColor,
-                  }}
-                >
-                  <FishSizeEmblemSvg sizeTier={caughtFishSummary.sizeTier} />
+              <div className="flex flex-col items-center justify-center gap-1.5 w-full">
+                <div className="flex items-center justify-center gap-2.5 w-full">
+                  <div
+                    data-testid="fishing-catch-size-icon"
+                    data-size-code={caughtSizeBadge.code}
+                    title={`Size: ${caughtSizeLabel} (${caughtSizeBadge.code})`}
+                    aria-label={`Size: ${caughtSizeLabel} (${caughtSizeBadge.code})`}
+                    className="w-9 h-9 rounded-[9px] border-2 flex items-center justify-center shrink-0 shadow-[0_3px_10px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.18)]"
+                    style={{
+                      backgroundColor: caughtSizeBadge.bgColor,
+                      borderColor: caughtSizeBadge.borderColor,
+                    }}
+                  >
+                    <FishSizeEmblemSvg sizeTier={caughtFishSummary.sizeTier} />
+                  </div>
+
+                  <div
+                    data-testid="fishing-catch-weight"
+                    className={`inline-flex items-center justify-center px-3.5 py-1.5 rounded-full border bg-gradient-to-b from-[#0b203d]/90 to-[#050f20]/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_3px_10px_rgba(0,0,0,0.45)] ${activeRarityTheme.weightBorderClass}`}
+                  >
+                    <span className="font-mono-num tabular-nums text-[13px] font-extrabold text-[#ecf6ff] tracking-tight leading-tight">
+                      {caughtPreciseWeight}
+                    </span>
+                  </div>
                 </div>
 
-                <div
-                  data-testid="fishing-catch-weight"
-                  className="inline-flex items-center justify-center px-3.5 py-1 rounded-full border border-[#38bdf8]/80 bg-gradient-to-b from-[#0b203d] to-[#050f20] shadow-[inset_0_1px_0_rgba(186,230,253,0.25),0_3px_10px_rgba(0,0,0,0.45)]"
-                >
-                  <span className="font-mono-num tabular-nums text-[13px] font-extrabold text-[#ecf6ff] tracking-tight leading-tight">
-                    {caughtPreciseWeight}
-                  </span>
-                </div>
+                {typeof caughtFishSummary.fishingScoreGain === 'number' &&
+                  caughtFishSummary.fishingScoreGain > 0 && (
+                    <div
+                      data-testid="fishing-catch-fp-gain"
+                      className="inline-flex items-center justify-center gap-1.5 text-[12px] font-mono-num tabular-nums font-bold text-[#fde68a]"
+                      title={`Fishing Score gained: +${formatFishingScoreNumber(caughtFishSummary.fishingScoreGain)}`}
+                    >
+                      <span>+{formatFishingScoreNumber(caughtFishSummary.fishingScoreGain)}</span>
+                      <FisherPointIcon size={16} />
+                    </div>
+                  )}
               </div>
             ) : (
               <div className="flex items-center justify-center w-full">
                 <div
                   data-testid="fishing-catch-weight"
-                  className="inline-flex items-center justify-center px-3.5 py-1 rounded-full border border-[#f59e0b]/75 bg-gradient-to-b from-[#2b1b05] to-[#140d03] shadow-[inset_0_1px_0_rgba(253,230,138,0.22),0_3px_10px_rgba(0,0,0,0.45)]"
+                  className={`inline-flex items-center justify-center px-3.5 py-1 rounded-full border bg-gradient-to-b from-[#2b1b05] to-[#140d03] shadow-[inset_0_1px_0_rgba(253,230,138,0.22),0_3px_10px_rgba(0,0,0,0.45)] ${activeRarityTheme.weightBorderClass}`}
                 >
                   <span className="font-mono-num tabular-nums text-[12px] font-bold text-[#fde68a] leading-tight">
                     {typeof caughtFishSummary.gemValue === 'number' && caughtFishSummary.gemValue > 0
@@ -903,12 +1085,16 @@ export const FishingMinigameHud: React.FC<FishingMinigameHudProps> = ({
               </div>
             )}
 
-            {/* 4. Compact Touch-Scaled Collect Button */}
+            {/* 5. Compact Touch-Scaled Collect Button */}
             <button
               type="button"
               data-testid="fishing-catch-modal-close"
-              onClick={() => onDismissCaughtFish?.()}
-              className="w-full min-h-[44px] py-2 rounded-[10px] border-2 border-[#fde047] bg-gradient-to-b from-[#22c55e] via-[#16a34a] to-[#15803d] hover:brightness-110 active:scale-[0.98] text-white font-pixel text-xs uppercase tracking-wider shadow-[0_5px_16px_rgba(22,163,74,0.45)] cursor-pointer transition-transform"
+              onClick={(e) => {
+                e.stopPropagation();
+                openingFrameTick();
+                onDismissCaughtFish?.();
+              }}
+              className={`w-full min-h-[44px] py-2 rounded-[10px] border-2 hover:brightness-110 active:scale-[0.98] text-white font-pixel text-xs uppercase tracking-wider cursor-pointer transition-transform ${activeRarityTheme.collectBtnClass}`}
             >
               Collect
             </button>

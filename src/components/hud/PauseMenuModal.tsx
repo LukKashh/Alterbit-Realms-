@@ -29,6 +29,7 @@ import {
   masteryXpForNextLevel,
   xpForNextLevel,
 } from '../../game/rules.ts';
+import type { GameConfig } from '../../game/config.ts';
 import { formatHudNumber } from '../../game/format.ts';
 import type {
   FriendEntry,
@@ -40,6 +41,7 @@ import { getItemIconUrl, type EquippedWearables } from '../../game/pixelArt.ts';
 import { RedGemIcon } from '../RedGemIcon.tsx';
 import { DigiBitsIcon } from '../DigiBitsIcon.tsx';
 import { PixobyteIcon } from '../PixobyteIcon.tsx';
+import { FisherPointIcon } from '../FisherPointIcon.tsx';
 import { AnimatedCurrencyValue } from '../AnimatedCurrencyValue.tsx';
 import { WindowCloseButton } from '../WindowCloseButton.tsx';
 
@@ -94,6 +96,7 @@ export interface PauseMenuModalProps {
   cropMasteryLevel?: number;
   farmablockMasteryXp?: number;
   farmablockMasteryLevel?: number;
+  gameConfig?: GameConfig;
   inventory?: InventorySlot[];
   equipped?: EquippedWearables;
   stats?: Record<PlayerStatKey, number>;
@@ -129,6 +132,7 @@ export interface PauseMenuModalProps {
   ownedWorldName?: string | null;
   onEnterMyWorld?: () => void;
   onToggleAdminWorldEdit?: (enabled: boolean) => void;
+  onOpenLeaderboard?: () => void;
   onReturnToHub: () => void;
   onLeaveWorld: () => void;
 }
@@ -150,6 +154,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
     cropMasteryLevel = 1,
     farmablockMasteryXp = 0,
     farmablockMasteryLevel = 1,
+    gameConfig,
     inventory = [],
     equipped = {},
     stats = {} as Record<PlayerStatKey, number>,
@@ -181,6 +186,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
     onToggleGhostPreview,
     onToggleReachRing,
     onToggleAdminWorldEdit,
+    onOpenLeaderboard,
     onReturnToHub,
     onLeaveWorld,
   }) => {
@@ -223,7 +229,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
       return () => window.removeEventListener('keydown', onKeyDown);
     }, [menuSection, onResume]);
 
-    const nextXp = xpForNextLevel(level);
+    const nextXp = xpForNextLevel(level, gameConfig?.datasets?.playerMainXp);
     const wearablesInBag = inventory.filter(
       (s) => isWardrobeItem(s.itemId) && s.qty > 0
     );
@@ -327,6 +333,25 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
                 </span>
               </button>
 
+              {onOpenLeaderboard && (
+                <button
+                  type="button"
+                  data-testid="menu-fishing-leaderboard-btn"
+                  onClick={onOpenLeaderboard}
+                  className="pixel-slot sm:col-span-2 min-h-[44px] px-3 py-2 text-left flex items-center justify-between gap-2 cursor-pointer !border-[#38bdf8]/55 hover:!border-[#7dd3fc] hover:!bg-[#0b2440] transition-colors"
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <FisherPointIcon size={18} title="Fisher Points (Fp)" />
+                    <span className="font-pixel text-[11px] uppercase text-[#ecf6ff] truncate">
+                      Fishing Leaderboard
+                    </span>
+                  </span>
+                  <span className="text-[10px] font-pixel text-[#7dd3fc] shrink-0">
+                    TOP 100
+                  </span>
+                </button>
+              )}
+
               {role === 'admin' && (
                 <button
                   type="button"
@@ -396,9 +421,15 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = React.memo(
           )}
 
           {menuSection === 'explorer_profile' && (() => {
-            const nextCropXp = masteryXpForNextLevel(cropMasteryLevel, 'crop');
+            const nextCropXp = masteryXpForNextLevel(
+              cropMasteryLevel,
+              gameConfig?.datasets?.cropMastery ?? 'crop'
+            );
             const cropPct = Math.min(100, Math.round((cropMasteryXp / Math.max(1, nextCropXp)) * 100));
-            const nextFarmXp = masteryXpForNextLevel(farmablockMasteryLevel, 'farmablock');
+            const nextFarmXp = masteryXpForNextLevel(
+              farmablockMasteryLevel,
+              gameConfig?.datasets?.farmablockMastery ?? 'farmablock'
+            );
             const farmPct = Math.min(100, Math.round((farmablockMasteryXp / Math.max(1, nextFarmXp)) * 100));
             return (
               <div

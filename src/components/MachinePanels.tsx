@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Coins, Flame, Hammer, Lock, Package, Power, Sparkles } from 'lucide-react';
-import { FURNACE_RECIPES, getItemDef, ITEM_IDS } from '../game/catalog.ts';
+import { ArrowRight, Coins, Flame, Hammer, Lock, Package, Power, Sparkles } from 'lucide-react';
+import { FURNACE_RECIPES, getItemDef, ITEM_IDS, ORE_CRUSHER_RECIPES } from '../game/catalog.ts';
 import type { InventorySlot } from '../game/network.ts';
 import { getItemIconUrl } from '../game/pixelArt.ts';
 import { formatHudNumber } from '../game/format.ts';
@@ -9,6 +9,7 @@ import {
   type AtmMachineRecord,
   type BfgCollectorRecord,
   type FurnaceRecord,
+  type OreCrusherRecord,
   type VaultboxRecord,
 } from '../game/worldGen.ts';
 import {
@@ -19,6 +20,13 @@ import {
   isFishItem,
 } from '../game/fishing.ts';
 import { RedGemIcon } from './RedGemIcon.tsx';
+
+function formatMachineClock(totalMs: number): string {
+  const secs = Math.max(0, Math.ceil(totalMs / 1000));
+  const mins = Math.floor(secs / 60);
+  const rem = secs % 60;
+  return `${mins}:${rem.toString().padStart(2, '0')}`;
+}
 
 interface FurnacePanelProps {
   furnace: FurnaceRecord;
@@ -41,7 +49,8 @@ export const FurnacePanel: React.FC<FurnacePanelProps> = ({
     return () => window.clearInterval(id);
   }, [furnace.recipeId, furnace.finishesAt]);
 
-  const getQty = (itemId: number) => inventory.find((s) => s.itemId === itemId)?.qty ?? 0;
+  const getQty = (itemId: number) =>
+    inventory.filter((s) => s.itemId === itemId).reduce((sum, s) => sum + s.qty, 0);
   const coalQty = getQty(ITEM_IDS.COAL_FUEL);
 
   const activeRecipe = furnace.recipeId
@@ -54,103 +63,465 @@ export const FurnacePanel: React.FC<FurnacePanelProps> = ({
       : 1;
   const pct = furnace.recipeId ? Math.min(100, Math.round((1 - remainingMs / totalMs) * 100)) : 0;
   const smeltingRecipes = FURNACE_RECIPES.filter((r) => r.category === 'smelting');
+  const isSmelting = Boolean(furnace.recipeId && !furnace.readyOutputItemId);
+  const isReady = furnace.readyOutputItemId > 0;
 
   return (
     <div
       data-testid="furnace-panel"
-      className="border-t border-[#2c537e]/60 pt-2 flex flex-col gap-2"
+      className="border-t border-[#2c537e]/60 pt-2.5 flex flex-col gap-2.5"
     >
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5 font-bold text-[#fdba74]">
-          <Flame className="w-3.5 h-3.5 text-[#fb923c]" />
-          <span>Stone Furnace</span>
+      {/* Foundry Header with Scaled Stone Furnace Texture & Coal Fuel Stock */}
+      <div className="rounded-[9px] bg-[#06101f] border border-[#2a4a70] p-2.5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className={`w-12 h-12 rounded-[8px] border flex items-center justify-center shrink-0 ${
+              isReady
+                ? 'bg-[#072617] border-[#34d399]/65'
+                : isSmelting
+                  ? 'bg-[#281207] border-[#f97316]/70'
+                  : 'bg-[#040a15] border-[#254468]'
+            }`}
+          >
+            <img
+              src={getItemIconUrl(ITEM_IDS.STONE_FURNACE)}
+              alt="Stone Furnace"
+              className="w-10 h-10 pixelated object-contain"
+              referrerPolicy="no-referrer"
+            />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 font-pixel text-[11px] text-[#fdba74] truncate">
+              <Flame className="w-3.5 h-3.5 text-[#fb923c] shrink-0" />
+              <span>Stone Furnace</span>
+            </div>
+            <div className="text-[10px] text-[#96b7d8] truncate">
+              Refined Ingot Foundry · Fragments + Coal
+            </div>
+          </div>
         </div>
-        <span className="text-[11px] font-mono-num text-[#96b7d8]">
-          Coal Fuel: {formatHudNumber(coalQty)}
-        </span>
+        <div className="flex items-center gap-1.5 shrink-0 bg-[#040a15] border border-[#254468] rounded-[7px] px-2 py-1">
+          <img
+            src={getItemIconUrl(ITEM_IDS.COAL_FUEL)}
+            alt="Coal Fuel"
+            className="w-5 h-5 pixelated object-contain shrink-0"
+            referrerPolicy="no-referrer"
+          />
+          <div className="text-right">
+            <div className="text-[9px] uppercase tracking-wider text-[#96b7d8] leading-none">
+              Coal
+            </div>
+            <div className="text-xs font-mono-num font-bold text-[#fde68a] leading-tight">
+              {formatHudNumber(coalQty)}
+            </div>
+          </div>
+        </div>
       </div>
 
-      {/* Active Batch or Ready Output */}
-      {(furnace.readyOutputItemId > 0 || furnace.recipeId) && (
-        <div className="pixel-slot p-2 flex items-center justify-between gap-2">
-          {furnace.readyOutputItemId > 0 ? (
+      {/* Active Smelt Progress or Collect Banner */}
+      {(isReady || furnace.recipeId) && (
+        <div
+          data-testid="furnace-active-chamber"
+          className={`rounded-[9px] border p-2.5 flex items-center justify-between gap-2.5 ${
+            isReady
+              ? 'bg-[#052617]/90 border-[#34d399]/70'
+              : 'bg-[#1f1007]/85 border-[#f97316]/60'
+          }`}
+        >
+          {isReady ? (
             <>
-              <div className="flex items-center gap-2 min-w-0">
-                <img
-                  src={getItemIconUrl(furnace.readyOutputItemId)}
-                  alt="Output"
-                  className="w-7 h-7 pixelated shrink-0"
-                  referrerPolicy="no-referrer"
-                />
-                <div className="text-xs font-bold text-[#6ee7b7] truncate">
-                  Ready: {furnace.readyOutputQty}×{' '}
-                  {getItemDef(furnace.readyOutputItemId)?.name ?? 'Item'}
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-10 h-10 rounded-[7px] bg-[#04140d] border border-[#34d399]/50 flex items-center justify-center shrink-0">
+                  <img
+                    src={getItemIconUrl(furnace.readyOutputItemId)}
+                    alt="Ready Ingot"
+                    className="w-8 h-8 pixelated object-contain"
+                    referrerPolicy="no-referrer"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[10px] uppercase tracking-wider text-[#6ee7b7] font-bold">
+                    Smelt Complete
+                  </div>
+                  <div className="text-xs font-bold text-[#ecf6ff] truncate">
+                    {furnace.readyOutputQty}×{' '}
+                    {getItemDef(furnace.readyOutputItemId)?.name ?? 'Refined Ingot'}
+                  </div>
                 </div>
               </div>
               <button
                 type="button"
+                data-testid="furnace-collect-btn"
                 onClick={onCollect}
-                className="pixel-btn pixel-btn-emerald !py-1 !px-3 !text-xs shrink-0"
+                className="pixel-btn pixel-btn-emerald !py-1.5 !px-3.5 !text-xs shrink-0 whitespace-nowrap"
               >
                 Collect
               </button>
             </>
           ) : (
-            <div className="flex-1 flex flex-col gap-1">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-bold text-[#fde68a]">
-                  Smelting {activeRecipe?.name ?? 'Batch'}...
-                </span>
-                <span className="font-mono-num text-[#fdba74] font-bold">
-                  {Math.ceil(remainingMs / 1000)}s
+            <div className="flex-1 flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  {activeRecipe?.inputs[0] && (
+                    <img
+                      src={getItemIconUrl(activeRecipe.inputs[0].itemId)}
+                      alt=""
+                      className="w-5 h-5 pixelated shrink-0"
+                      referrerPolicy="no-referrer"
+                    />
+                  )}
+                  <ArrowRight className="w-3 h-3 text-[#fb923c] shrink-0" />
+                  {activeRecipe && (
+                    <img
+                      src={getItemIconUrl(activeRecipe.outputItemId)}
+                      alt=""
+                      className="w-5 h-5 pixelated shrink-0"
+                      referrerPolicy="no-referrer"
+                    />
+                  )}
+                  <span className="font-bold text-[#fde68a] truncate">
+                    Smelting {activeRecipe?.name ?? 'Ingot'}
+                  </span>
+                </div>
+                <span className="font-mono-num text-[#fdba74] font-bold shrink-0">
+                  {formatMachineClock(remainingMs)}
                 </span>
               </div>
-              <div className="h-2 rounded-[6px] bg-[#060d1b] overflow-hidden border border-[#2c537e]">
-                <div className="h-full rounded-[4px] bg-[#f97316]" style={{ width: `${pct}%` }} />
+              <div className="h-2 rounded-[5px] bg-[#060d1b] overflow-hidden border border-[#472512]">
+                <div
+                  className="h-full rounded-[3px] bg-gradient-to-r from-[#ea580c] to-[#fbbf24] transition-[width] duration-200"
+                  style={{ width: `${pct}%` }}
+                />
               </div>
             </div>
           )}
         </div>
       )}
 
-      {/* Ore Smelting Recipes */}
-      <div className="flex flex-col gap-1.5 max-h-48 overflow-y-auto pr-0.5">
+      {/* Canonical Refined Ingot Recipes (7 Tiers: Copper -> Divinium) */}
+      <div className="flex flex-col gap-1.5 max-h-60 overflow-y-auto pr-0.5">
         {smeltingRecipes.map((recipe) => {
+          const fragInput = recipe.inputs[0];
+          const fragQty = fragInput ? getQty(fragInput.itemId) : 0;
+          const fragNeed = fragInput?.qty ?? 0;
+          const hasFrag = fragQty >= fragNeed;
           const hasCoal = coalQty >= recipe.fuelQty;
-          const hasInputs = recipe.inputs.every((inp) => getQty(inp.itemId) >= inp.qty);
           const busy = Boolean(furnace.recipeId || furnace.readyOutputItemId > 0);
-          const canCraft = !busy && hasCoal && hasInputs;
+          const canCraft = !busy && hasCoal && hasFrag;
           return (
             <div
               key={recipe.id}
-              className="hud-subpanel flex items-center justify-between gap-2 p-2"
+              data-testid={`furnace-recipe-${recipe.id}`}
+              className="rounded-[8px] bg-[#061121] border border-[#1f3d61] hover:border-[#366294] flex items-center justify-between gap-2.5 p-2 transition-colors"
             >
-              <div className="flex items-center gap-2 min-w-0 flex-1">
-                <img
-                  src={getItemIconUrl(recipe.outputItemId)}
-                  alt={recipe.name}
-                  className="w-6 h-6 pixelated shrink-0"
-                  referrerPolicy="no-referrer"
-                />
-                <div className="min-w-0">
-                  <div className="text-[11px] font-bold text-[#ecf6ff] truncate">
-                    {recipe.outputQty}× {recipe.name}
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <div className="w-9 h-9 rounded-[7px] bg-[#040a14] border border-[#24466c] flex items-center justify-center shrink-0">
+                  <img
+                    src={getItemIconUrl(recipe.outputItemId)}
+                    alt={recipe.name}
+                    className="w-7 h-7 pixelated object-contain"
+                    referrerPolicy="no-referrer"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#ecf6ff] truncate">
+                      {recipe.name}
+                    </span>
+                    <span className="text-[10px] font-mono-num text-[#96b7d8] shrink-0">
+                      {formatMachineClock(recipe.durationMs)}
+                    </span>
                   </div>
-                  <div className="text-[10px] font-mono-num text-[#96b7d8] truncate">
-                    {recipe.inputs
-                      .map((i) => `${i.qty}× ${getItemDef(i.itemId)?.name ?? ''}`)
-                      .join(' + ')}
-                    {recipe.fuelQty > 0 ? ` + ${recipe.fuelQty} Coal` : ''}
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[10px] font-mono-num">
+                    {fragInput && (
+                      <span
+                        className={`inline-flex items-center gap-1 ${
+                          hasFrag ? 'text-[#6ee7b7]' : 'text-[#fca5a5]'
+                        }`}
+                        title={getItemDef(fragInput.itemId)?.name ?? 'Fragments'}
+                      >
+                        <img
+                          src={getItemIconUrl(fragInput.itemId)}
+                          alt=""
+                          className="w-3.5 h-3.5 pixelated shrink-0"
+                          referrerPolicy="no-referrer"
+                        />
+                        <span>
+                          {formatHudNumber(fragQty)}/{fragNeed}
+                        </span>
+                      </span>
+                    )}
+                    <span className="text-[#47688c]">·</span>
+                    <span
+                      className={`inline-flex items-center gap-1 ${
+                        hasCoal ? 'text-[#fde68a]' : 'text-[#fca5a5]'
+                      }`}
+                      title="Coal Fuel Required"
+                    >
+                      <img
+                        src={getItemIconUrl(ITEM_IDS.COAL_FUEL)}
+                        alt=""
+                        className="w-3.5 h-3.5 pixelated shrink-0"
+                        referrerPolicy="no-referrer"
+                      />
+                      <span>
+                        {formatHudNumber(coalQty)}/{recipe.fuelQty}
+                      </span>
+                    </span>
                   </div>
                 </div>
               </div>
               <button
                 type="button"
+                data-testid={`furnace-smelt-${recipe.id}`}
                 disabled={!canCraft}
                 onClick={() => onCraft(recipe.id)}
-                className="px-2.5 py-1.5 rounded-[8px] bg-[#ea580c] border border-[#fb923c]/60 disabled:bg-[#0d1c32] disabled:border-[#243f61] disabled:text-[#6684a6] text-white font-bold text-[11px] shrink-0 cursor-pointer disabled:cursor-not-allowed"
+                className="px-3 py-1.5 rounded-[7px] bg-[#ea580c] hover:bg-[#f97316] border border-[#fb923c]/70 disabled:bg-[#0d1c32] disabled:border-[#243f61] disabled:text-[#6684a6] text-white font-bold text-[11px] shrink-0 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap transition-colors"
               >
-                {Math.round(recipe.durationMs / 1000)}s
+                Smelt
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+interface OreCrusherPanelProps {
+  oreCrusher: OreCrusherRecord;
+  inventory: InventorySlot[];
+  onCrush: (recipeId: string, batchQty: 1 | 5 | 10) => void;
+  onCollect: () => void;
+}
+
+export const OreCrusherPanel: React.FC<OreCrusherPanelProps> = ({
+  oreCrusher,
+  inventory,
+  onCrush,
+  onCollect,
+}) => {
+  const [batchQty, setBatchQty] = useState<1 | 5 | 10>(1);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!oreCrusher.recipeId || !oreCrusher.finishesAt) return;
+    const id = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, [oreCrusher.recipeId, oreCrusher.finishesAt]);
+
+  const getQty = (itemId: number) =>
+    inventory.filter((s) => s.itemId === itemId).reduce((sum, s) => sum + s.qty, 0);
+
+  const activeRecipe = oreCrusher.recipeId
+    ? ORE_CRUSHER_RECIPES.find((r) => r.id === oreCrusher.recipeId)
+    : null;
+  const remainingMs = oreCrusher.finishesAt ? Math.max(0, oreCrusher.finishesAt - now) : 0;
+  const totalMs =
+    oreCrusher.startedAt && oreCrusher.finishesAt
+      ? Math.max(1, oreCrusher.finishesAt - oreCrusher.startedAt)
+      : 1;
+  const pct = oreCrusher.recipeId
+    ? Math.min(100, Math.round((1 - remainingMs / totalMs) * 100))
+    : 0;
+  const isReady = oreCrusher.readyOutputItemId > 0;
+  const isCrushing = Boolean(oreCrusher.recipeId && !isReady);
+  const busy = isReady || isCrushing;
+
+  return (
+    <div
+      data-testid="ore-crusher-panel"
+      className="border-t border-[#2c537e]/60 pt-2.5 flex flex-col gap-2.5"
+    >
+      {/* Extractor Header with Scaled Ore Crusher Sprite & Batch Selector */}
+      <div className="rounded-[9px] bg-[#06101f] border border-[#2a4a70] p-2.5 flex items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className={`w-12 h-12 rounded-[8px] border flex items-center justify-center shrink-0 ${
+              isReady
+                ? 'bg-[#072617] border-[#34d399]/65'
+                : isCrushing
+                  ? 'bg-[#08253d] border-[#38bdf8]/70'
+                  : 'bg-[#040a15] border-[#254468]'
+            }`}
+          >
+            <img
+              src={getItemIconUrl(ITEM_IDS.ORE_CRUSHER)}
+              alt="Ore Crusher"
+              className="w-10 h-10 pixelated object-contain"
+              referrerPolicy="no-referrer"
+            />
+          </div>
+          <div className="min-w-0">
+            <div className="font-pixel text-[11px] text-[#7dd3fc] truncate">
+              Ore Crusher
+            </div>
+            <div className="text-[10px] text-[#96b7d8] truncate">
+              Extract Ore Fragments &amp; Coal Fuel
+            </div>
+          </div>
+        </div>
+
+        <div
+          className="flex items-center gap-1 bg-[#040a15] border border-[#254468] rounded-[7px] p-1 shrink-0"
+          role="group"
+          aria-label="Crush Batch Size"
+        >
+          {([1, 5, 10] as const).map((qty) => (
+            <button
+              key={qty}
+              type="button"
+              data-testid={`crusher-batch-${qty}`}
+              onClick={() => setBatchQty(qty)}
+              className={`px-2 py-1 rounded-[5px] text-[10px] font-mono-num font-bold cursor-pointer whitespace-nowrap transition-colors ${
+                batchQty === qty
+                  ? 'bg-[#0284c7] text-white'
+                  : 'text-[#96b7d8] hover:text-[#ecf6ff]'
+              }`}
+            >
+              {qty}×
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Active Extraction Progress or Ready Collect */}
+      {(isReady || oreCrusher.recipeId) && (
+        <div
+          data-testid="crusher-active-chamber"
+          className={`rounded-[9px] border p-2.5 flex items-center justify-between gap-2.5 ${
+            isReady
+              ? 'bg-[#052617]/90 border-[#34d399]/70'
+              : 'bg-[#071f36]/85 border-[#38bdf8]/60'
+          }`}
+        >
+          {isReady ? (
+            <>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-10 h-10 rounded-[7px] bg-[#04140d] border border-[#34d399]/50 flex items-center justify-center shrink-0">
+                  <img
+                    src={getItemIconUrl(oreCrusher.readyOutputItemId)}
+                    alt="Extracted Output"
+                    className="w-8 h-8 pixelated object-contain"
+                    referrerPolicy="no-referrer"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[10px] uppercase tracking-wider text-[#6ee7b7] font-bold">
+                    Extraction Ready
+                  </div>
+                  <div className="text-xs font-bold text-[#ecf6ff] truncate">
+                    {oreCrusher.readyOutputQty}×{' '}
+                    {getItemDef(oreCrusher.readyOutputItemId)?.name ?? 'Fragment'}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                data-testid="crusher-collect-btn"
+                onClick={onCollect}
+                className="pixel-btn pixel-btn-emerald !py-1.5 !px-3.5 !text-xs shrink-0 whitespace-nowrap"
+              >
+                Collect
+              </button>
+            </>
+          ) : (
+            <div className="flex-1 flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  {activeRecipe && (
+                    <img
+                      src={getItemIconUrl(activeRecipe.inputItemId)}
+                      alt=""
+                      className="w-5 h-5 pixelated shrink-0"
+                      referrerPolicy="no-referrer"
+                    />
+                  )}
+                  <ArrowRight className="w-3 h-3 text-[#38bdf8] shrink-0" />
+                  {activeRecipe && (
+                    <img
+                      src={getItemIconUrl(activeRecipe.outputItemId)}
+                      alt=""
+                      className="w-5 h-5 pixelated shrink-0"
+                      referrerPolicy="no-referrer"
+                    />
+                  )}
+                  <span className="font-bold text-[#bae6fd] truncate">
+                    Crushing {oreCrusher.batchQty}× {activeRecipe?.name ?? 'Ore'}
+                  </span>
+                </div>
+                <span className="font-mono-num text-[#7dd3fc] font-bold shrink-0">
+                  {formatMachineClock(remainingMs)}
+                </span>
+              </div>
+              <div className="h-2 rounded-[5px] bg-[#060d1b] overflow-hidden border border-[#1d3f63]">
+                <div
+                  className="h-full rounded-[3px] bg-gradient-to-r from-[#0284c7] to-[#38bdf8] transition-[width] duration-200"
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* All 8 Raw Ore Extraction Recipes */}
+      <div className="flex flex-col gap-1.5 max-h-60 overflow-y-auto pr-0.5">
+        {ORE_CRUSHER_RECIPES.map((recipe) => {
+          const ownedRaw = getQty(recipe.inputItemId);
+          const reqRaw = recipe.inputQty * batchQty;
+          const outQty = recipe.outputQty * batchQty;
+          const hasRaw = ownedRaw >= reqRaw;
+          const canCrush = !busy && hasRaw;
+          return (
+            <div
+              key={recipe.id}
+              data-testid={`crusher-recipe-${recipe.id}`}
+              className="rounded-[8px] bg-[#061121] border border-[#1f3d61] hover:border-[#366294] flex items-center justify-between gap-2.5 p-2 transition-colors"
+            >
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <div className="w-9 h-9 rounded-[7px] bg-[#040a14] border border-[#24466c] flex items-center justify-center shrink-0">
+                  <img
+                    src={getItemIconUrl(recipe.outputItemId)}
+                    alt={recipe.name}
+                    className="w-7 h-7 pixelated object-contain"
+                    referrerPolicy="no-referrer"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#ecf6ff] truncate">
+                      {outQty}× {getItemDef(recipe.outputItemId)?.name ?? recipe.name}
+                    </span>
+                    <span className="text-[10px] font-mono-num text-[#96b7d8] shrink-0">
+                      {formatMachineClock(recipe.durationMs * batchQty)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 mt-0.5 text-[10px] font-mono-num">
+                    <img
+                      src={getItemIconUrl(recipe.inputItemId)}
+                      alt=""
+                      className="w-3.5 h-3.5 pixelated shrink-0"
+                      referrerPolicy="no-referrer"
+                    />
+                    <span className={hasRaw ? 'text-[#6ee7b7]' : 'text-[#fca5a5]'}>
+                      {formatHudNumber(ownedRaw)}/{reqRaw}
+                    </span>
+                    <span className="text-[#47688c]">·</span>
+                    <span className="text-[#96b7d8] truncate">
+                      {getItemDef(recipe.inputItemId)?.name ?? 'Raw Ore'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                data-testid={`crusher-crush-${recipe.id}`}
+                disabled={!canCrush}
+                onClick={() => onCrush(recipe.id, batchQty)}
+                className="px-3 py-1.5 rounded-[7px] bg-[#0284c7] hover:bg-[#0ea5e9] border border-[#38bdf8]/70 disabled:bg-[#0d1c32] disabled:border-[#243f61] disabled:text-[#6684a6] text-white font-bold text-[11px] shrink-0 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap transition-colors"
+              >
+                Crush
               </button>
             </div>
           );
@@ -248,9 +619,16 @@ export const BfgPanel: React.FC<BfgPanelProps> = ({
 interface AtmPanelProps {
   atm: AtmMachineRecord;
   nowMs: number;
+  canManage?: boolean;
+  onToggleActive?: (active: boolean) => void;
 }
 
-export const AtmPanel: React.FC<AtmPanelProps> = ({ atm, nowMs }) => {
+export const AtmPanel: React.FC<AtmPanelProps> = ({
+  atm,
+  nowMs,
+  canManage = false,
+  onToggleActive,
+}) => {
   const intervalMs = Math.max(1, atm.intervalMs || 30 * 60 * 1000);
   const lastMs = atm.lastHarvestMs || atm.placedAtMs || nowMs;
   const elapsedMs = Math.max(0, nowMs - lastMs);
@@ -258,6 +636,7 @@ export const AtmPanel: React.FC<AtmPanelProps> = ({ atm, nowMs }) => {
   const remMin = Math.floor(remSec / 60);
   const remS = remSec % 60;
   const pct = Math.min(100, Math.round((elapsedMs / intervalMs) * 100));
+  const isInactive = atm.active === false;
 
   return (
     <div data-testid="atm-panel" className="border-t border-[#2c537e]/60 pt-2 flex flex-col gap-2">
@@ -266,14 +645,26 @@ export const AtmPanel: React.FC<AtmPanelProps> = ({ atm, nowMs }) => {
           <Coins className="w-3.5 h-3.5 text-[#f5b942] shrink-0" />
           <span>ATM Machine</span>
         </div>
-        <span className="px-1.5 py-0.5 rounded-[6px] bg-[#3b2506]/75 border border-[#f5b942]/50 text-[9px] font-mono-num font-bold text-[#fde68a]">
-          5–125 GEMS
+        <span
+          className={`px-1.5 py-0.5 rounded-[6px] border text-[9px] font-mono-num font-bold ${
+            isInactive
+              ? 'bg-[#3b0b12]/80 border-[#f87171]/60 text-[#fca5a5]'
+              : atm.isReady
+                ? 'bg-[#052e16]/80 border-[#34d399]/65 text-[#6ee7b7]'
+                : 'bg-[#082c4f]/80 border-[#38bdf8]/55 text-[#7dd3fc]'
+          }`}
+        >
+          {isInactive ? 'INACTIVE' : atm.isReady ? 'DONE / READY' : 'IN PROGRESS'}
         </span>
       </div>
       <div className="text-[10px] text-[#96b7d8]">
         Generates 5–125 Gems every 30m–90m.
       </div>
-      {atm.isReady ? (
+      {isInactive ? (
+        <div className="rounded-[8px] bg-[#2a0a10]/85 border border-[#f87171]/60 p-2 text-[11px] font-bold text-[#fca5a5]">
+          Standby Mode — Screen Offline. Power ON to resume minting.
+        </div>
+      ) : atm.isReady ? (
         <div className="rounded-[8px] bg-[#052e16]/80 border border-[#34d399]/70 p-2 flex items-center justify-between gap-2">
           <span className="font-pixel text-[10px] text-[#6ee7b7]">
             READY! PUNCH ATM TO COLLECT!
@@ -295,6 +686,19 @@ export const AtmPanel: React.FC<AtmPanelProps> = ({ atm, nowMs }) => {
             <div className="h-full rounded-[4px] bg-[#f5b942] transition-[width]" style={{ width: `${pct}%` }} />
           </div>
         </div>
+      )}
+      {canManage && onToggleActive && (
+        <button
+          type="button"
+          data-testid="atm-power-toggle"
+          onClick={() => onToggleActive(isInactive)}
+          className={`pixel-btn w-full !py-1.5 !text-[10px] gap-1.5 ${
+            isInactive ? 'pixel-btn-emerald' : 'pixel-btn-primary'
+          }`}
+        >
+          <Power className="w-3.5 h-3.5" />
+          <span>{isInactive ? 'Power ON (Resume Minting)' : 'Switch to Inactive Standby'}</span>
+        </button>
       )}
     </div>
   );

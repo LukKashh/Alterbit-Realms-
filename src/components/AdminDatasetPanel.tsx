@@ -22,6 +22,7 @@ export interface AdminDatasetPanelProps {
   onSaveConfig: (nextConfig: GameConfig) => void;
   onBackToHub: () => void;
   orientation?: DeviceOrientation;
+  embedded?: boolean;
   onClose?: () => void;
 }
 
@@ -72,6 +73,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
   onSaveConfig,
   onBackToHub,
   orientation = 'landscape',
+  embedded = false,
   onClose,
 }) => {
   const isPortrait = orientation === 'portrait';
@@ -290,18 +292,20 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
         {/* Top Bar */}
         <div className="px-3 py-2 bg-[#101f3d]/90 border-b border-[#2c537e] flex items-center justify-between gap-2 shrink-0 flex-wrap">
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              data-testid="dataset-back-to-admin-hub"
-              onClick={() => {
-                if (isOpeningFrameTickLocked()) return;
-                openingFrameTick();
-                onBackToHub();
-              }}
-              className="px-2 py-0.5 rounded-[5px] text-[10px] font-bold uppercase tracking-wider bg-[#0b1b36] text-[#7dd3fc] border border-[#36628f] hover:border-[#38bdf8] hover:text-[#ecf6ff] cursor-pointer whitespace-nowrap"
-            >
-              ← Tools Hub
-            </button>
+            {!embedded && (
+              <button
+                type="button"
+                data-testid="dataset-back-to-admin-hub"
+                onClick={() => {
+                  if (isOpeningFrameTickLocked()) return;
+                  openingFrameTick();
+                  onBackToHub();
+                }}
+                className="px-2 py-0.5 rounded-[5px] text-[10px] font-bold uppercase tracking-wider bg-[#0b1b36] text-[#7dd3fc] border border-[#36628f] hover:border-[#38bdf8] hover:text-[#ecf6ff] cursor-pointer whitespace-nowrap"
+              >
+                ← Tools Hub
+              </button>
+            )}
             <span className="text-xs font-bold uppercase tracking-wider text-[#ecf6ff]">
               DataSet Value Panel · Progression Navigator
             </span>
@@ -338,7 +342,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
             >
               Reset Defaults
             </button>
-            {onClose && (
+            {!embedded && onClose && (
               <WindowCloseButton
                 size="sm"
                 testId="dataset-close-btn"
@@ -758,7 +762,7 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
           >
             Reset Curve
           </button>
-          {onClose && (
+          {!embedded && onClose && (
             <WindowCloseButton
               size="sm"
               testId="dataset-editor-close-btn"
@@ -1013,14 +1017,15 @@ export const AdminDatasetPanel: React.FC<AdminDatasetPanelProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
               {CROP_SPECS.map((crop) => {
                 const seedDef = getItemDef(crop.seedId);
-                const reqLvl = activeCurve.unlockLevelOverrides?.[crop.seedId] ?? 1;
+                const reqLvl =
+                  activeCurve.unlockLevelOverrides?.[crop.seedId] ?? crop.requiredCropLevel;
                 return (
                   <label
                     key={crop.seedId}
                     className="bg-[#052e16]/75 border border-[#34d399]/50 rounded-[6px] p-2 flex flex-col gap-1 text-[10px]"
                   >
                     <span className="font-bold text-[#ecfdf5] truncate">
-                      {seedDef?.name ?? `Crop #${crop.seedId}`}
+                      T{crop.tier} · {seedDef?.name ?? `Crop #${crop.seedId}`}
                     </span>
                     <div className="flex items-center gap-1">
                       <span className="text-[#6ee7b7] font-semibold">Req Lv.</span>

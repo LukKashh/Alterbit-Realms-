@@ -276,6 +276,44 @@
         }
       },
       "required": ["uid", "email"]
+    },
+    "FishingLeaderboardEntry": {
+      "title": "FishingLeaderboardEntry",
+      "description": "Public PII-free fishing leaderboard entry ranked by Fisher Score (Fp) and total fish caught.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Player account or Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerName": {
+          "type": "string",
+          "description": "Public display username.",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "fishingScore": {
+          "type": "number",
+          "description": "Cumulative Fisher Score (Fp) earned from landed fish."
+        },
+        "fishCaught": {
+          "type": "integer",
+          "description": "Total number of fish successfully caught."
+        },
+        "publicVisible": {
+          "type": "boolean",
+          "description": "Marks entry as publicly queryable on the global fishing leaderboard."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last leaderboard update."
+        }
+      },
+      "required": ["uid", "playerName", "fishingScore", "fishCaught", "publicVisible", "updatedAt"]
     }
   },
   "firestore": {
@@ -298,6 +336,10 @@
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminRole" },
       "description": "Trusted administrator lookup collection."
+    },
+    "/fishing_leaderboard/{playerId}": {
+      "schema": { "$ref": "#/entities/FishingLeaderboardEntry" },
+      "description": "Public PII-free global fishing leaderboard ranked by Fisher Score (Fp)."
     }
   }
 }

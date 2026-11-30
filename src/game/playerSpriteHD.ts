@@ -1,5 +1,16 @@
 import { BLOCKGROVE_ART_THEME as THEME } from './artTheme.ts';
-import { PLAYER_HEIGHT, PLAYER_WIDTH } from './constants.ts';
+import { PLAYER_HEIGHT, PLAYER_MODEL_SCALE, PLAYER_WIDTH } from './constants.ts';
+import {
+  buildKnightWearableCanvas,
+  composeKnightLegFootCanvas,
+  drawAnimatedKnightCape,
+  drawEquippedAuraEffect,
+  getKnightArmCanvas,
+  isKnightArmorLegOrFoot,
+  isKnightArmorTorso,
+  isKnightCapeWearable,
+  KNIGHT_WEARABLE_LOCALIZATION,
+} from './wearableKnightAuraArt.ts';
 
 export const DRAGON_BONE_WINGS_IMG_SRC =
   '/assets/aistudio/file_000000004b548246aa191527fbd08976_acc22d5c.png';
@@ -591,6 +602,7 @@ export interface EquippedWearables {
   hand?: number;
   legs?: number;
   feet?: number;
+  aura?: number;
   bait?: number;
 }
 
@@ -836,6 +848,7 @@ export const WEARABLE_LOCALIZATION: Record<number, WearableLocalizationSpec> = {
     pivotY: 4,
     extraTopClearancePx: 0,
   },
+  ...KNIGHT_WEARABLE_LOCALIZATION,
 };
 
 export function getWearableLocalization(itemId?: number): WearableLocalizationSpec | undefined {
@@ -843,10 +856,9 @@ export function getWearableLocalization(itemId?: number): WearableLocalizationSp
   return WEARABLE_LOCALIZATION[itemId];
 }
 
-// Compact anatomical player visual height (74px) with >20% smaller sculpted head resting directly
-// atop the torso collar and neck tucked under/merged with the torso until movement reveals it.
-export const PLAYER_LOGICAL_W = PLAYER_WIDTH; // 48px (24 texels * 2px)
-export const PLAYER_LOGICAL_H = 74; // 37 texels * 2px (compact lower-leg + flush torso + 25% smaller sculpted head)
+// Full player visual dimensions upscaled by 15% (PLAYER_MODEL_SCALE = 1.15)
+export const PLAYER_LOGICAL_W = Math.round(48 * PLAYER_MODEL_SCALE); // 55px
+export const PLAYER_LOGICAL_H = Math.round(74 * PLAYER_MODEL_SCALE); // 85px
 export const PLAYER_HD_SCALE = 1;
 
 export type PlayerPose =
@@ -1879,6 +1891,9 @@ const wearablePartCache = new Map<number, HTMLCanvasElement>();
 
 function buildWearableCanvas(itemId: number): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
+  if (itemId >= 414 && itemId <= 428) {
+    return buildKnightWearableCanvas(itemId);
+  }
   const cached = wearablePartCache.get(itemId);
   if (cached) return cached;
 
@@ -2460,6 +2475,9 @@ function getComposedLegFootCanvas(
   front: boolean,
   variant: FootVariant
 ): HTMLCanvasElement {
+  if (isKnightArmorLegOrFoot(legsId, feetId)) {
+    return composeKnightLegFootCanvas(baseImg, legsId, feetId, front, variant);
+  }
   if ((legsId !== 407 && feetId !== 408) || typeof document === 'undefined') {
     return baseImg;
   }
@@ -2565,6 +2583,9 @@ export function drawModularWearableSubLayer(
   for (const itemId of candidateIds) {
     const spec = getWearableLocalization(itemId);
     if (!spec || spec.layer !== layer) continue;
+    if (isKnightCapeWearable(itemId)) {
+      continue;
+    }
     const img = buildWearableCanvas(itemId);
     if (!img) continue;
 
@@ -2717,14 +2738,31 @@ export function drawModularCharacter(
   const rig = computeModularPlayerRig(drawX, drawY, params);
   const equipped = params.equipped;
   const wearingAstroSuit = equipped?.torso === 406;
+  const wearingKnightTorso = isKnightArmorTorso(equipped?.torso);
 
   const prevSmoothing = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false;
   ctx.save();
   ctx.translate(rig.centerX, rig.groundBottomY);
-  ctx.scale(rig.facing * rig.scaleX, rig.scaleY);
+  ctx.scale(rig.facing * rig.scaleX * PLAYER_MODEL_SCALE, rig.scaleY * PLAYER_MODEL_SCALE);
 
-  // 0. Back Wings Sub-Layer (Wings render behind the entire character model, including back hand)
+  // -1. Behind-Character Aura Pass
+  if (equipped?.aura) {
+    drawEquippedAuraEffect(ctx, rig, equipped.aura, params.nowMs, 'behind');
+  }
+
+  // 0. Back Wings & Knight Capes Sub-Layer (render behind entire character model, including back hand)
+  if (equipped?.back && isKnightCapeWearable(equipped.back)) {
+    drawAnimatedKnightCape(
+      ctx,
+      rig,
+      equipped.back,
+      params.nowMs,
+      params.vx,
+      params.vy,
+      params.grounded
+    );
+  }
   drawModularWearableSubLayer(
     ctx,
     rig,
@@ -2736,10 +2774,12 @@ export function drawModularCharacter(
     params.landing
   );
 
-  // 1. Back Hand Sub-Layer (bare or linked Astro Suit sleeve/glove connected to back shoulder socket)
+  // 1. Back Hand Sub-Layer (bare or linked Astro Suit / Knight Armor sleeve & gauntlet connected to back shoulder socket)
   const backHandImg = wearingAstroSuit
     ? (getAstroSuitArmCanvas(false, rig.backHandVariant) ?? parts.handsBack[rig.backHandVariant])
-    : parts.handsBack[rig.backHandVariant];
+    : wearingKnightTorso && equipped?.torso
+      ? (getKnightArmCanvas(equipped.torso, false, rig.backHandVariant) ?? parts.handsBack[rig.backHandVariant])
+      : parts.handsBack[rig.backHandVariant];
   drawSubLayerPart(ctx, backHandImg, rig.handBack);
 
   // 2. Non-Wing Back Wearables Sub-Layer (Lifesup Backpack anchored behind torso spine, ahead of back hand)
@@ -2823,10 +2863,12 @@ export function drawModularCharacter(
     params.landing
   );
 
-  // 8. Front Hand Sub-Layer (bare or linked Astro Suit sleeve/glove overlapping shoulder socket + Held Action Prop)
+  // 8. Front Hand Sub-Layer (bare or linked Astro Suit / Knight Armor sleeve & gauntlet overlapping shoulder socket + Held Action Prop)
   const frontHandImg = wearingAstroSuit
     ? (getAstroSuitArmCanvas(true, rig.frontHandVariant) ?? parts.handsFront[rig.frontHandVariant])
-    : parts.handsFront[rig.frontHandVariant];
+    : wearingKnightTorso && equipped?.torso
+      ? (getKnightArmCanvas(equipped.torso, true, rig.frontHandVariant) ?? parts.handsFront[rig.frontHandVariant])
+      : parts.handsFront[rig.frontHandVariant];
   ctx.save();
   ctx.translate(rig.handFront.x, rig.handFront.y);
   if (Math.abs(rig.handFront.angleRad) > 0.002) {
@@ -2846,9 +2888,14 @@ export function drawModularCharacter(
   }
   ctx.restore();
 
+  // 9. Front-Pass Wearable Aura Effects (sparks, runes, snowflakes, blossoms, starlight flares)
+  if (equipped?.aura) {
+    drawEquippedAuraEffect(ctx, rig, equipped.aura, params.nowMs, 'front');
+  }
+
   ctx.restore();
   ctx.imageSmoothingEnabled = prevSmoothing;
-  return rig.topBoxY - getWearableExtraTopClearance(equipped);
+  return rig.topBoxY - Math.round(getWearableExtraTopClearance(equipped) * PLAYER_MODEL_SCALE);
 }
 
 export function renderHighDefPlayerSprite(

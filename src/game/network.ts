@@ -8,6 +8,7 @@ import type {
   ShareLockRecord,
   BfgCollectorRecord,
   FurnaceRecord,
+  OreCrusherRecord,
   MatteragenRecord,
   PlantedTree,
   SeedPotRecord,
@@ -162,7 +163,7 @@ export interface WorldSummary {
   ownerName: string | null;
   publicAccess: boolean;
   ownerId?: string | null;
-  worldKind?: 'standard' | 'mine_shaft';
+  worldKind?: 'standard' | 'mine_shaft' | 'rift';
   lastSeen?: number;
   width?: number;
   height?: number;
@@ -252,6 +253,10 @@ export interface AuthUserProfile {
   hasClaimedStarterLootbox?: boolean;
   maxInventorySlots?: number;
   ownedWorldName?: string | null;
+  riftCompletions?: Record<number, number>;
+  riftPermits?: Record<number, boolean>;
+  fishingScore?: number;
+  isTestingAccount?: boolean;
 }
 
 export interface PublicPlayerProfile {
@@ -284,13 +289,110 @@ export interface ClientMessageMeta {
   sessionToken?: string;
 }
 
+export interface TileActionPayloadMap {
+  lock: {
+    publicAccess?: boolean;
+    addEditorName?: string;
+    removeEditorId?: string;
+    permissionTargetId?: string;
+    permissions?: Partial<import('./shareLocks.ts').ShareLockPermissions>;
+  };
+  vending: {
+    action: 'stock' | 'withdraw';
+    stockItemId?: number;
+    stockQty?: number;
+    priceItemId?: number;
+    priceQty?: number;
+  };
+  buy_vending: {
+    units: number;
+    txId: string;
+  };
+  sign: {
+    text: string;
+  };
+  furnace: {
+    action: 'craft' | 'collect' | 'repair';
+    recipeId?: string;
+    toolItemId?: number;
+  };
+  ore_crusher: {
+    action: 'crush' | 'collect';
+    recipeId?: string;
+    batchQty?: 1 | 5 | 10 | number;
+  };
+  bfg: {
+    action: 'toggle' | 'withdraw';
+  };
+  toggle_generator: {
+    generatorKind: 'atm' | 'matteragen';
+    active: boolean;
+  };
+  upgrade_matteragen: Record<string, never>;
+  claim_matteragen: Record<string, never>;
+  shifter_orb: {
+    orbItemId: number;
+  };
+  configure_door: {
+    targetX: number;
+    targetY: number;
+    label?: string;
+  };
+  use_door: Record<string, never>;
+  vaultbox: {
+    action: 'deposit' | 'withdraw';
+    itemId?: number;
+    qty?: number;
+    slotIndex?: number;
+    invIndex?: number;
+    rodInstanceId?: string;
+    fishInstanceId?: string;
+  };
+  display_block: {
+    action: 'store' | 'withdraw';
+    itemId?: number;
+    invIndex?: number;
+    rodInstanceId?: string;
+    fishInstanceId?: string;
+  };
+  guestbook: {
+    action: 'post' | 'edit_title' | 'delete_entry' | 'wipe';
+    message?: string;
+    text?: string;
+    title?: string;
+    entryId?: string;
+  };
+  fish_archive: {
+    action: 'deposit' | 'deposit_all' | 'withdraw';
+    itemId?: number;
+    fishInstanceId?: string;
+    invIndex?: number;
+  };
+  unlock_worldcore_furnace: Record<string, never>;
+  unlock_worldcore_vaultbox: Record<string, never>;
+  place_worldcore_fish_archive: Record<string, never>;
+}
+
+export type TileActionKind = keyof TileActionPayloadMap;
+
+export type TileActionMessage<K extends TileActionKind = TileActionKind> = {
+  [P in K]: {
+    type: 'tile_action';
+    kind: P;
+    tx: number;
+    ty: number;
+    payload: TileActionPayloadMap[P];
+  };
+}[K];
+
 export type ClientMessagePayload =
   | { type: 'hello'; token: string }
   | { type: 'ping'; clientTime: number; clientRevision?: number }
   | { type: 'join_world'; worldName: string; resumePosition?: ResumePosition }
   | { type: 'create_world'; worldName: string; terraBlast?: boolean }
-  | { type: 'leave_world' }
+  | { type: 'leave_world'; cleanupTemporary?: boolean }
   | { type: 'use_entrance_portal' }
+  | TileActionMessage
 
   | {
       type: 'move';
@@ -305,7 +407,7 @@ export type ClientMessagePayload =
     }
   | { type: 'punch_tile'; tx: number; ty: number; toolItemId?: number; adminEdit?: boolean }
   | { type: 'place_tile'; tx: number; ty: number; itemId: number; adminEdit?: boolean }
-  | { type: 'pickup_drop'; dropId: string }
+  | { type: 'pickup_drop'; dropId: string; x?: number; y?: number }
   | { type: 'splice_seeds'; seedA: number; seedB: number }
   | { type: 'buy_gem_store'; listingId: string; txId: string }
   | {
@@ -352,6 +454,8 @@ export type ClientMessagePayload =
       type: 'admin_action';
       action:
         | 'grant_item'
+        | 'grant_items_batch'
+        | 'modify_player_values'
         | 'set_rod_quality'
         | 'grant_gems'
         | 'clear_inventory'
@@ -366,7 +470,19 @@ export type ClientMessagePayload =
         | 'sys_reset_world';
       itemId?: number;
       qty?: number;
+      items?: Array<{ itemId: number; qty: number }>;
+      equipAfterGrant?: boolean;
+      targetPlayerId?: string;
       gems?: number;
+      valueMode?: 'add' | 'set';
+      alterbits?: number;
+      pixobytes?: number;
+      xp?: number;
+      level?: number;
+      cropMasteryLevel?: number;
+      cropMasteryXp?: number;
+      farmablockMasteryLevel?: number;
+      farmablockMasteryXp?: number;
       slotIndex?: number;
       rodInstanceId?: string;
       rodHandlingQuality?: RodHandlingQualityLevel;
@@ -389,6 +505,14 @@ export type ClientMessagePayload =
       toolItemId?: number;
     }
   | {
+      type: 'configure_ore_crusher';
+      tx: number;
+      ty: number;
+      action: 'crush' | 'collect';
+      recipeId?: string;
+      batchQty?: number;
+    }
+  | {
       type: 'configure_bfg';
       tx: number;
       ty: number;
@@ -403,6 +527,8 @@ export type ClientMessagePayload =
   | { type: 'upgrade_fishing_rod'; rodInstanceId: string }
   | { type: 'upgrade_matteragen'; tx: number; ty: number }
   | { type: 'claim_matteragen'; tx: number; ty: number }
+  | { type: 'toggle_generator_active'; kind: 'atm' | 'matteragen'; tx: number; ty: number; active: boolean }
+  | { type: 'rift_action'; action: 'buy_permit' | 'buy_key' | 'enter_rift'; tier: 1 | 2 | 3 | 4 | 5 }
   | { type: 'unlock_worldcore_furnace' }
   | { type: 'unlock_worldcore_vaultbox'; tx: number; ty: number }
   | { type: 'place_worldcore_fish_archive'; tx: number; ty: number }
@@ -552,6 +678,10 @@ export type ServerMessage =
       hasClaimedStarterLootbox?: boolean;
       maxInventorySlots?: number;
       ownedWorldName?: string | null;
+      riftCompletions?: Record<number, number>;
+      riftPermits?: Record<number, boolean>;
+      fishingScore?: number;
+      isTestingAccount?: boolean;
       gameConfig: GameConfig;
       exchange: ExchangeSnapshot;
       announcements?: import('./announcements.ts').GameAnnouncement[];
@@ -621,6 +751,7 @@ export type ServerMessage =
       shareLock?: ShareLockRecord | null;
       vendingMachine?: VendingMachineRecord | null;
       furnace?: FurnaceRecord | null;
+      oreCrusher?: OreCrusherRecord | null;
       bfgCollector?: BfgCollectorRecord | null;
       seedPot?: SeedPotRecord | null;
       matteragenEngine?: MatteragenRecord | null;
@@ -662,7 +793,20 @@ export type ServerMessage =
       hasClaimedStarterLootbox?: boolean;
       maxInventorySlots?: number;
       ownedWorldName?: string | null;
+      riftCompletions?: Record<number, number>;
+      riftPermits?: Record<number, boolean>;
+      fishingScore?: number;
+      isTestingAccount?: boolean;
       notice?: string;
+    }
+  | {
+      type: 'rift_progress_updated';
+      worldName: string;
+      riftTier: number;
+      riftOresMined: number;
+      riftOreQuota: number;
+      riftTotalOres: number;
+      riftCompleted: boolean;
     }
   | { type: 'player_profile'; profile: PublicPlayerProfile }
   | { type: 'world_xp_updated'; worldName: string; worldXp: number; worldLevel: number; coreTokens?: number; hasFurnaceExpansion?: boolean; hasVaultboxExpansion?: boolean; hasFishArchiveExpansion?: boolean }
@@ -706,6 +850,7 @@ export type ServerMessage =
       sizeTier?: FishSizeTier;
       caughtDepth?: number;
       gemValue?: number;
+      fishingScoreGain?: number;
       isInstantCatch?: boolean;
       reason?: string;
     }
@@ -1346,12 +1491,15 @@ export class GameSocketClient {
     });
   }
 
-  leaveWorld() {
+  leaveWorld(options?: { cleanupTemporary?: boolean }) {
     this.activeWorldName = null;
     this.lastLocalPose = undefined;
     this.currentWorldRevision = 0;
     this.pendingAcks.clear();
-    this.send({ type: 'leave_world' });
+    this.send({
+      type: 'leave_world',
+      ...(options?.cleanupTemporary ? { cleanupTemporary: true } : {}),
+    });
   }
 
   send(msg: ClientMessage) {

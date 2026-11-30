@@ -15,9 +15,15 @@ import {
   syncPlayerSnapshotToSql,
   syncWorldSnapshotToSql,
 } from './src/db/users.ts';
-import type { ClientMessage, ResumePosition, ServerMessage } from './src/game/network.ts';
+import type {
+  ClientMessage,
+  ResumePosition,
+  ServerMessage,
+  TileActionKind,
+} from './src/game/network.ts';
+import type { ShareLockPermissions } from './src/game/shareLocks.ts';
 import { TILE_SIZE } from './src/game/constants.ts';
-import { addXp, tileIndexIn, worldHeight, worldWidth } from './src/game/rules.ts';
+import { addXp, inBoundsWorld, tileIndexIn, worldHeight, worldWidth } from './src/game/rules.ts';
 
 interface WsSessionRecord {
   sessionId: string;
@@ -134,6 +140,12 @@ async function startServer() {
     res.json({ ok: true, announcements: store.getAnnouncements() });
   });
 
+  app.get('/api/leaderboard/fishing', (req, res) => {
+    const rawLimit = Number(req.query.limit ?? 100);
+    const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(200, Math.floor(rawLimit))) : 100;
+    res.json({ ok: true, entries: store.getFishingLeaderboard(limit) });
+  });
+
   app.post('/api/auth/register', (req, res) => {
     const { email, username, password } = req.body ?? {};
     const result = store.registerAccount({ email, username, password });
@@ -234,11 +246,37 @@ async function startServer() {
 
   app.post('/api/auth/logout', (req, res) => {
     const token = extractBearerToken(req);
+    const account = store.getAccountByToken(token);
+    if (account) {
+      for (const s of Array.from(sessions)) {
+        if (s.account?.id === account.id && s.worldName) {
+          leaveCurrentWorld(s, true, {
+            broadcastSystemChat: false,
+            cleanupTemporary: true,
+          });
+        }
+      }
+    }
     if (token) {
       revokeWsSessionsForAuthToken(token);
     }
     store.logoutToken(token);
-    res.json({ ok: true });
+
+    if (account && store.isTestingAccount(account)) {
+      const purgeRes = store.purgeTestingAccountAndWorlds(account.id);
+      if (purgeRes.deletedWorlds.length > 0) {
+        broadcastAll({ type: 'worlds_list', worlds: store.listWorlds() });
+      }
+      res.json({
+        ok: true,
+        cleanedUp: true,
+        deletedAccount: purgeRes.deletedAccount,
+        deletedWorlds: purgeRes.deletedWorlds,
+      });
+      return;
+    }
+
+    res.json({ ok: true, cleanedUp: false });
   });
 
   const server = http.createServer(app);
@@ -554,9 +592,13 @@ async function startServer() {
       hasClaimedStarterLootbox: Boolean(account.hasClaimedStarterLootbox),
       maxInventorySlots: store.getMaxBackpackSlots(account),
       ownedWorldName: account.ownedWorldName ?? store.getUserPersonalWorld(account.id) ?? null,
+      riftCompletions: { ...(account.riftCompletions ?? {}) },
+      riftPermits: { ...(account.riftPermits ?? {}) },
+      fishingScore: account.fishingScore ?? 0,
+      isTestingAccount: store.isTestingAccount(account),
       notice,
     });
-    if (isCloudSqlConfigured()) {
+    if (!store.isTestingAccount(account) && isCloudSqlConfigured()) {
       void syncPlayerSnapshotToSql({
         uid: account.id,
         email: account.email,
@@ -604,6 +646,7 @@ async function startServer() {
       shareLock: live.state.shareLocks?.[key] ?? null,
       vendingMachine: live.state.vendingMachines?.[key] ?? null,
       furnace: live.state.furnaces?.[key] ?? null,
+      oreCrusher: live.state.oreCrushers?.[key] ?? null,
       bfgCollector: live.state.bfgCollectors?.[key] ?? null,
       seedPot: live.state.seedPots?.[key] ?? null,
       matteragenEngine: live.state.matteragenEngines?.[key] ?? null,
@@ -616,7 +659,7 @@ async function startServer() {
       doorLink: live.state.doorLinks?.[key] ?? null,
       revision: live.state.revision,
     });
-    if (isCloudSqlConfigured()) {
+    if (isCloudSqlConfigured() && !store.isTemporaryOrTestingWorld(live.state.name, live.state)) {
       void syncWorldSnapshotToSql(live.state);
     }
   }
@@ -624,16 +667,21 @@ async function startServer() {
   function leaveCurrentWorld(
     session: ClientSession,
     explicitExit = false,
-    opts?: { broadcastSystemChat?: boolean; customLeaveText?: string }
+    opts?: { broadcastSystemChat?: boolean; customLeaveText?: string; cleanupTemporary?: boolean }
   ) {
     if (!session.account || !session.worldName) return;
     const prevWorld = session.worldName;
     const account = session.account;
     const accountId = account.id;
+    const cleanupTemporary = Boolean(opts?.cleanupTemporary);
     session.worldName = null;
 
-    // Always persist latest live player progress + dirty world state before removing player
-    store.persistPlayerAndWorldState(accountId, prevWorld);
+    // Persist latest live player progress + non-temporary world state before removing player
+    const existingPrev = store.getExistingWorld(prevWorld);
+    const willBeCleanedUp =
+      (explicitExit || cleanupTemporary) &&
+      store.isTemporaryOrTestingWorld(prevWorld, existingPrev?.state, store.isTestingAccount(account));
+    store.persistPlayerAndWorldState(accountId, willBeCleanedUp ? null : prevWorld);
 
     // Only remove player from world if no other active socket for the same account is in that world
     let hasOtherActiveSocketInWorld = false;
@@ -650,21 +698,23 @@ async function startServer() {
     }
 
     if (!hasOtherActiveSocketInWorld) {
-      const leaveRes = store.leaveWorld(prevWorld, accountId, explicitExit);
+      const leaveRes = store.leaveWorld(prevWorld, accountId, explicitExit, cleanupTemporary);
       if (leaveRes.hadActiveCast) {
         broadcastWorld(prevWorld, { type: 'fishing_ended', playerId: accountId });
       }
-      if (leaveRes.removed) {
-        broadcastWorld(prevWorld, { type: 'player_left', playerId: accountId });
-        if (opts?.broadcastSystemChat !== false) {
-          const livePrev = store.getExistingWorld(prevWorld);
-          if (livePrev) {
-            const others = leaveRes.remainingCount;
-            const leaveText =
-              opts?.customLeaveText ??
-              `${account.name} left, ${others} ${others === 1 ? 'other' : 'others'} here.`;
-            const sysMsg = store.pushSystemChat(livePrev, leaveText);
-            broadcastWorld(prevWorld, { type: 'chat_message', message: sysMsg });
+      if (leaveRes.removed || leaveRes.deletedWorld) {
+        if (leaveRes.removed) {
+          broadcastWorld(prevWorld, { type: 'player_left', playerId: accountId });
+          if (opts?.broadcastSystemChat !== false && !leaveRes.deletedWorld) {
+            const livePrev = store.getExistingWorld(prevWorld);
+            if (livePrev) {
+              const others = leaveRes.remainingCount;
+              const leaveText =
+                opts?.customLeaveText ??
+                `${account.name} left, ${others} ${others === 1 ? 'other' : 'others'} here.`;
+              const sysMsg = store.pushSystemChat(livePrev, leaveText);
+              broadcastWorld(prevWorld, { type: 'chat_message', message: sysMsg });
+            }
           }
         }
         broadcastAll({ type: 'worlds_list', worlds: store.listWorlds() });
@@ -720,6 +770,404 @@ async function startServer() {
     return { ok: true };
   }
 
+  function dispatchTileAction(
+    session: ClientSession,
+    ws: WebSocket,
+    live: LiveWorld,
+    account: PlayerAccount,
+    kind: string,
+    tx: number,
+    ty: number,
+    rawPayload: unknown
+  ): { ok: boolean; errorMessage?: string } {
+    const fail = (message: string) => {
+      sendTo(ws, { type: 'world_error', message });
+      return { ok: false, errorMessage: message };
+    };
+
+    if (!Number.isInteger(tx) || !Number.isInteger(ty)) {
+      return fail('Invalid tile coordinates.');
+    }
+    if (kind !== 'unlock_worldcore_furnace' && !inBoundsWorld(live.state, tx, ty)) {
+      return fail('Tile coordinates out of bounds.');
+    }
+
+    const p =
+      rawPayload && typeof rawPayload === 'object' && !Array.isArray(rawPayload)
+        ? (rawPayload as Record<string, unknown>)
+        : {};
+    const optNum = (v: unknown): number | undefined =>
+      typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+    const optInt = (v: unknown): number | undefined =>
+      typeof v === 'number' && Number.isInteger(v) ? v : undefined;
+    const optStr = (v: unknown): string | undefined =>
+      typeof v === 'string' ? v : undefined;
+
+    switch (kind as TileActionKind) {
+      case 'lock': {
+        let permissions: Partial<ShareLockPermissions> | undefined;
+        if (p.permissions && typeof p.permissions === 'object' && !Array.isArray(p.permissions)) {
+          const rawPerm = p.permissions as Record<string, unknown>;
+          const cleaned: Partial<ShareLockPermissions> = {};
+          if (typeof rawPerm.build === 'boolean') cleaned.build = rawPerm.build;
+          if (typeof rawPerm.break === 'boolean') cleaned.break = rawPerm.break;
+          if (typeof rawPerm.interact === 'boolean') cleaned.interact = rawPerm.interact;
+          if (Object.keys(cleaned).length > 0) permissions = cleaned;
+        }
+        const res = store.handleConfigureLock(live, account, tx, ty, {
+          addEditorName: optStr(p.addEditorName),
+          removeEditorId: optStr(p.removeEditorId),
+          permissionTargetId: optStr(p.permissionTargetId),
+          permissions,
+        });
+        if (!res.ok) return fail(res.message);
+        broadcastTileSnapshot(live, tx, ty);
+        sendProfileUpdate(ws, account, res.notice);
+        return { ok: true };
+      }
+
+      case 'vending': {
+        const action = p.action;
+        if (action !== 'stock' && action !== 'withdraw') {
+          return fail('Invalid vending machine action.');
+        }
+        const res = store.handleConfigureVending(live, account, tx, ty, {
+          action,
+          stockItemId: optInt(p.stockItemId),
+          stockQty: optNum(p.stockQty),
+          priceItemId: optInt(p.priceItemId),
+          priceQty: optNum(p.priceQty),
+        });
+        if (!res.ok) return fail(res.message);
+        broadcastTileSnapshot(live, tx, ty);
+        sendProfileUpdate(ws, account, res.notice);
+        return { ok: true };
+      }
+
+      case 'buy_vending': {
+        const units = optNum(p.units);
+        const txId = optStr(p.txId);
+        if (units === undefined || !txId) {
+          return fail('Invalid vending purchase request.');
+        }
+        const res = store.handleBuyVending(live, account, tx, ty, units, txId);
+        if (!res.ok) return fail(res.message);
+        broadcastTileSnapshot(live, tx, ty);
+        sendProfileUpdate(ws, account, res.notice);
+        return { ok: true };
+      }
+
+      case 'sign': {
+        const text = optStr(p.text);
+        if (text === undefined) {
+          return fail('Invalid signboard text.');
+        }
+        const res = store.handleConfigureSign(live, account, tx, ty, text);
+        if (!res.ok) return fail(res.message);
+        broadcastTileSnapshot(live, tx, ty);
+        sendProfileUpdate(ws, account, res.notice);
+        return { ok: true };
+      }
+
+      case 'furnace': {
+        const action = p.action;
+        if (action !== 'craft' && action !== 'collect' && action !== 'repair') {
+          return fail('Invalid furnace action.');
+        }
+        const res = store.handleConfigureFurnace(live, account, tx, ty, {
+          action,
+          recipeId: optStr(p.recipeId),
+          toolItemId: optInt(p.toolItemId),
+        });
+        if (!res.ok) return fail(res.message);
+        broadcastTileSnapshot(live, tx, ty);
+        if (action === 'collect') {
+          broadcastWorld(live.state.name, {
+            type: 'world_xp_updated',
+            worldName: live.state.name,
+            worldXp: live.state.worldXp ?? 0,
+            worldLevel: live.state.worldLevel ?? 1,
+            coreTokens: live.state.coreTokens ?? 0,
+          });
+        }
+        sendProfileUpdate(ws, account, res.notice);
+        return { ok: true };
+      }
+
+      case 'ore_crusher': {
+        const action = p.action;
+        if (action !== 'crush' && action !== 'collect') {
+          return fail('Invalid Ore Crusher action.');
+        }
+        const res = store.handleConfigureOreCrusher(live, account, tx, ty, {
+          action,
+          recipeId: optStr(p.recipeId),
+          batchQty: optInt(p.batchQty),
+        });
+        if (!res.ok) return fail(res.message);
+        broadcastTileSnapshot(live, tx, ty);
+        if (action === 'collect') {
+          broadcastWorld(live.state.name, {
+            type: 'world_xp_updated',
+            worldName: live.state.name,
+            worldXp: live.state.worldXp ?? 0,
+            worldLevel: live.state.worldLevel ?? 1,
+            coreTokens: live.state.coreTokens ?? 0,
+          });
+        }
+        sendProfileUpdate(ws, account, res.notice);
+        return { ok: true };
+      }
+
+      case 'bfg': {
+        const action = p.action;
+        if (action !== 'toggle' && action !== 'withdraw') {
+          return fail('Invalid BFG collector action.');
+        }
+        const res = store.handleConfigureBfg(live, account, tx, ty, { action });
+        if (!res.ok) return fail(res.message);
+        broadcastTileSnapshot(live, tx, ty);
+        sendProfileUpdate(ws, account, res.notice);
+        return { ok: true };
+      }
+
+      case 'toggle_generator': {
+        const generatorKind = p.generatorKind;
+        if (
+          (generatorKind !== 'atm' && generatorKind !== 'matteragen') ||
+          typeof p.active !== 'boolean'
+        ) {
+          return fail('Invalid generator toggle request.');
+        }
+        const res = store.handleToggleGeneratorActive(
+          live,
+          account,
+          generatorKind,
+          tx,
+          ty,
+          p.active
+        );
+        if (!res.ok) return fail(res.message);
+        broadcastTileSnapshot(live, tx, ty);
+        sendProfileUpdate(ws, account, res.notice);
+        return { ok: true };
+      }
+
+      case 'upgrade_matteragen': {
+        const res = store.upgradeMatteragenEngine(account, live.state.name, tx, ty);
+        if (!res.ok) return fail(res.message);
+        broadcastTileSnapshot(live, tx, ty);
+        broadcastWorld(live.state.name, {
+          type: 'world_xp_updated',
+          worldName: live.state.name,
+          worldXp: live.state.worldXp ?? 0,
+          worldLevel: live.state.worldLevel ?? 1,
+          coreTokens: res.coreTokens,
+        });
+        sendProfileUpdate(ws, account, res.notice);
+        return { ok: true };
+      }
+
+      case 'claim_matteragen': {
+        const res = store.claimMatteragenEngine(account, live.state.name, tx, ty);
+        if (!res.ok) return fail(res.message);
+        broadcastTileSnapshot(live, tx, ty);
+        if (res.worldXpUpdate) {
+          broadcastWorld(live.state.name, {
+            type: 'world_xp_updated',
+            worldName: live.state.name,
+            worldXp: res.worldXpUpdate.worldXp,
+            worldLevel: res.worldXpUpdate.worldLevel,
+            coreTokens: res.worldXpUpdate.coreTokens,
+          });
+        }
+        sendProfileUpdate(ws, account, res.notice);
+        return { ok: true };
+      }
+
+      case 'unlock_worldcore_furnace': {
+        const res = store.unlockWorldCoreFurnace(account, live.state.name);
+        if (!res.ok) return fail(res.message);
+        broadcastTileSnapshot(live, res.tx, res.ty);
+        broadcastWorld(live.state.name, {
+          type: 'world_xp_updated',
+          worldName: live.state.name,
+          worldXp: live.state.worldXp ?? 0,
+          worldLevel: live.state.worldLevel ?? 1,
+          coreTokens: res.coreTokens,
+          hasFurnaceExpansion: true,
+        });
+        sendProfileUpdate(ws, account, res.notice);
+        return { ok: true };
+      }
+
+      case 'unlock_worldcore_vaultbox': {
+        const res = store.unlockWorldCoreVaultbox(account, live.state.name, tx, ty);
+        if (!res.ok) return fail(res.message);
+        broadcastTileSnapshot(live, res.tx, res.ty);
+        broadcastWorld(live.state.name, {
+          type: 'world_xp_updated',
+          worldName: live.state.name,
+          worldXp: live.state.worldXp ?? 0,
+          worldLevel: live.state.worldLevel ?? 1,
+          coreTokens: live.state.coreTokens ?? 0,
+          hasVaultboxExpansion: true,
+        });
+        sendProfileUpdate(ws, account, res.notice);
+        return { ok: true };
+      }
+
+      case 'place_worldcore_fish_archive': {
+        const res = store.unlockWorldCoreFishArchive(account, live.state.name, tx, ty);
+        if (!res.ok) return fail(res.message);
+        broadcastTileSnapshot(live, res.tx, res.ty);
+        broadcastWorld(live.state.name, {
+          type: 'world_xp_updated',
+          worldName: live.state.name,
+          worldXp: live.state.worldXp ?? 0,
+          worldLevel: live.state.worldLevel ?? 1,
+          coreTokens: live.state.coreTokens ?? 0,
+          hasFishArchiveExpansion: true,
+        });
+        sendProfileUpdate(ws, account, res.notice);
+        return { ok: true };
+      }
+
+      case 'shifter_orb': {
+        const orbItemId = optInt(p.orbItemId);
+        if (orbItemId === undefined) {
+          return fail('Invalid Shifter Orb item.');
+        }
+        const res = store.handleApplyShifterOrb(live, account, tx, ty, orbItemId);
+        if (!res.ok) return fail(res.message);
+        broadcastWorld(live.state.name, {
+          type: 'world_scenery_updated',
+          worldName: live.state.name,
+          sceneryTheme: res.sceneryTheme,
+          orbItemId: res.orbItemId,
+          appliedByName: account.name,
+        });
+        sendProfileUpdate(ws, account, res.notice);
+        return { ok: true };
+      }
+
+      case 'configure_door': {
+        const targetX = optInt(p.targetX);
+        const targetY = optInt(p.targetY);
+        if (targetX === undefined || targetY === undefined) {
+          return fail('Invalid door coordinates.');
+        }
+        const res = store.handleConfigureDoor(
+          live,
+          account,
+          tx,
+          ty,
+          targetX,
+          targetY,
+          optStr(p.label)
+        );
+        if (!res.ok) return fail(res.message);
+        broadcastTileSnapshot(live, tx, ty);
+        sendProfileUpdate(ws, account, res.notice);
+        return { ok: true };
+      }
+
+      case 'use_door': {
+        const res = store.handleUseDoor(live, account, tx, ty);
+        if (!res.ok) return fail(res.message);
+        session.lastTeleportAt = Date.now();
+        sendTo(ws, {
+          type: 'player_teleported',
+          tx: res.targetX,
+          ty: res.targetY,
+          notice: res.notice,
+        });
+        broadcastWorld(live.state.name, { type: 'player_moved', player: res.remote }, ws);
+        return { ok: true };
+      }
+
+      case 'vaultbox': {
+        const action = p.action;
+        if (action !== 'deposit' && action !== 'withdraw') {
+          return fail('Invalid Vaultbox action.');
+        }
+        const res = store.handleConfigureVaultbox(live, account, tx, ty, {
+          action,
+          itemId: optInt(p.itemId),
+          qty: optNum(p.qty),
+          slotIndex: optInt(p.slotIndex),
+          invIndex: optInt(p.invIndex),
+          rodInstanceId: optStr(p.rodInstanceId),
+          fishInstanceId: optStr(p.fishInstanceId),
+        });
+        if (!res.ok) return fail(res.message);
+        broadcastTileSnapshot(live, tx, ty);
+        sendProfileUpdate(ws, account, res.notice);
+        return { ok: true };
+      }
+
+      case 'display_block': {
+        const action = p.action;
+        if (action !== 'store' && action !== 'withdraw') {
+          return fail('Invalid Display Block action.');
+        }
+        const res = store.handleConfigureDisplayBlock(live, account, tx, ty, {
+          action,
+          itemId: optInt(p.itemId),
+          invIndex: optInt(p.invIndex),
+          rodInstanceId: optStr(p.rodInstanceId),
+          fishInstanceId: optStr(p.fishInstanceId),
+        });
+        if (!res.ok) return fail(res.message);
+        broadcastTileSnapshot(live, tx, ty);
+        sendProfileUpdate(ws, account, res.notice);
+        return { ok: true };
+      }
+
+      case 'guestbook': {
+        const action = p.action;
+        if (
+          action !== 'post' &&
+          action !== 'edit_title' &&
+          action !== 'delete_entry' &&
+          action !== 'wipe'
+        ) {
+          return fail('Invalid Guestbook action.');
+        }
+        const res = store.handleConfigureGuestbook(live, account, tx, ty, {
+          action,
+          message: optStr(p.message) ?? optStr(p.text),
+          title: optStr(p.title),
+          entryId: optStr(p.entryId),
+        });
+        if (!res.ok) return fail(res.message);
+        broadcastTileSnapshot(live, tx, ty);
+        sendProfileUpdate(ws, account, res.notice);
+        return { ok: true };
+      }
+
+      case 'fish_archive': {
+        const action = p.action;
+        if (action !== 'deposit' && action !== 'deposit_all' && action !== 'withdraw') {
+          return fail('Invalid Fish Archive action.');
+        }
+        const res = store.handleConfigureFishArchive(live, account, tx, ty, {
+          action,
+          itemId: optInt(p.itemId),
+          invIndex: optInt(p.invIndex),
+          fishInstanceId: optStr(p.fishInstanceId),
+        });
+        if (!res.ok) return fail(res.message);
+        broadcastTileSnapshot(live, tx, ty);
+        sendProfileUpdate(ws, account, res.notice);
+        return { ok: true };
+      }
+
+      default:
+        return fail('Unsupported tile action.');
+    }
+  }
+
   function processAuthenticatedClientAction(
     session: ClientSession,
     ws: WebSocket,
@@ -771,7 +1219,7 @@ async function startServer() {
     }
 
     if (msg.type === 'leave_world') {
-      leaveCurrentWorld(session, true);
+      leaveCurrentWorld(session, true, { cleanupTemporary: Boolean(msg.cleanupTemporary) });
       return { ok: true };
     }
 
@@ -806,8 +1254,27 @@ async function startServer() {
     }
 
     if (msg.type === 'exit_mine_shaft') {
-      const entered = enterWorldSession(session, ws, account, 'START', undefined, true);
+      const targetReturn = session.worldName?.startsWith('RIFT_') ? 'NEXUS' : 'START';
+      if (session.worldName?.startsWith('RIFT_')) {
+        store.clearSavedPose('NEXUS', account.id);
+      }
+      const entered = enterWorldSession(session, ws, account, targetReturn, undefined, true);
       return entered.ok ? { ok: true } : { ok: false, errorMessage: entered.message };
+    }
+
+    if (msg.type === 'rift_action') {
+      const res = store.handleRiftAction(account, msg.action, msg.tier);
+      if (!res.ok) {
+        sendTo(ws, { type: 'world_error', message: res.message });
+        return { ok: false, errorMessage: res.message };
+      }
+      if (msg.action === 'enter_rift' && res.riftWorldName) {
+        const entered = enterWorldSession(session, ws, account, res.riftWorldName, undefined, true);
+        sendProfileUpdate(ws, account, res.notice);
+        return entered.ok ? { ok: true } : { ok: false, errorMessage: entered.message };
+      }
+      sendProfileUpdate(ws, account, res.notice);
+      return { ok: true };
     }
 
     if (msg.type === 'exchange_action') {
@@ -922,6 +1389,21 @@ async function startServer() {
         gameConfig: res.gameConfig,
         notice: `Game configuration updated by ${account.name}.`,
       });
+      for (const pid of res.reconciledPlayerIds) {
+        sendProfileToPlayerId(pid);
+      }
+      for (const wName of res.reconciledWorldNames) {
+        const lw = store.getExistingWorld(wName);
+        if (lw) {
+          broadcastWorld(wName, {
+            type: 'world_xp_updated',
+            worldName: wName,
+            worldXp: lw.state.worldXp ?? 0,
+            worldLevel: lw.state.worldLevel ?? 1,
+            coreTokens: lw.state.coreTokens ?? 0,
+          });
+        }
+      }
       if (isCloudSqlConfigured()) {
         void syncAppStateToSql('game_config', res.gameConfig as unknown as Record<string, unknown>);
       }
@@ -952,7 +1434,19 @@ async function startServer() {
         action: msg.action,
         itemId: msg.itemId,
         qty: msg.qty,
+        items: msg.items,
+        equipAfterGrant: msg.equipAfterGrant,
+        targetPlayerId: msg.targetPlayerId,
         gems: msg.gems,
+        valueMode: msg.valueMode,
+        alterbits: msg.alterbits,
+        pixobytes: msg.pixobytes,
+        xp: msg.xp,
+        level: msg.level,
+        cropMasteryLevel: msg.cropMasteryLevel,
+        cropMasteryXp: msg.cropMasteryXp,
+        farmablockMasteryLevel: msg.farmablockMasteryLevel,
+        farmablockMasteryXp: msg.farmablockMasteryXp,
         slotIndex: msg.slotIndex,
         rodInstanceId: msg.rodInstanceId,
         rodHandlingQuality: msg.rodHandlingQuality,
@@ -1000,6 +1494,16 @@ async function startServer() {
             resumed: false,
           });
         }
+      }
+      if (res.syncRemotePlayer && liveForAction) {
+        const targetId = res.modifiedAccountId ?? account.id;
+        const remote = liveForAction.players.get(targetId);
+        if (remote) {
+          broadcastWorld(liveForAction.state.name, { type: 'player_moved', player: remote });
+        }
+      }
+      if (res.modifiedAccountId && res.modifiedAccountId !== account.id) {
+        sendProfileToPlayerId(res.modifiedAccountId, `Admin update: ${res.notice}`);
       }
       sendProfileUpdate(ws, account, res.notice);
       return { ok: true };
@@ -1203,6 +1707,17 @@ async function startServer() {
       if (stateChanged) {
         broadcastWorld(live.state.name, { type: 'player_moved', player: remote }, ws);
       }
+      const autoCollected = store.collectTouchedDropsForPlayer(live, account);
+      if (autoCollected.length > 0) {
+        for (const item of autoCollected) {
+          if (item.partialRemaining && item.partialRemaining > 0) {
+            broadcastWorld(live.state.name, { type: 'drop_spawned', drop: item.drop });
+          } else {
+            broadcastWorld(live.state.name, { type: 'drop_removed', dropId: item.drop.id });
+          }
+        }
+        sendProfileUpdate(ws, account);
+      }
       return { ok: true, pose: authoritativePose };
     }
 
@@ -1234,6 +1749,13 @@ async function startServer() {
             worldXp: res.worldXpUpdate.worldXp,
             worldLevel: res.worldXpUpdate.worldLevel,
             coreTokens: res.worldXpUpdate.coreTokens,
+          });
+        }
+        if (res.riftProgressUpdate) {
+          broadcastWorld(live.state.name, {
+            type: 'rift_progress_updated',
+            worldName: live.state.name,
+            ...res.riftProgressUpdate,
           });
         }
         sendProfileUpdate(ws, account, res.notice);
@@ -1274,63 +1796,28 @@ async function startServer() {
       return { ok: true };
     }
 
+    if (msg.type === 'tile_action') {
+      return dispatchTileAction(session, ws, live, account, msg.kind, msg.tx, msg.ty, msg.payload);
+    }
+
     if (msg.type === 'configure_lock') {
-      const res = store.handleConfigureLock(live, account, msg.tx, msg.ty, {
-        addEditorName: msg.addEditorName,
-        removeEditorId: msg.removeEditorId,
-        permissionTargetId: msg.permissionTargetId,
-        permissions: msg.permissions,
-      });
-      if (!res.ok) {
-        sendTo(ws, { type: 'world_error', message: res.message });
-        return { ok: false, errorMessage: res.message };
-      }
-      broadcastTileSnapshot(live, msg.tx, msg.ty);
-      sendProfileUpdate(ws, account, res.notice);
-      return { ok: true };
+      return dispatchTileAction(session, ws, live, account, 'lock', msg.tx, msg.ty, msg);
     }
 
     if (msg.type === 'configure_vending') {
-      const res = store.handleConfigureVending(live, account, msg.tx, msg.ty, {
-        action: msg.action,
-        stockItemId: msg.stockItemId,
-        stockQty: msg.stockQty,
-        priceItemId: msg.priceItemId,
-        priceQty: msg.priceQty,
-      });
-      if (!res.ok) {
-        sendTo(ws, { type: 'world_error', message: res.message });
-        return { ok: false, errorMessage: res.message };
-      }
-      broadcastTileSnapshot(live, msg.tx, msg.ty);
-      sendProfileUpdate(ws, account, res.notice);
-      return { ok: true };
+      return dispatchTileAction(session, ws, live, account, 'vending', msg.tx, msg.ty, msg);
     }
 
     if (msg.type === 'buy_vending') {
-      const res = store.handleBuyVending(live, account, msg.tx, msg.ty, msg.units, msg.txId);
-      if (!res.ok) {
-        sendTo(ws, { type: 'world_error', message: res.message });
-        return { ok: false, errorMessage: res.message };
-      }
-      broadcastTileSnapshot(live, msg.tx, msg.ty);
-      sendProfileUpdate(ws, account, res.notice);
-      return { ok: true };
+      return dispatchTileAction(session, ws, live, account, 'buy_vending', msg.tx, msg.ty, msg);
     }
 
     if (msg.type === 'configure_sign') {
-      const res = store.handleConfigureSign(live, account, msg.tx, msg.ty, msg.text);
-      if (!res.ok) {
-        sendTo(ws, { type: 'world_error', message: res.message });
-        return { ok: false, errorMessage: res.message };
-      }
-      broadcastTileSnapshot(live, msg.tx, msg.ty);
-      sendProfileUpdate(ws, account, res.notice);
-      return { ok: true };
+      return dispatchTileAction(session, ws, live, account, 'sign', msg.tx, msg.ty, msg);
     }
 
     if (msg.type === 'pickup_drop') {
-      const res = store.handlePickupDrop(live, account, msg.dropId);
+      const res = store.handlePickupDrop(live, account, msg.dropId, msg.x, msg.y);
       if (!res.ok) {
         if (res.reason) sendTo(ws, { type: 'world_error', message: res.reason });
         return { ok: false, errorMessage: res.reason ?? 'Pickup failed.' };
@@ -1345,169 +1832,59 @@ async function startServer() {
     }
 
     if (msg.type === 'configure_furnace') {
-      const res = store.handleConfigureFurnace(live, account, msg.tx, msg.ty, {
-        action: msg.action,
-        recipeId: msg.recipeId,
-        toolItemId: msg.toolItemId,
-      });
-      if (!res.ok) {
-        sendTo(ws, { type: 'world_error', message: res.message });
-        return { ok: false, errorMessage: res.message };
-      }
-      broadcastTileSnapshot(live, msg.tx, msg.ty);
-      if (msg.action === 'collect') {
-        broadcastWorld(live.state.name, {
-          type: 'world_xp_updated',
-          worldName: live.state.name,
-          worldXp: live.state.worldXp ?? 0,
-          worldLevel: live.state.worldLevel ?? 1,
-          coreTokens: live.state.coreTokens ?? 0,
-        });
-      }
-      sendProfileUpdate(ws, account, res.notice);
-      return { ok: true };
+      return dispatchTileAction(session, ws, live, account, 'furnace', msg.tx, msg.ty, msg);
+    }
+
+    if (msg.type === 'configure_ore_crusher') {
+      return dispatchTileAction(session, ws, live, account, 'ore_crusher', msg.tx, msg.ty, msg);
     }
 
     if (msg.type === 'configure_bfg') {
-      const res = store.handleConfigureBfg(live, account, msg.tx, msg.ty, {
-        action: msg.action,
-      });
-      if (!res.ok) {
-        sendTo(ws, { type: 'world_error', message: res.message });
-        return { ok: false, errorMessage: res.message };
-      }
-      broadcastTileSnapshot(live, msg.tx, msg.ty);
-      sendProfileUpdate(ws, account, res.notice);
-      return { ok: true };
+      return dispatchTileAction(session, ws, live, account, 'bfg', msg.tx, msg.ty, msg);
     }
 
     if (msg.type === 'upgrade_matteragen') {
-      const res = store.upgradeMatteragenEngine(account, live.state.name, msg.tx, msg.ty);
-      if (!res.ok) {
-        sendTo(ws, { type: 'world_error', message: res.message });
-        return { ok: false, errorMessage: res.message };
-      }
-      broadcastTileSnapshot(live, msg.tx, msg.ty);
-      broadcastWorld(live.state.name, {
-        type: 'world_xp_updated',
-        worldName: live.state.name,
-        worldXp: live.state.worldXp ?? 0,
-        worldLevel: live.state.worldLevel ?? 1,
-        coreTokens: res.coreTokens,
-      });
-      sendProfileUpdate(ws, account, res.notice);
-      return { ok: true };
+      return dispatchTileAction(session, ws, live, account, 'upgrade_matteragen', msg.tx, msg.ty, {});
     }
 
     if (msg.type === 'claim_matteragen') {
-      const res = store.claimMatteragenEngine(account, live.state.name, msg.tx, msg.ty);
-      if (!res.ok) {
-        sendTo(ws, { type: 'world_error', message: res.message });
-        return { ok: false, errorMessage: res.message };
-      }
-      broadcastTileSnapshot(live, msg.tx, msg.ty);
-      if (res.worldXpUpdate) {
-        broadcastWorld(live.state.name, {
-          type: 'world_xp_updated',
-          worldName: live.state.name,
-          worldXp: res.worldXpUpdate.worldXp,
-          worldLevel: res.worldXpUpdate.worldLevel,
-          coreTokens: res.worldXpUpdate.coreTokens,
-        });
-      }
-      sendProfileUpdate(ws, account, res.notice);
-      return { ok: true };
+      return dispatchTileAction(session, ws, live, account, 'claim_matteragen', msg.tx, msg.ty, {});
+    }
+
+    if (msg.type === 'toggle_generator_active') {
+      return dispatchTileAction(session, ws, live, account, 'toggle_generator', msg.tx, msg.ty, {
+        generatorKind: msg.kind,
+        active: msg.active,
+      });
     }
 
     if (msg.type === 'unlock_worldcore_furnace') {
-      const res = store.unlockWorldCoreFurnace(account, live.state.name);
-      if (!res.ok) {
-        sendTo(ws, { type: 'world_error', message: res.message });
-        return { ok: false, errorMessage: res.message };
-      }
-      broadcastTileSnapshot(live, res.tx, res.ty);
-      broadcastWorld(live.state.name, {
-        type: 'world_xp_updated',
-        worldName: live.state.name,
-        worldXp: live.state.worldXp ?? 0,
-        worldLevel: live.state.worldLevel ?? 1,
-        coreTokens: res.coreTokens,
-        hasFurnaceExpansion: true,
-      });
-      sendProfileUpdate(ws, account, res.notice);
-      return { ok: true };
+      return dispatchTileAction(session, ws, live, account, 'unlock_worldcore_furnace', 0, 0, {});
     }
 
     if (msg.type === 'unlock_worldcore_vaultbox') {
-      const res = store.unlockWorldCoreVaultbox(account, live.state.name, msg.tx, msg.ty);
-      if (!res.ok) {
-        sendTo(ws, { type: 'world_error', message: res.message });
-        return { ok: false, errorMessage: res.message };
-      }
-      broadcastTileSnapshot(live, res.tx, res.ty);
-      broadcastWorld(live.state.name, {
-        type: 'world_xp_updated',
-        worldName: live.state.name,
-        worldXp: live.state.worldXp ?? 0,
-        worldLevel: live.state.worldLevel ?? 1,
-        coreTokens: live.state.coreTokens ?? 0,
-        hasVaultboxExpansion: true,
-      });
-      sendProfileUpdate(ws, account, res.notice);
-      return { ok: true };
+      return dispatchTileAction(
+        session,
+        ws,
+        live,
+        account,
+        'unlock_worldcore_vaultbox',
+        msg.tx,
+        msg.ty,
+        {}
+      );
     }
 
     if (msg.type === 'apply_shifter_orb') {
-      const res = store.handleApplyShifterOrb(live, account, msg.tx, msg.ty, msg.orbItemId);
-      if (!res.ok) {
-        sendTo(ws, { type: 'world_error', message: res.message });
-        return { ok: false, errorMessage: res.message };
-      }
-      broadcastWorld(live.state.name, {
-        type: 'world_scenery_updated',
-        worldName: live.state.name,
-        sceneryTheme: res.sceneryTheme,
-        orbItemId: res.orbItemId,
-        appliedByName: account.name,
-      });
-      sendProfileUpdate(ws, account, res.notice);
-      return { ok: true };
+      return dispatchTileAction(session, ws, live, account, 'shifter_orb', msg.tx, msg.ty, msg);
     }
 
     if (msg.type === 'configure_door') {
-      const res = store.handleConfigureDoor(
-        live,
-        account,
-        msg.tx,
-        msg.ty,
-        msg.targetX,
-        msg.targetY,
-        msg.label
-      );
-      if (!res.ok) {
-        sendTo(ws, { type: 'world_error', message: res.message });
-        return { ok: false, errorMessage: res.message };
-      }
-      broadcastTileSnapshot(live, msg.tx, msg.ty);
-      sendProfileUpdate(ws, account, res.notice);
-      return { ok: true };
+      return dispatchTileAction(session, ws, live, account, 'configure_door', msg.tx, msg.ty, msg);
     }
 
     if (msg.type === 'use_door') {
-      const res = store.handleUseDoor(live, account, msg.tx, msg.ty);
-      if (!res.ok) {
-        sendTo(ws, { type: 'world_error', message: res.message });
-        return { ok: false, errorMessage: res.message };
-      }
-      session.lastTeleportAt = Date.now();
-      sendTo(ws, {
-        type: 'player_teleported',
-        tx: res.targetX,
-        ty: res.targetY,
-        notice: res.notice,
-      });
-      broadcastWorld(live.state.name, { type: 'player_moved', player: res.remote }, ws);
-      return { ok: true };
+      return dispatchTileAction(session, ws, live, account, 'use_door', msg.tx, msg.ty, {});
     }
 
     if (msg.type === 'nexus_teleport') {
@@ -1537,90 +1914,32 @@ async function startServer() {
     }
 
     if (msg.type === 'configure_vaultbox') {
-      const res = store.handleConfigureVaultbox(live, account, msg.tx, msg.ty, {
-        action: msg.action,
-        itemId: msg.itemId,
-        qty: msg.qty,
-        slotIndex: msg.slotIndex,
-        invIndex: msg.invIndex,
-        rodInstanceId: msg.rodInstanceId,
-        fishInstanceId: msg.fishInstanceId,
-      });
-      if (!res.ok) {
-        sendTo(ws, { type: 'world_error', message: res.message });
-        return { ok: false, errorMessage: res.message };
-      }
-      broadcastTileSnapshot(live, msg.tx, msg.ty);
-      sendProfileUpdate(ws, account, res.notice);
-      return { ok: true };
+      return dispatchTileAction(session, ws, live, account, 'vaultbox', msg.tx, msg.ty, msg);
     }
 
     if (msg.type === 'place_worldcore_fish_archive') {
-      const res = store.unlockWorldCoreFishArchive(account, live.state.name, msg.tx, msg.ty);
-      if (!res.ok) {
-        sendTo(ws, { type: 'world_error', message: res.message });
-        return { ok: false, errorMessage: res.message };
-      }
-      broadcastTileSnapshot(live, res.tx, res.ty);
-      broadcastWorld(live.state.name, {
-        type: 'world_xp_updated',
-        worldName: live.state.name,
-        worldXp: live.state.worldXp ?? 0,
-        worldLevel: live.state.worldLevel ?? 1,
-        coreTokens: live.state.coreTokens ?? 0,
-        hasFishArchiveExpansion: true,
-      });
-      sendProfileUpdate(ws, account, res.notice);
-      return { ok: true };
+      return dispatchTileAction(
+        session,
+        ws,
+        live,
+        account,
+        'place_worldcore_fish_archive',
+        msg.tx,
+        msg.ty,
+        {}
+      );
     }
 
     if (msg.type === 'configure_display_block') {
-      const res = store.handleConfigureDisplayBlock(live, account, msg.tx, msg.ty, {
-        action: msg.action,
-        itemId: msg.itemId,
-        invIndex: msg.invIndex,
-        rodInstanceId: msg.rodInstanceId,
-        fishInstanceId: msg.fishInstanceId,
-      });
-      if (!res.ok) {
-        sendTo(ws, { type: 'world_error', message: res.message });
-        return { ok: false, errorMessage: res.message };
-      }
-      broadcastTileSnapshot(live, msg.tx, msg.ty);
-      sendProfileUpdate(ws, account, res.notice);
-      return { ok: true };
+      return dispatchTileAction(session, ws, live, account, 'display_block', msg.tx, msg.ty, msg);
     }
 
     if (msg.type === 'configure_guestbook') {
-      const res = store.handleConfigureGuestbook(live, account, msg.tx, msg.ty, {
-        action: msg.action,
-        message: msg.message ?? msg.text,
-        title: msg.title,
-        entryId: msg.entryId,
-      });
-      if (!res.ok) {
-        sendTo(ws, { type: 'world_error', message: res.message });
-        return { ok: false, errorMessage: res.message };
-      }
-      broadcastTileSnapshot(live, msg.tx, msg.ty);
-      sendProfileUpdate(ws, account, res.notice);
-      return { ok: true };
+      return dispatchTileAction(session, ws, live, account, 'guestbook', msg.tx, msg.ty, msg);
     }
 
     if (msg.type === 'configure_fish_archive') {
-      const res = store.handleConfigureFishArchive(live, account, msg.tx, msg.ty, {
-        action: msg.action,
-        itemId: msg.itemId,
-        invIndex: msg.invIndex,
-        fishInstanceId: msg.fishInstanceId,
-      });
-      if (!res.ok) {
-        sendTo(ws, { type: 'world_error', message: res.message });
-        return { ok: false, errorMessage: res.message };
-      }
-      broadcastTileSnapshot(live, msg.tx, msg.ty);
-      sendProfileUpdate(ws, account, res.notice);
-      return { ok: true };
+      return dispatchTileAction(session, ws, live, account, 'fish_archive', msg.tx, msg.ty, msg);
     }
 
     if (msg.type === 'cast_fishing') {
@@ -1689,6 +2008,7 @@ async function startServer() {
         sizeTier: res.sizeTier,
         caughtDepth: res.caughtDepth,
         gemValue: res.gemValue,
+        fishingScoreGain: res.fishingScoreGain,
         depthTier: res.depthTier,
         reason: msg.outcome,
       });
@@ -1866,6 +2186,10 @@ async function startServer() {
           hasClaimedStarterLootbox: Boolean(account.hasClaimedStarterLootbox),
           maxInventorySlots: store.getMaxBackpackSlots(account),
           ownedWorldName: account.ownedWorldName ?? store.getUserPersonalWorld(account.id) ?? null,
+          riftCompletions: { ...(account.riftCompletions ?? {}) },
+          riftPermits: { ...(account.riftPermits ?? {}) },
+          fishingScore: account.fishingScore ?? 0,
+          isTestingAccount: store.isTestingAccount(account),
           gameConfig: store.getGameConfig(),
           exchange: store.getExchangeSnapshot(),
           announcements: store.getAnnouncements(),
@@ -1994,20 +2318,31 @@ async function startServer() {
       const lw = store.getExistingWorld(cf.worldName);
       if (lw) broadcastTileSnapshot(lw, cf.tx, cf.ty);
     }
+    for (const co of tick.completedOreCrushers) {
+      const lw = store.getExistingWorld(co.worldName);
+      if (lw) broadcastTileSnapshot(lw, co.tx, co.ty);
+    }
     for (const ce of tick.completedEngines) {
       const lw = store.getExistingWorld(ce.worldName);
       if (lw) broadcastTileSnapshot(lw, ce.tx, ce.ty);
     }
     for (const em of tick.expiredMines) {
+      const isRift = em.worldName.startsWith('RIFT_');
+      const returnWorld = isRift ? 'NEXUS' : 'START';
       for (const s of sessions) {
         if (s.worldName === em.worldName && s.account) {
           s.worldName = null;
+          if (isRift) {
+            store.clearSavedPose('NEXUS', s.account.id);
+          }
           sendTo(s.ws, {
             type: 'mine_shaft_expired',
             worldName: em.worldName,
-            message: `Mining Shaft ${em.worldName} collapsed! Returning to START.`,
+            message: isRift
+              ? `Rift ${em.worldName} collapsed and vanished! Returning to NEXUS.`
+              : `Mining Shaft ${em.worldName} collapsed! Returning to START.`,
           });
-          enterWorldSession(s, s.ws, s.account, 'START', undefined, true);
+          enterWorldSession(s, s.ws, s.account, returnWorld, undefined, true);
         }
       }
     }

@@ -1,8 +1,12 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
+  getDocs,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -13,6 +17,11 @@ import {
 import { auth, db, handleFirestoreError, OperationType } from './firebase.ts';
 import type { AuthUserProfile } from '../game/network.ts';
 import type { WorldState } from '../game/worldGen.ts';
+import {
+  roundFishingScoreFp,
+  sortFishingLeaderboardEntries,
+  type FishingLeaderboardRecord,
+} from '../game/fishing.ts';
 
 export interface LivePresenceEntry {
   uid: string;
@@ -55,19 +64,21 @@ export function scheduleUserSyncToFirestore(
   currentWorld: string,
   delayMs = 2000
 ): void {
+  if (profile.isTestingAccount) return;
   pendingUserSync = { profile, currentWorld };
   if (userSyncTimer) clearTimeout(userSyncTimer);
   userSyncTimer = setTimeout(() => {
     userSyncTimer = null;
     const job = pendingUserSync;
     pendingUserSync = null;
-    if (job) {
+    if (job && !job.profile.isTestingAccount) {
       void syncUserToFirestore(job.profile, job.currentWorld).catch(() => {});
     }
   }, delayMs);
 }
 
 export function scheduleWorldSyncToFirestore(world: WorldState, delayMs = 3000): void {
+  if (world.isTemporary || world.worldKind === 'rift' || world.worldKind === 'mine_shaft') return;
   const worldId = world.name.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32);
   if (!worldId) return;
   pendingWorldSyncs.set(worldId, world);
@@ -79,11 +90,41 @@ export function scheduleWorldSyncToFirestore(world: WorldState, delayMs = 3000):
       worldSyncTimers.delete(worldId);
       const latest = pendingWorldSyncs.get(worldId);
       pendingWorldSyncs.delete(worldId);
-      if (latest) {
+      if (latest && !latest.isTemporary) {
         void syncWorldToFirestore(latest).catch(() => {});
       }
     }, delayMs)
   );
+}
+
+export function cancelPendingFirestoreSync(): void {
+  if (userSyncTimer) {
+    clearTimeout(userSyncTimer);
+    userSyncTimer = null;
+  }
+  pendingUserSync = null;
+  for (const [worldId, timer] of worldSyncTimers.entries()) {
+    clearTimeout(timer);
+    worldSyncTimers.delete(worldId);
+  }
+  pendingWorldSyncs.clear();
+}
+
+export async function cleanupTestingAccountFirestoreDocs(): Promise<void> {
+  cancelPendingFirestoreSync();
+  const user = auth.currentUser;
+  if (!user) return;
+  const uid = user.uid;
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) return;
+  const paths = [
+    doc(db, 'fishing_leaderboard', uid),
+    doc(db, 'users', uid, 'public', 'profile'),
+    doc(db, 'users', uid, 'private', 'account'),
+  ];
+  await Promise.allSettled(paths.map((ref) => deleteDoc(ref)));
+  knownExistingDocs.delete(`fishing_leaderboard/${uid}`);
+  knownExistingDocs.delete(`users/${uid}/public/profile`);
+  knownExistingDocs.delete(`users/${uid}/private/account`);
 }
 
 export async function flushPendingFirestoreSync(): Promise<void> {
@@ -95,14 +136,16 @@ export async function flushPendingFirestoreSync(): Promise<void> {
   if (pendingUserSync) {
     const job = pendingUserSync;
     pendingUserSync = null;
-    tasks.push(syncUserToFirestore(job.profile, job.currentWorld).catch(() => {}));
+    if (!job.profile.isTestingAccount) {
+      tasks.push(syncUserToFirestore(job.profile, job.currentWorld).catch(() => {}));
+    }
   }
   for (const [worldId, timer] of worldSyncTimers.entries()) {
     clearTimeout(timer);
     worldSyncTimers.delete(worldId);
     const latest = pendingWorldSyncs.get(worldId);
     pendingWorldSyncs.delete(worldId);
-    if (latest) {
+    if (latest && !latest.isTemporary) {
       tasks.push(syncWorldToFirestore(latest).catch(() => {}));
     }
   }
@@ -115,6 +158,7 @@ export async function syncUserToFirestore(
   profile: AuthUserProfile,
   currentWorld: string
 ): Promise<void> {
+  if (profile.isTestingAccount) return;
   const user = auth.currentUser;
   if (!user || !user.emailVerified) return;
 
@@ -182,6 +226,101 @@ export async function syncUserToFirestore(
   } catch (error) {
     knownExistingDocs.delete(privatePath);
     handleFirestoreError(error, OperationType.WRITE, privatePath);
+  }
+
+  const fishCaught = Math.max(0, Math.min(10000000, Math.floor(Number(profile.stats?.fishCaught ?? 0))));
+  const fishingScore = roundFishingScoreFp(Math.min(100000000, Math.max(0, Number(profile.fishingScore ?? 0))));
+  if (fishCaught > 0 || fishingScore > 0) {
+    await syncFishingLeaderboardEntry({
+      playerName: profile.playerName,
+      fishingScore,
+      fishCaught,
+    }).catch(() => {});
+  }
+}
+
+export async function syncFishingLeaderboardEntry(opts: {
+  playerName: string;
+  fishingScore: number;
+  fishCaught: number;
+}): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return;
+
+  const uid = user.uid;
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) return;
+  const leaderboardPath = `fishing_leaderboard/${uid}`;
+
+  const cleanName = (opts.playerName || 'Explorer').trim().slice(0, 32) || 'Explorer';
+  const cleanScore = roundFishingScoreFp(Math.min(100000000, Math.max(0, Number(opts.fishingScore) || 0)));
+  const cleanCaught = Math.max(0, Math.min(10000000, Math.floor(Number(opts.fishCaught) || 0)));
+
+  try {
+    const entryRef = doc(db, 'fishing_leaderboard', uid);
+    const exists = knownExistingDocs.has(leaderboardPath) || (await getDoc(entryRef)).exists();
+    if (!exists) {
+      await setDoc(entryRef, {
+        uid,
+        playerName: cleanName,
+        fishingScore: cleanScore,
+        fishCaught: cleanCaught,
+        publicVisible: true,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(entryRef, {
+        playerName: cleanName,
+        fishingScore: cleanScore,
+        fishCaught: cleanCaught,
+        publicVisible: true,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    knownExistingDocs.add(leaderboardPath);
+  } catch (error) {
+    knownExistingDocs.delete(leaderboardPath);
+    handleFirestoreError(error, OperationType.WRITE, leaderboardPath);
+  }
+}
+
+export async function fetchFishingLeaderboardFromFirestore(
+  maxEntries = 100
+): Promise<FishingLeaderboardRecord[]> {
+  const safeLimit = Math.max(1, Math.min(200, Math.floor(Number(maxEntries) || 100)));
+  const path = 'fishing_leaderboard';
+  try {
+    const q = query(
+      collection(db, 'fishing_leaderboard'),
+      where('publicVisible', '==', true),
+      orderBy('fishingScore', 'desc'),
+      limit(safeLimit)
+    );
+    const snapshot = await getDocs(q);
+    const entries: FishingLeaderboardRecord[] = [];
+    const syntheticUidRe =
+      /^(farmer_crop_|lock_owner_|world_xp_owner_|world_xp_visitor_|ct_admin_|ct_owner_|ct_visitor_|admin_mw|visitor_mw|test_|qa_)/i;
+    const syntheticNameRe =
+      /^(Farmer_|Pilot_|QA\d+|Verif$|CropFarmer$|LockOwner$|RealmOwner$|Visitor$|TokenAdmin$|TokenOwner$|TokenVisitor$|PrivateOwner$|WorldMaster$|TestUser|TestPlayer)/;
+    snapshot.forEach((docSnap) => {
+      const raw = docSnap.data();
+      const uid = String(raw.uid ?? docSnap.id);
+      const playerName = String(raw.playerName ?? 'Explorer').slice(0, 32);
+      if (syntheticUidRe.test(uid) || syntheticNameRe.test(playerName)) return;
+      const fishCaught = Math.max(0, Math.floor(Number(raw.fishCaught ?? 0)));
+      const fishingScore = roundFishingScoreFp(Number(raw.fishingScore ?? 0));
+      if (fishCaught <= 0 && fishingScore <= 0) return;
+      const updatedAtRaw = raw.updatedAt as { toMillis?: () => number } | undefined;
+      entries.push({
+        uid,
+        playerName,
+        fishingScore,
+        fishCaught,
+        updatedAt: typeof updatedAtRaw?.toMillis === 'function' ? updatedAtRaw.toMillis() : undefined,
+      });
+    });
+    return sortFishingLeaderboardEntries(entries);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
   }
 }
 

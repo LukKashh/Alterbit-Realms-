@@ -237,6 +237,7 @@ import {
   MAX_REACH_TILES,
   PLAYER_HEIGHT,
   PLAYER_HEIGHT_TILES,
+  PLAYER_MODEL_SCALE,
   PLAYER_WIDTH,
   PLAYER_WIDTH_TILES,
 } from './constants.ts';
@@ -251,13 +252,14 @@ import {
 import { isWithinReach } from './rules.ts';
 import { AuthoritativeWorldStore, resolvePrivilegedRole } from '../../server/worldStore.ts';
 
-test('player hitbox is strictly 0.8 wide x 1.75 tall with upscaled 60px tiles', () => {
+test('player model & hitbox are upscaled by 15% while passing cleanly through 2-tile doorways', () => {
   assert.ok(TILE_SIZE >= 55, 'TILE_SIZE must be upscaled for 25% larger scale');
   assert.equal(TILE_SIZE, 60);
-  assert.equal(PLAYER_WIDTH_TILES, 0.8);
-  assert.equal(PLAYER_HEIGHT_TILES, 1.75);
-  assert.equal(PLAYER_WIDTH, 48);
-  assert.equal(PLAYER_HEIGHT, 105);
+  assert.equal(PLAYER_MODEL_SCALE, 1.15);
+  assert.equal(PLAYER_WIDTH_TILES, 0.92);
+  assert.equal(PLAYER_HEIGHT_TILES, 1.98);
+  assert.equal(PLAYER_WIDTH, 55);
+  assert.equal(PLAYER_HEIGHT, 119);
   assert.equal(DEFAULT_VIEW_SCALE, 1.5);
   assert.equal(MAX_REACH_TILES, 3.05);
 
@@ -279,7 +281,7 @@ test('player hitbox is strictly 0.8 wide x 1.75 tall with upscaled 60px tiles', 
   for (let i = 0; i < 40; i++) {
     stepPlayerPhysics(body, world, moveRight, 1 / 60);
   }
-  assert.ok(body.x + PLAYER_WIDTH <= 48 * TILE_SIZE + 0.05, '1.75-tall player must be blocked by 1-tile gap');
+  assert.ok(body.x + PLAYER_WIDTH <= 48 * TILE_SIZE + 0.05, 'Upscaled player must be blocked by 1-tile gap');
 
   // Open row 29 leaving 2-tile vertical clearance (y=29..30)
   world.fg[tileIndex(48, 29)] = ITEM_IDS.AIR;
@@ -287,7 +289,7 @@ test('player hitbox is strictly 0.8 wide x 1.75 tall with upscaled 60px tiles', 
   for (let i = 0; i < 40; i++) {
     stepPlayerPhysics(body, world, moveRight, 1 / 60);
   }
-  assert.ok(body.x > 48 * TILE_SIZE, '1.75-tall player must pass cleanly through a 2-tile gap');
+  assert.ok(body.x > 48 * TILE_SIZE, 'Upscaled player must pass cleanly through a 2-tile gap');
 });
 
 test('interaction reach is strictly 3 blocks by default and honors GameConfig drop overrides', () => {
@@ -565,6 +567,7 @@ test('dynamic fluids CA gravity, lateral flow, depth BFS tiers, and parkour/haza
     world.fg[tileIndexIn(world, x, 30)] = ITEM_IDS.BLUE_ICE;
     world.fg[tileIndexIn(world, x, 29)] = ITEM_IDS.AIR;
     world.fg[tileIndexIn(world, x, 28)] = ITEM_IDS.AIR;
+    world.fg[tileIndexIn(world, x, 27)] = ITEM_IDS.AIR;
   }
   const iceBody = createPlayerBody(52, 28);
   for (let i = 0; i < 25; i++) {
@@ -610,8 +613,8 @@ test('mining shaft 50x150 isolation (0 Gems), pickaxe durability + furnace craft
   // Give Stonetip Pickaxe + Toy of a Rod + Copper Fragments + Coal
   store.addInventory(acct, ITEM_IDS.STONETIP_PICKAXE, 1);
   store.addInventory(acct, ITEM_IDS.TOY_OF_A_ROD, 1);
-  store.addInventory(acct, ITEM_IDS.COPPER_FRAGMENT, 3);
-  store.addInventory(acct, ITEM_IDS.COAL_FUEL, 2);
+  store.addInventory(acct, ITEM_IDS.COPPER_FRAGMENT, 8);
+  store.addInventory(acct, ITEM_IDS.COAL_FUEL, 4);
 
   // Owned realm creation + mining durability + WorldCore Lv.5 Furnace Expansion + smelting
   const testWorldName = `CRAFT_${suffix.toUpperCase()}`;
@@ -854,12 +857,12 @@ test('Username GOD is granted Administrator Role via exact case-insensitive matc
   }
 });
 
-test('Wardrobe & Backpack partition wearables/handheld tools into separate 20-slot layers on shared inventory', () => {
+test('Wardrobe & Backpack partition wearables/handheld tools into separate 50/20-slot layers on shared inventory', () => {
   assert.equal(MAX_INVENTORY_SLOTS, 20);
-  assert.equal(MAX_WARDROBE_SLOTS, 20);
+  assert.equal(MAX_WARDROBE_SLOTS, 50);
   assert.deepEqual(
     WARDROBE_EQUIP_CATEGORIES.map((c) => c.key),
-    ['head', 'face', 'torso', 'back', 'hand', 'legs', 'feet']
+    ['head', 'face', 'torso', 'back', 'hand', 'legs', 'feet', 'aura']
   );
 
   // Action tools Fist & Wrench belong to neither Backpack nor Wardrobe grids
@@ -1358,6 +1361,64 @@ test('WorldCore Lv.10 Fish Archive requires Lv.10 and 25 Pixobytes, stores unlim
 
   store.leaveWorld(wName, owner.id, true);
 });
+
+test('Knight Armor sets (Copper/Iron/Platinum with Capes), Auras, and temporary cheap store packs work end-to-end', () => {
+  const store = new AuthoritativeWorldStore();
+  const reg = store.registerAccount({
+    email: `knight_${Date.now()}@test.local`,
+    username: `Kn_${Math.random().toString(36).slice(2, 7)}`,
+    password: 'StrongPassword123!',
+  });
+  assert.equal(reg.ok, true);
+  if (!reg.ok) return;
+  const acct = reg.account;
+  acct.gems = 100;
+
+  // Verify 4 temporary cheap bundles deduct 5+10+15+10 = 40 Gems total and grant all 21 items
+  assert.equal(store.handleBuyGemStore(acct, 'store_temp_copper_knight_pack', 'tx_k1').ok, true);
+  assert.equal(store.handleBuyGemStore(acct, 'store_temp_iron_knight_pack', 'tx_k2').ok, true);
+  assert.equal(store.handleBuyGemStore(acct, 'store_temp_platinum_knight_pack', 'tx_k3').ok, true);
+  assert.equal(store.handleBuyGemStore(acct, 'store_temp_aura_pack', 'tx_k4').ok, true);
+  assert.equal(acct.gems, 60);
+  assert.equal(countWardrobeSlots(acct.inventory), 21);
+
+  for (let id = 414; id <= 434; id++) {
+    assert.equal(isWardrobeItem(id), true);
+  }
+  assert.equal(getWardrobeSlotForItem(ITEM_IDS.WEAR_SQUIRE_CAPE), 'back');
+  assert.equal(getWardrobeSlotForItem(ITEM_IDS.WEAR_CRIMSON_CLOAK), 'back');
+  assert.equal(getWardrobeSlotForItem(ITEM_IDS.WEAR_PLATINUM_MANTLE), 'back');
+  assert.equal(getWardrobeSlotForItem(ITEM_IDS.WEAR_AURA_EMBER), 'aura');
+  assert.equal(getWardrobeSlotForItem(ITEM_IDS.WEAR_AURA_CELESTIAL), 'aura');
+
+  // Equip full Platinum Knight set + Cape + Celestial Aura simultaneously
+  assert.equal(store.handleEquipWearable(acct, ITEM_IDS.WEAR_PLATINUM_CROWNHELM).ok, true);
+  assert.equal(store.handleEquipWearable(acct, ITEM_IDS.WEAR_PLATINUM_BREASTPLATE).ok, true);
+  assert.equal(store.handleEquipWearable(acct, ITEM_IDS.WEAR_PLATINUM_GREAVES).ok, true);
+  assert.equal(store.handleEquipWearable(acct, ITEM_IDS.WEAR_PLATINUM_SABATONS).ok, true);
+  assert.equal(store.handleEquipWearable(acct, ITEM_IDS.WEAR_PLATINUM_MANTLE).ok, true);
+  assert.equal(store.handleEquipWearable(acct, ITEM_IDS.WEAR_AURA_CELESTIAL).ok, true);
+
+  assert.deepEqual(acct.equipped, {
+    head: ITEM_IDS.WEAR_PLATINUM_CROWNHELM,
+    torso: ITEM_IDS.WEAR_PLATINUM_BREASTPLATE,
+    legs: ITEM_IDS.WEAR_PLATINUM_GREAVES,
+    feet: ITEM_IDS.WEAR_PLATINUM_SABATONS,
+    back: ITEM_IDS.WEAR_PLATINUM_MANTLE,
+    aura: ITEM_IDS.WEAR_AURA_CELESTIAL,
+  });
+
+  // Swapping to Iron Cape + Arcane Aura replaces only back & aura slots cleanly
+  assert.equal(store.handleEquipWearable(acct, ITEM_IDS.WEAR_CRIMSON_CLOAK).ok, true);
+  assert.equal(store.handleEquipWearable(acct, ITEM_IDS.WEAR_AURA_ARCANE).ok, true);
+  assert.equal(acct.equipped.back, ITEM_IDS.WEAR_CRIMSON_CLOAK);
+  assert.equal(acct.equipped.aura, ITEM_IDS.WEAR_AURA_ARCANE);
+
+  // Toggling Aura unequips it cleanly
+  assert.equal(store.handleEquipWearable(acct, ITEM_IDS.WEAR_AURA_ARCANE).ok, true);
+  assert.equal(acct.equipped.aura, undefined);
+});
+
 
 
 

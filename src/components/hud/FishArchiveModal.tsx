@@ -306,7 +306,12 @@ export const FishArchiveModal: React.FC<FishArchiveModalProps> = ({
                             <span className="font-bold text-[#6ee7b7] truncate">{wt}</span>
                           </div>
                           <span className="text-[9px] font-mono-num text-[#96b7d8]">
-                            D{specimen.caughtDepth} · {specimen.fishGemValue}g
+                            {specimen.caughtDepth >= 3
+                              ? 'Darkdepth'
+                              : specimen.caughtDepth === 2
+                                ? 'Ocean'
+                                : 'Shallow'}{' '}
+                            · {specimen.fishGemValue}g
                           </span>
                         </div>
                       </button>

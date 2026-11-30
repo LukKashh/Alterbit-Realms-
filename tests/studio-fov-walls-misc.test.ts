@@ -10,7 +10,7 @@ import {
   resolveUniversalViewScale,
   ZOOM_VIEW_PRESETS,
 } from '../src/game/orientation.ts';
-import { getTileJoinGroup, isRecessedBackgroundWall } from '../src/game/textureOverrides.ts';
+import { getTileJoinGroup, getTileJoinMode, isRecessedBackgroundWall } from '../src/game/textureOverrides.ts';
 
 test('Universal FOV normalization & 5-view instant zoom presets match exact specification', () => {
   assert.equal(DEFAULT_ZOOM_VIEW, 2);
@@ -123,6 +123,8 @@ test('Universal recessed background wall classifier & 4-way seamless border join
     ITEM_IDS.GP_DOOR,
     ITEM_IDS.GP_DUNGEON_DOOR,
     557,
+    ITEM_IDS.GUESTBOOK,
+    ITEM_IDS.FISH_ARCHIVE,
     1112,
     ITEM_IDS.STONE_FURNACE,
   ]);
@@ -164,6 +166,33 @@ test('Universal recessed background wall classifier & 4-way seamless border join
   assert.equal(getTileJoinGroup(ITEM_IDS.GP_SIGN, 'fg'), null);
   assert.equal(getTileJoinGroup(ITEM_IDS.GP_GLASS_PANE, 'fg'), null);
   assert.equal(getTileJoinGroup(ITEM_IDS.WORLD_CORE, 'fg'), null);
+
+  // All 4 Sci-Fi platforms fuse horizontally; Sci-Fi Viewglass & hull blocks join 4-way; standalone crates stay unmerged
+  for (const platId of [
+    ITEM_IDS.SCIFI_HOVER_PLATFORM,
+    ITEM_IDS.SCIFI_HOLO_CATWALK,
+    ITEM_IDS.SCIFI_GRATE_DECK,
+    ITEM_IDS.SCIFI_MAGRAIL_BRIDGE,
+  ]) {
+    assert.equal(getTileJoinMode(platId, 'fg'), 'horizontal', `Sci-Fi platform #${platId} must merge horizontally`);
+    assert.equal(getTileJoinGroup(platId, 'fg'), `fg-plat:${platId}`);
+  }
+  for (const blockId of [
+    ITEM_IDS.SCIFI_ORBITAL_HULL,
+    ITEM_IDS.SCIFI_AIRLOCK_FRAME,
+    ITEM_IDS.SCIFI_CRYO_PANEL,
+    ITEM_IDS.SCIFI_SOLAR_LATTICE,
+    ITEM_IDS.SCIFI_VIEWGLASS,
+    ITEM_IDS.SCIFI_ION_CONDUIT,
+    ITEM_IDS.SCIFI_AEGIS_ARMOR,
+    ITEM_IDS.SCIFI_PULSE_CONDUIT,
+    ITEM_IDS.SCIFI_AMBER_PLATING,
+    ITEM_IDS.SCIFI_CARBON_LATTICE,
+  ]) {
+    assert.equal(getTileJoinMode(blockId, 'fg'), '4-way', `Sci-Fi block #${blockId} must merge 4-way seamlessly`);
+  }
+  assert.equal(getTileJoinMode(ITEM_IDS.SCIFI_REACTOR_CUBE, 'fg'), 'none');
+  assert.equal(getTileJoinMode(ITEM_IDS.SCIFI_SUPPLY_CRATE, 'fg'), 'none');
 });
 
 test('All Misc items (950..989) are completely purged from CATALOG with zero dangling references', () => {

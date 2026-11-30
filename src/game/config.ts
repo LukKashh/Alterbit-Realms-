@@ -132,12 +132,26 @@ export const DEFAULT_DATASET_VALUE_CONFIG: DatasetValueConfig = {
     maxLevel: 50,
     levelOverrides: {},
     unlockLevelOverrides: {
-      870: 1, // Radish Seed
-      871: 1, // Carrot Seed
-      872: 2, // Cabbage Seed
-      873: 3, // Tomato Seed
-      874: 5, // Corn Seed
-      875: 7, // Melon Seed
+      1000: 1,  // 1. Crisp Radish
+      1001: 3,  // 2. Sunroot Carrot
+      1002: 5,  // 3. Verdant Cabbage
+      1003: 7,  // 4. Ruby Vine Tomato
+      1004: 9,  // 5. Golden Sweetcorn
+      1030: 11, // 6. Velvet Eggplant
+      1031: 12, // 7. Ember Chili Pepper
+      1032: 14, // 8. Honeyglaze Squash
+      1033: 16, // 9. Crimson Strawberry
+      1034: 19, // 10. Royal Harvest Pumpkin
+      1035: 22, // 11. Sunburst Pineapple
+      1005: 24, // 12. Starlight Dew Melon
+      1036: 26, // 13. Frostberry Cluster
+      1037: 29, // 14. Jade Artichoke
+      1038: 31, // 15. Amethyst Dragonfruit
+      1039: 33, // 16. Prism Bellflower
+      1040: 37, // 17. Moonpetal Lotus
+      1041: 40, // 18. Gilded Solar Truffle
+      1042: 42, // 19. Voidcrown Elderberry
+      1043: 45, // 20. Astral Ambrosia Fruit
     },
   },
   farmablockMastery: {
@@ -445,7 +459,18 @@ export function sanitizeGameConfig(
           }))
           .map((d) => ({ ...d, maxQty: Math.max(d.minQty, d.maxQty) }));
       };
-      if (Array.isArray(ov.drops)) cleanOv.drops = sanitizeDropEntries(ov.drops);
+      const isRiftOreChunkId =
+        id === 790 ||
+        id === 791 ||
+        id === 792 ||
+        id === 794 ||
+        id === 795 ||
+        id === 796 ||
+        id === 797 ||
+        id === 798;
+      if (Array.isArray(ov.drops) && !isRiftOreChunkId) {
+        cleanOv.drops = sanitizeDropEntries(ov.drops);
+      }
       if (ov.treeHarvestYield && typeof ov.treeHarvestYield === 'object') {
         const minBlocks = Math.round(clamp(ov.treeHarvestYield.minBlocks, 2, 1, 50));
         const maxBlocks = Math.round(clamp(ov.treeHarvestYield.maxBlocks, minBlocks, minBlocks, 50));

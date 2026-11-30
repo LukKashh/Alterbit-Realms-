@@ -24,7 +24,6 @@ const NON_JOINING_SOLID_IDS = new Set<number>([
   ITEM_IDS.GP_GLASS_PANE,       // 506
   ITEM_IDS.GP_WINDOW,           // 525
   ITEM_IDS.GP_GLASS_BLOCK,      // 527
-  1104,                         // Starship Viewglass
   ITEM_IDS.SCIFI_REACTOR_CUBE,  // 1119 (Single-chunk standalone block)
   ITEM_IDS.SCIFI_SUPPLY_CRATE,  // 1120 (Single-chunk standalone block)
   ITEM_IDS.MATTERAGEN_BOTANICAL,   // 551
@@ -39,10 +38,19 @@ const NON_JOINING_SOLID_IDS = new Set<number>([
 ]);
 
 /**
+ * Transparent solid blocks designed to merge 4-way seamlessly into panoramic glass windows.
+ */
+const SEAMLESS_TRANSPARENT_SOLID_IDS = new Set<number>([
+  ITEM_IDS.SCIFI_VIEWGLASS, // 1104
+]);
+
+/**
  * Jump-through platforms designed to fuse seamlessly along their left and right edges
  * into continuous walkways/bridges while keeping top deck and bottom edges crisp.
  */
 const HORIZONTAL_JOIN_PLATFORM_IDS = new Set<number>([
+  ITEM_IDS.SCIFI_HOVER_PLATFORM, // 1113
+  ITEM_IDS.SCIFI_HOLO_CATWALK,   // 1114
   ITEM_IDS.SCIFI_GRATE_DECK,     // 1131
   ITEM_IDS.SCIFI_MAGRAIL_BRIDGE, // 1132
 ]);
@@ -83,7 +91,8 @@ export function getTileJoinMode(itemId: number, layer: 'fg' | 'bg'): TileJoinMod
 
   if (def.collision !== 'solid') return 'none';
   if (def.category !== 'foreground' && def.category !== 'farmable') return 'none';
-  if (def.transparent || NON_JOINING_SOLID_IDS.has(itemId)) return 'none';
+  if (NON_JOINING_SOLID_IDS.has(itemId)) return 'none';
+  if (def.transparent && !SEAMLESS_TRANSPARENT_SOLID_IDS.has(itemId)) return 'none';
   return '4-way';
 }
 

@@ -298,6 +298,7 @@ interface FishVisualSpec {
 }
 
 const FISH_VISUALS: Record<number, FishVisualSpec> = {
+  // === SHALLOW WATER SET (260..270) ===
   260: {
     shape: 'panfish',
     back: '#0f766e',
@@ -320,6 +321,26 @@ const FISH_VISUALS: Record<number, FishVisualSpec> = {
   }, // Yellow Perch
   262: {
     shape: 'torpedo',
+    back: '#3f6212',
+    body: '#a3e635',
+    belly: '#fef9c3',
+    fin: '#65a30d',
+    scaleHi: '#d9f99d',
+    scaleLo: '#365314',
+    stripe: '#1a2e05',
+  }, // Creek Chub
+  263: {
+    shape: 'torpedo',
+    back: '#0369a1',
+    body: '#38bdf8',
+    belly: '#f0f9ff',
+    fin: '#0284c7',
+    scaleHi: '#bae6fd',
+    scaleLo: '#0c4a6e',
+    stripe: '#e0f2fe',
+  }, // Brook Silverside
+  264: {
+    shape: 'torpedo',
     back: '#15803d',
     body: '#94a3b8',
     belly: '#f8fafc',
@@ -328,17 +349,109 @@ const FISH_VISUALS: Record<number, FishVisualSpec> = {
     scaleLo: '#475569',
     stripe: '#f43f5e',
   }, // Rainbow Trout
-  263: {
+  265: {
+    shape: 'torpedo',
+    back: '#14532d',
+    body: '#22c55e',
+    belly: '#dcfce7',
+    fin: '#15803d',
+    scaleHi: '#86efac',
+    scaleLo: '#166534',
+    stripe: '#052e16',
+  }, // Spotted Bass
+  266: {
+    shape: 'panfish',
+    back: '#78350f',
+    body: '#f59e0b',
+    belly: '#fef3c7',
+    fin: '#dc2626',
+    scaleHi: '#fde68a',
+    scaleLo: '#92400e',
+    stripe: '#ef4444',
+  }, // Redear Sunfish
+  267: {
+    shape: 'torpedo',
+    back: '#1a2e05',
+    body: '#65a30d',
+    belly: '#fef9c3',
+    fin: '#a16207',
+    scaleHi: '#bef264',
+    scaleLo: '#365314',
+    stripe: '#fde047',
+  }, // Northern Pike
+  268: {
+    shape: 'torpedo',
+    back: '#1e293b',
+    body: '#64748b',
+    belly: '#e2e8f0',
+    fin: '#334155',
+    scaleHi: '#94a3b8',
+    scaleLo: '#0f172a',
+    stripe: '#cbd5e1',
+  }, // Channel Catfish
+  269: {
+    shape: 'torpedo',
+    back: '#a16207',
+    body: '#facc15',
+    belly: '#fef9c3',
+    fin: '#ea580c',
+    scaleHi: '#fef08a',
+    scaleLo: '#854d0e',
+    stripe: '#dc2626',
+  }, // Golden Dorado
+  270: {
+    shape: 'ribbon',
+    back: '#1e293b',
+    body: '#dc2626',
+    belly: '#fca5a5',
+    fin: '#991b1b',
+    scaleHi: '#f87171',
+    scaleLo: '#450a0a',
+    stripe: '#fef08a',
+  }, // Arapaima Gigas
+
+  // === OCEAN WATER SET (271..279) ===
+  271: {
     shape: 'torpedo',
     back: '#0369a1',
-    body: '#38bdf8',
+    body: '#0ea5e9',
     belly: '#f0f9ff',
     fin: '#0284c7',
-    scaleHi: '#bae6fd',
-    scaleLo: '#075985',
+    scaleHi: '#7dd3fc',
+    scaleLo: '#0c4a6e',
     stripe: '#082f49',
   }, // Atlantic Mackerel
-  264: {
+  272: {
+    shape: 'torpedo',
+    back: '#1e293b',
+    body: '#94a3b8',
+    belly: '#ffffff',
+    fin: '#475569',
+    scaleHi: '#e2e8f0',
+    scaleLo: '#334155',
+    stripe: '#cbd5e1',
+  }, // Silver Herring
+  273: {
+    shape: 'torpedo',
+    back: '#0c4a6e',
+    body: '#38bdf8',
+    belly: '#e0f2fe',
+    fin: '#0369a1',
+    scaleHi: '#bae6fd',
+    scaleLo: '#082f49',
+    stripe: '#0f172a',
+  }, // Pacific Sardine
+  274: {
+    shape: 'panfish',
+    back: '#1e3a8a',
+    body: '#2563eb',
+    belly: '#fef08a',
+    fin: '#eab308',
+    scaleHi: '#93c5fd',
+    scaleLo: '#172554',
+    stripe: '#facc15',
+  }, // Blue Runner Jack
+  275: {
     shape: 'panfish',
     back: '#991b1b',
     body: '#ef4444',
@@ -348,7 +461,7 @@ const FISH_VISUALS: Record<number, FishVisualSpec> = {
     scaleLo: '#7f1d1d',
     stripe: '#fee2e2',
   }, // Red Snapper
-  265: {
+  276: {
     shape: 'torpedo',
     back: '#0284c7',
     body: '#22c55e',
@@ -358,7 +471,7 @@ const FISH_VISUALS: Record<number, FishVisualSpec> = {
     scaleLo: '#15803d',
     stripe: '#facc15',
   }, // Mahi-Mahi
-  266: {
+  277: {
     shape: 'torpedo',
     back: '#1e3a8a',
     body: '#3b82f6',
@@ -368,57 +481,29 @@ const FISH_VISUALS: Record<number, FishVisualSpec> = {
     scaleLo: '#1d4ed8',
     stripe: '#fde047',
   }, // Yellowfin Tuna
-  267: {
-    shape: 'torpedo',
-    back: '#44403c',
-    body: '#a8a29e',
-    belly: '#f5f5f4',
-    fin: '#57534e',
-    scaleHi: '#e7e5e4',
-    scaleLo: '#57534e',
-    stripe: '#ffffff',
-  }, // Atlantic Cod
-  268: {
-    shape: 'flat',
-    back: '#78350f',
-    body: '#b45309',
-    belly: '#fef3c7',
-    fin: '#92400e',
-    scaleHi: '#f59e0b',
-    scaleLo: '#451a03',
-    stripe: '#fde68a',
-  }, // Pacific Halibut
-  269: {
+  278: {
     shape: 'billfish',
-    back: '#1e3a8a',
-    body: '#3b82f6',
+    back: '#1e293b',
+    body: '#38bdf8',
     belly: '#e0f2fe',
-    fin: '#1d4ed8',
-    scaleHi: '#93c5fd',
-    scaleLo: '#172554',
-    stripe: '#bae6fd',
-  }, // Swordfish
-  270: {
-    shape: 'panfish',
-    back: '#9d174d',
-    body: '#f43f5e',
-    belly: '#fdba74',
-    fin: '#dc2626',
-    scaleHi: '#fda4af',
-    scaleLo: '#881337',
+    fin: '#0284c7',
+    scaleHi: '#bae6fd',
+    scaleLo: '#0c4a6e',
     stripe: '#ffffff',
-  }, // Opah (Moonfish)
-  271: {
-    shape: 'ribbon',
-    back: '#64748b',
-    body: '#cbd5e1',
-    belly: '#ffffff',
-    fin: '#ef4444',
-    scaleHi: '#f8fafc',
-    scaleLo: '#475569',
-    stripe: '#38bdf8',
-  }, // Giant Oarfish
-  272: {
+  }, // Swordfish
+  279: {
+    shape: 'billfish',
+    back: '#172554',
+    body: '#1d4ed8',
+    belly: '#dbeafe',
+    fin: '#38bdf8',
+    scaleHi: '#60a5fa',
+    scaleLo: '#1e3a8a',
+    stripe: '#fde047',
+  }, // Blue Marlin
+
+  // === DARKDEPTH WATER SET (280..286) ===
+  280: {
     shape: 'torpedo',
     back: '#09090b',
     body: '#3f3f46',
@@ -428,7 +513,7 @@ const FISH_VISUALS: Record<number, FishVisualSpec> = {
     scaleLo: '#18181b',
     stripe: '#a1a1aa',
   }, // Sablefish
-  273: {
+  281: {
     shape: 'angler',
     back: '#1c1917',
     body: '#44403c',
@@ -438,7 +523,7 @@ const FISH_VISUALS: Record<number, FishVisualSpec> = {
     scaleLo: '#0c0a09',
     stripe: '#fef08a',
   }, // Fangtooth
-  274: {
+  282: {
     shape: 'angler',
     back: '#09090b',
     body: '#1e1b4b',
@@ -448,17 +533,7 @@ const FISH_VISUALS: Record<number, FishVisualSpec> = {
     scaleLo: '#0f172a',
     stripe: '#a5b4fc',
   }, // Black Swallower
-  275: {
-    shape: 'angler',
-    back: '#1f1224',
-    body: '#4c1d95',
-    belly: '#6b21a8',
-    fin: '#2e1065',
-    scaleHi: '#a855f7',
-    scaleLo: '#1e1b4b',
-    glow: '#38bdf8',
-  }, // Deep-Sea Anglerfish
-  276: {
+  283: {
     shape: 'blob',
     back: '#db2777',
     body: '#f9a8d4',
@@ -468,7 +543,17 @@ const FISH_VISUALS: Record<number, FishVisualSpec> = {
     scaleLo: '#be185d',
     stripe: '#9d174d',
   }, // Blobfish
-  277: {
+  284: {
+    shape: 'angler',
+    back: '#1f1224',
+    body: '#4c1d95',
+    belly: '#6b21a8',
+    fin: '#2e1065',
+    scaleHi: '#a855f7',
+    scaleLo: '#1e1b4b',
+    glow: '#38bdf8',
+  }, // Deep-Sea Anglerfish
+  285: {
     shape: 'squid',
     back: '#4c0519',
     body: '#be123c',
@@ -478,17 +563,7 @@ const FISH_VISUALS: Record<number, FishVisualSpec> = {
     scaleLo: '#4c0519',
     glow: '#38bdf8',
   }, // Vampire Squid
-  278: {
-    shape: 'shark',
-    back: '#1c1917',
-    body: '#57534e',
-    belly: '#a8a29e',
-    fin: '#991b1b',
-    scaleHi: '#78716c',
-    scaleLo: '#292524',
-    stripe: '#ef4444',
-  }, // Frilled Shark
-  279: {
+  286: {
     shape: 'coelacanth',
     back: '#172554',
     body: '#2563eb',
@@ -1124,7 +1199,7 @@ export function getFishingItemTexture32(
   def?: ItemDefinition
 ): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
-  if (!((itemId >= 240 && itemId <= 251) || (itemId >= 260 && itemId <= 279))) {
+  if (!((itemId >= 240 && itemId <= 251) || (itemId >= 260 && itemId <= 286))) {
     return null;
   }
   const cached = fishing32TextureCache.get(itemId);
@@ -1155,7 +1230,7 @@ export function drawFishingItem32(
   targetWidth?: number,
   targetHeight?: number
 ): boolean {
-  if (!((itemId >= 240 && itemId <= 251) || (itemId >= 260 && itemId <= 279))) {
+  if (!((itemId >= 240 && itemId <= 251) || (itemId >= 260 && itemId <= 286))) {
     return false;
   }
   const w = targetWidth ?? (ctx.canvas ? ctx.canvas.width : 32);

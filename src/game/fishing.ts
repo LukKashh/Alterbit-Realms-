@@ -267,7 +267,7 @@ export interface FishingFishSpecies {
   key: string;
   name: string;
   depth: 1 | 2 | 3 | 4 | 5 | 6;
-  /** Bite probability percentage within its depth (all species in a depth sum to 100%) */
+  /** Bite probability percentage within its water pool (all species in a pool sum to 100%) */
   biteChancePct: number;
   /** Realistic minimum weight in grams */
   minWeightGrams: number;
@@ -280,7 +280,7 @@ export interface FishingFishSpecies {
   /** Base gem appraisal value (scales with rolled weight) */
   gemValue: number;
   xpValue: number;
-  rarity: 'common' | 'uncommon' | 'rare' | 'epic';
+  rarity: 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
   description: string;
   colorPrimary: string;
   colorSecondary: string;
@@ -298,9 +298,9 @@ export interface DepthSizeChances {
 export interface FishingDepthConfig {
   depth: 1 | 2 | 3 | 4 | 5 | 6;
   label: string;
-  /** Preset size-tier percentages for this depth (sum to 100) */
+  /** Preset size-tier percentages for this water pool (sum to 100) */
   sizeChances: DepthSizeChances;
-  /** Species native to this depth (biteChancePct sums to 100%) */
+  /** Species native to this water pool (biteChancePct sums to 100%) */
   species: FishingFishSpecies[];
 }
 
@@ -315,61 +315,34 @@ export const DEFAULT_FISHING_RODS: FishingRodProfile[] = [
   {
     rodType: 1,
     itemId: ITEM_IDS.TOY_OF_A_ROD,
-    name: 'Toy of a Rod',
+    name: 'Shallow Water Rod',
     maxDepth: 1,
-    reelerReflex: 0.45,
-    dragStrength: 0.78,
+    reelerReflex: 0.65,
+    dragStrength: 0.92,
     handlingTier: 'poor',
   },
   {
     rodType: 2,
     itemId: ITEM_IDS.RUSTY_DUSTY_ROD,
-    name: 'Rusty&Dusty Rod',
+    name: 'Ocean Water Rod',
     maxDepth: 2,
-    reelerReflex: 0.65,
-    dragStrength: 0.94,
+    reelerReflex: 1.05,
+    dragStrength: 1.28,
     handlingTier: 'poor',
   },
   {
     rodType: 3,
     itemId: ITEM_IDS.HOBBYIST_FISHING_ROD,
-    name: 'Hobbyist Fishing Rod',
+    name: 'Darkdepth Water Rod',
     maxDepth: 3,
-    reelerReflex: 0.90,
-    dragStrength: 1.12,
-    handlingTier: 'poor',
-  },
-  {
-    rodType: 4,
-    itemId: ITEM_IDS.COMPETITIVE_FISHING_ROD,
-    name: 'Competitive Fishing Rod',
-    maxDepth: 4,
-    reelerReflex: 1.15,
-    dragStrength: 1.32,
-    handlingTier: 'poor',
-  },
-  {
-    rodType: 5,
-    itemId: ITEM_IDS.REINFORCED_STRONGMAN_ROD,
-    name: 'Reinforced Strongman Rod',
-    maxDepth: 5,
-    reelerReflex: 1.40,
-    dragStrength: 1.54,
-    handlingTier: 'poor',
-  },
-  {
-    rodType: 6,
-    itemId: ITEM_IDS.UNIVERSAL_MASTER_ROD,
-    name: 'Universal Master Rod',
-    maxDepth: 6,
-    reelerReflex: 1.70,
-    dragStrength: 1.80,
+    reelerReflex: 1.55,
+    dragStrength: 1.68,
     handlingTier: 'poor',
   },
 ];
 
 export const DEFAULT_FISHING_BAITS: FishingBaitProfile[] = [
-  // Depth 1 Pair
+  // Shallow Water Baits (Tier 1)
   {
     itemId: ITEM_IDS.BAIT_D1_EARTHWORM,
     key: 'bait_d1_earthworm',
@@ -392,15 +365,14 @@ export const DEFAULT_FISHING_BAITS: FishingBaitProfile[] = [
     depthFalloffFactor: 0.5,
     gemPrice: 40,
   },
-  // Depth 2 Pair
   {
     itemId: ITEM_IDS.BAIT_D2_MINNOW_JIG,
     key: 'bait_d2_minnow_jig',
     name: 'Minnow Jig',
-    intendedDepth: 2,
+    intendedDepth: 1,
     pairRank: 1,
-    bigFishMagnet: 0.12,
-    exoticFilter: 0.10,
+    bigFishMagnet: 0.14,
+    exoticFilter: 0.12,
     depthFalloffFactor: 0.5,
     gemPrice: 30,
   },
@@ -408,19 +380,19 @@ export const DEFAULT_FISHING_BAITS: FishingBaitProfile[] = [
     itemId: ITEM_IDS.BAIT_D2_SHIMMER_SPINNER,
     key: 'bait_d2_shimmer_spinner',
     name: 'Shimmer Spinner Lure',
-    intendedDepth: 2,
+    intendedDepth: 1,
     pairRank: 2,
-    bigFishMagnet: 0.26,
-    exoticFilter: 0.22,
+    bigFishMagnet: 0.28,
+    exoticFilter: 0.24,
     depthFalloffFactor: 0.5,
     gemPrice: 75,
   },
-  // Depth 3 Pair
+  // Ocean Water Baits (Tier 2)
   {
     itemId: ITEM_IDS.BAIT_D3_SAND_SHRIMP,
     key: 'bait_d3_sand_shrimp',
     name: 'Sand Shrimp Bait',
-    intendedDepth: 3,
+    intendedDepth: 2,
     pairRank: 1,
     bigFishMagnet: 0.16,
     exoticFilter: 0.14,
@@ -431,22 +403,21 @@ export const DEFAULT_FISHING_BAITS: FishingBaitProfile[] = [
     itemId: ITEM_IDS.BAIT_D3_EMERALD_SPOON,
     key: 'bait_d3_emerald_spoon',
     name: 'Emerald Spoon Lure',
-    intendedDepth: 3,
+    intendedDepth: 2,
     pairRank: 2,
     bigFishMagnet: 0.32,
     exoticFilter: 0.28,
     depthFalloffFactor: 0.5,
     gemPrice: 130,
   },
-  // Depth 4 Pair
   {
     itemId: ITEM_IDS.BAIT_D4_SQUID_STRIP,
     key: 'bait_d4_squid_strip',
     name: 'Squid Strip Bait',
-    intendedDepth: 4,
+    intendedDepth: 2,
     pairRank: 1,
-    bigFishMagnet: 0.20,
-    exoticFilter: 0.18,
+    bigFishMagnet: 0.22,
+    exoticFilter: 0.20,
     depthFalloffFactor: 0.5,
     gemPrice: 95,
   },
@@ -454,19 +425,19 @@ export const DEFAULT_FISHING_BAITS: FishingBaitProfile[] = [
     itemId: ITEM_IDS.BAIT_D4_LUMINOUS_PLUG,
     key: 'bait_d4_luminous_plug',
     name: 'Luminous Plug Lure',
-    intendedDepth: 4,
+    intendedDepth: 2,
     pairRank: 2,
     bigFishMagnet: 0.38,
     exoticFilter: 0.34,
     depthFalloffFactor: 0.5,
     gemPrice: 210,
   },
-  // Depth 5 Pair
+  // Darkdepth Water Baits (Tier 3)
   {
     itemId: ITEM_IDS.BAIT_D5_LANTERN_GRUB,
     key: 'bait_d5_lantern_grub',
     name: 'Lantern Grub Bait',
-    intendedDepth: 5,
+    intendedDepth: 3,
     pairRank: 1,
     bigFishMagnet: 0.25,
     exoticFilter: 0.22,
@@ -477,19 +448,18 @@ export const DEFAULT_FISHING_BAITS: FishingBaitProfile[] = [
     itemId: ITEM_IDS.BAIT_D5_ABYSSAL_CRANK,
     key: 'bait_d5_abyssal_crank',
     name: 'Abyssal Crank Lure',
-    intendedDepth: 5,
+    intendedDepth: 3,
     pairRank: 2,
     bigFishMagnet: 0.44,
     exoticFilter: 0.40,
     depthFalloffFactor: 0.5,
     gemPrice: 340,
   },
-  // Depth 6 Pair
   {
     itemId: ITEM_IDS.BAIT_D6_VIPERFISH_CHUNK,
     key: 'bait_d6_viperfish_chunk',
     name: 'Viperfish Chunk Bait',
-    intendedDepth: 6,
+    intendedDepth: 3,
     pairRank: 1,
     bigFishMagnet: 0.30,
     exoticFilter: 0.26,
@@ -500,7 +470,7 @@ export const DEFAULT_FISHING_BAITS: FishingBaitProfile[] = [
     itemId: ITEM_IDS.BAIT_D6_CELESTIAL_LURE,
     key: 'bait_d6_celestial_lure',
     name: 'Celestial Deep-Sea Lure',
-    intendedDepth: 6,
+    intendedDepth: 3,
     pairRank: 2,
     bigFishMagnet: 0.52,
     exoticFilter: 0.48,
@@ -512,20 +482,21 @@ export const DEFAULT_FISHING_BAITS: FishingBaitProfile[] = [
 export const DEFAULT_FISHING_DEPTHS: FishingDepthConfig[] = [
   {
     depth: 1,
-    label: 'Depth 1 · Sunlit Shallows',
+    label: 'Shallow Water',
     sizeChances: { tiny: 26, small: 34, medium: 24, large: 12, huge: 4 },
+    // 11 Species: Common x4 (12.5% each = 50%), Uncommon x3 (10% each = 30%), Rare x2 (7.5% each = 15%), Epic x1 (3.5%), Legendary x1 (1.5%)
     species: [
       {
-        itemId: ITEM_IDS.FISH_BLUEGILL,
+        itemId: 260,
         key: 'fish_bluegill',
         name: 'Bluegill Sunfish',
         depth: 1,
-        biteChancePct: 55,
+        biteChancePct: 12.5,
         minWeightGrams: 100,
         maxWeightGrams: 900,
         difficulty: 0.65,
         fishRunBias: 0.45,
-        gemValue: 6,
+        gemValue: 8,
         xpValue: 5,
         rarity: 'common',
         description: 'Bright freshwater panfish common in sunlit shallow pools and reeds.',
@@ -534,17 +505,17 @@ export const DEFAULT_FISHING_DEPTHS: FishingDepthConfig[] = [
         colorAccent: '#f97316',
       },
       {
-        itemId: ITEM_IDS.FISH_YELLOW_PERCH,
+        itemId: 261,
         key: 'fish_yellow_perch',
         name: 'Yellow Perch',
         depth: 1,
-        biteChancePct: 32,
+        biteChancePct: 12.5,
         minWeightGrams: 150,
         maxWeightGrams: 1400,
-        difficulty: 0.78,
-        fishRunBias: 0.55,
+        difficulty: 0.72,
+        fishRunBias: 0.52,
         gemValue: 10,
-        xpValue: 7,
+        xpValue: 6,
         rarity: 'common',
         description: 'Golden-olive banded perch prized along shallow lake shelves.',
         colorPrimary: '#eab308',
@@ -552,16 +523,52 @@ export const DEFAULT_FISHING_DEPTHS: FishingDepthConfig[] = [
         colorAccent: '#ef4444',
       },
       {
-        itemId: ITEM_IDS.FISH_RAINBOW_TROUT,
+        itemId: 262,
+        key: 'fish_creek_chub',
+        name: 'Creek Chub',
+        depth: 1,
+        biteChancePct: 12.5,
+        minWeightGrams: 120,
+        maxWeightGrams: 1100,
+        difficulty: 0.70,
+        fishRunBias: 0.50,
+        gemValue: 9,
+        xpValue: 6,
+        rarity: 'common',
+        description: 'Hardy bronze-backed stream minnow thriving in rippling shallow runs.',
+        colorPrimary: '#a3e635',
+        colorSecondary: '#3f6212',
+        colorAccent: '#fef08a',
+      },
+      {
+        itemId: 263,
+        key: 'fish_brook_silverside',
+        name: 'Brook Silverside',
+        depth: 1,
+        biteChancePct: 12.5,
+        minWeightGrams: 80,
+        maxWeightGrams: 650,
+        difficulty: 0.68,
+        fishRunBias: 0.48,
+        gemValue: 8,
+        xpValue: 5,
+        rarity: 'common',
+        description: 'Translucent silver surface darter flashing across sunlit creek beds.',
+        colorPrimary: '#38bdf8',
+        colorSecondary: '#0369a1',
+        colorAccent: '#e0f2fe',
+      },
+      {
+        itemId: 264,
         key: 'fish_rainbow_trout',
         name: 'Rainbow Trout',
         depth: 1,
-        biteChancePct: 13,
+        biteChancePct: 10.0,
         minWeightGrams: 400,
         maxWeightGrams: 4500,
-        difficulty: 0.95,
+        difficulty: 0.92,
         fishRunBias: 0.75,
-        gemValue: 20,
+        gemValue: 22,
         xpValue: 11,
         rarity: 'uncommon',
         description: 'Sleek iridescent trout with a crimson lateral stripe that darts in clear streams.',
@@ -569,19 +576,128 @@ export const DEFAULT_FISHING_DEPTHS: FishingDepthConfig[] = [
         colorSecondary: '#334155',
         colorAccent: '#f472b6',
       },
+      {
+        itemId: 265,
+        key: 'fish_spotted_bass',
+        name: 'Spotted Bass',
+        depth: 1,
+        biteChancePct: 10.0,
+        minWeightGrams: 500,
+        maxWeightGrams: 4800,
+        difficulty: 0.96,
+        fishRunBias: 0.78,
+        gemValue: 24,
+        xpValue: 12,
+        rarity: 'uncommon',
+        description: 'Aggressive olive-green sun-water bass marked with diamond lateral spots.',
+        colorPrimary: '#22c55e',
+        colorSecondary: '#14532d',
+        colorAccent: '#fde047',
+      },
+      {
+        itemId: 266,
+        key: 'fish_redear_sunfish',
+        name: 'Redear Sunfish',
+        depth: 1,
+        biteChancePct: 10.0,
+        minWeightGrams: 250,
+        maxWeightGrams: 2200,
+        difficulty: 0.88,
+        fishRunBias: 0.70,
+        gemValue: 20,
+        xpValue: 10,
+        rarity: 'uncommon',
+        description: 'Deep-bodied shellcracker sunfish sporting a bright scarlet gill crescent.',
+        colorPrimary: '#f59e0b',
+        colorSecondary: '#78350f',
+        colorAccent: '#ef4444',
+      },
+      {
+        itemId: 267,
+        key: 'fish_northern_pike',
+        name: 'Northern Pike',
+        depth: 1,
+        biteChancePct: 7.5,
+        minWeightGrams: 1500,
+        maxWeightGrams: 16000,
+        difficulty: 1.18,
+        fishRunBias: 1.05,
+        gemValue: 48,
+        xpValue: 20,
+        rarity: 'rare',
+        description: 'Torpedo-shaped ambush hunter lurking in shallow weedbeds with razor teeth.',
+        colorPrimary: '#65a30d',
+        colorSecondary: '#1a2e05',
+        colorAccent: '#fef9c3',
+      },
+      {
+        itemId: 268,
+        key: 'fish_channel_catfish',
+        name: 'Channel Catfish',
+        depth: 1,
+        biteChancePct: 7.5,
+        minWeightGrams: 1800,
+        maxWeightGrams: 18500,
+        difficulty: 1.22,
+        fishRunBias: 1.08,
+        gemValue: 52,
+        xpValue: 22,
+        rarity: 'rare',
+        description: 'Whiskered bottom-prowler of warm shallows with dogged diving power.',
+        colorPrimary: '#64748b',
+        colorSecondary: '#1e293b',
+        colorAccent: '#cbd5e1',
+      },
+      {
+        itemId: 269,
+        key: 'fish_golden_dorado',
+        name: 'Golden Dorado',
+        depth: 1,
+        biteChancePct: 3.5,
+        minWeightGrams: 3500,
+        maxWeightGrams: 24000,
+        difficulty: 1.48,
+        fishRunBias: 1.38,
+        gemValue: 115,
+        xpValue: 38,
+        rarity: 'epic',
+        description: 'gleaming river king clad in burnished gold scales that leaps violently when hooked.',
+        colorPrimary: '#facc15',
+        colorSecondary: '#a16207',
+        colorAccent: '#fef08a',
+      },
+      {
+        itemId: 270,
+        key: 'fish_arapaima_gigas',
+        name: 'Arapaima Gigas',
+        depth: 1,
+        biteChancePct: 1.5,
+        minWeightGrams: 18000,
+        maxWeightGrams: 160000,
+        difficulty: 1.75,
+        fishRunBias: 1.62,
+        gemValue: 240,
+        xpValue: 65,
+        rarity: 'legendary',
+        description: 'Colossal armor-plated freshwater leviathan rimmed with glowing crimson tail scales.',
+        colorPrimary: '#dc2626',
+        colorSecondary: '#1e293b',
+        colorAccent: '#fca5a5',
+      },
     ],
   },
   {
     depth: 2,
-    label: 'Depth 2 · Coastal Shoal',
-    sizeChances: { tiny: 22, small: 32, medium: 26, large: 14, huge: 6 },
+    label: 'Ocean Water',
+    sizeChances: { tiny: 18, small: 28, medium: 28, large: 17, huge: 9 },
+    // 9 Species: Common x4 (12.5% each = 50%), Uncommon x2 (15% each = 30%), Rare x1 (15%), Epic x1 (3.5%), Legendary x1 (1.5%)
     species: [
       {
-        itemId: ITEM_IDS.FISH_ATLANTIC_MACKEREL,
+        itemId: 271,
         key: 'fish_atlantic_mackerel',
         name: 'Atlantic Mackerel',
         depth: 2,
-        biteChancePct: 65,
+        biteChancePct: 12.5,
         minWeightGrams: 250,
         maxWeightGrams: 1800,
         difficulty: 0.92,
@@ -595,36 +711,83 @@ export const DEFAULT_FISHING_DEPTHS: FishingDepthConfig[] = [
         colorAccent: '#e2e8f0',
       },
       {
-        itemId: ITEM_IDS.FISH_RED_SNAPPER,
+        itemId: 272,
+        key: 'fish_silver_herring',
+        name: 'Silver Herring',
+        depth: 2,
+        biteChancePct: 12.5,
+        minWeightGrams: 180,
+        maxWeightGrams: 1100,
+        difficulty: 0.88,
+        fishRunBias: 0.74,
+        gemValue: 16,
+        xpValue: 9,
+        rarity: 'common',
+        description: 'Mirror-scaled oceanic shoal fish glinting beneath rolling cobalt swells.',
+        colorPrimary: '#94a3b8',
+        colorSecondary: '#1e293b',
+        colorAccent: '#f8fafc',
+      },
+      {
+        itemId: 273,
+        key: 'fish_pacific_sardine',
+        name: 'Pacific Sardine',
+        depth: 2,
+        biteChancePct: 12.5,
+        minWeightGrams: 120,
+        maxWeightGrams: 850,
+        difficulty: 0.86,
+        fishRunBias: 0.72,
+        gemValue: 15,
+        xpValue: 9,
+        rarity: 'common',
+        description: 'Compact blue-backed coastal runner with a row of dark flank spots.',
+        colorPrimary: '#38bdf8',
+        colorSecondary: '#0c4a6e',
+        colorAccent: '#bae6fd',
+      },
+      {
+        itemId: 274,
+        key: 'fish_blue_runner_jack',
+        name: 'Blue Runner Jack',
+        depth: 2,
+        biteChancePct: 12.5,
+        minWeightGrams: 450,
+        maxWeightGrams: 3200,
+        difficulty: 0.96,
+        fishRunBias: 0.84,
+        gemValue: 20,
+        xpValue: 11,
+        rarity: 'common',
+        description: 'Hard-fighting coastal jack with scute-armored tail keels and brassy flanks.',
+        colorPrimary: '#2563eb',
+        colorSecondary: '#1e3a8a',
+        colorAccent: '#fde047',
+      },
+      {
+        itemId: 275,
         key: 'fish_red_snapper',
         name: 'Red Snapper',
         depth: 2,
-        biteChancePct: 35,
+        biteChancePct: 15.0,
         minWeightGrams: 1200,
         maxWeightGrams: 9500,
-        difficulty: 1.12,
-        fishRunBias: 0.95,
-        gemValue: 34,
-        xpValue: 15,
+        difficulty: 1.14,
+        fishRunBias: 0.96,
+        gemValue: 38,
+        xpValue: 16,
         rarity: 'uncommon',
         description: 'Vibrant scarlet reef snapper known for stubborn headshakes near rocky ledges.',
         colorPrimary: '#ef4444',
         colorSecondary: '#991b1b',
         colorAccent: '#fecaca',
       },
-    ],
-  },
-  {
-    depth: 3,
-    label: 'Depth 3 · Mid-Water Drop-Off',
-    sizeChances: { tiny: 18, small: 30, medium: 28, large: 16, huge: 8 },
-    species: [
       {
-        itemId: ITEM_IDS.FISH_MAHI_MAHI,
+        itemId: 276,
         key: 'fish_mahi_mahi',
         name: 'Mahi-Mahi',
-        depth: 3,
-        biteChancePct: 62,
+        depth: 2,
+        biteChancePct: 15.0,
         minWeightGrams: 3000,
         maxWeightGrams: 18000,
         difficulty: 1.24,
@@ -638,16 +801,16 @@ export const DEFAULT_FISHING_DEPTHS: FishingDepthConfig[] = [
         colorAccent: '#fde047',
       },
       {
-        itemId: ITEM_IDS.FISH_YELLOWFIN_TUNA,
+        itemId: 277,
         key: 'fish_yellowfin_tuna',
         name: 'Yellowfin Tuna',
-        depth: 3,
-        biteChancePct: 38,
+        depth: 2,
+        biteChancePct: 15.0,
         minWeightGrams: 8000,
         maxWeightGrams: 65000,
-        difficulty: 1.42,
+        difficulty: 1.44,
         fishRunBias: 1.35,
-        gemValue: 78,
+        gemValue: 82,
         xpValue: 28,
         rarity: 'rare',
         description: 'Torpedo-shaped pelagic powerhouse with bright sickle fins and relentless runs.',
@@ -655,217 +818,150 @@ export const DEFAULT_FISHING_DEPTHS: FishingDepthConfig[] = [
         colorSecondary: '#0f172a',
         colorAccent: '#facc15',
       },
-    ],
-  },
-  {
-    depth: 4,
-    label: 'Depth 4 · Twilight Shelf',
-    sizeChances: { tiny: 15, small: 26, medium: 30, large: 19, huge: 10 },
-    species: [
       {
-        itemId: ITEM_IDS.FISH_ATLANTIC_COD,
-        key: 'fish_atlantic_cod',
-        name: 'Atlantic Cod',
-        depth: 4,
-        biteChancePct: 34,
-        minWeightGrams: 2500,
-        maxWeightGrams: 22000,
-        difficulty: 1.28,
-        fishRunBias: 1.05,
-        gemValue: 64,
-        xpValue: 24,
-        rarity: 'uncommon',
-        description: 'Heavy-bodied cold-water bottom feeder lurking along deep continental shelves.',
-        colorPrimary: '#78716c',
-        colorSecondary: '#292524',
-        colorAccent: '#e7e5e4',
-      },
-      {
-        itemId: ITEM_IDS.FISH_PACIFIC_HALIBUT,
-        key: 'fish_pacific_halibut',
-        name: 'Pacific Halibut',
-        depth: 4,
-        biteChancePct: 26,
-        minWeightGrams: 6000,
-        maxWeightGrams: 85000,
-        difficulty: 1.45,
-        fishRunBias: 1.22,
-        gemValue: 92,
-        xpValue: 32,
-        rarity: 'rare',
-        description: 'Massive flatfish anchored to deep sandy ridges with immense dead-weight drag.',
-        colorPrimary: '#a16207',
-        colorSecondary: '#451a03',
-        colorAccent: '#fef3c7',
-      },
-      {
-        itemId: ITEM_IDS.FISH_SWORDFISH,
+        itemId: 278,
         key: 'fish_swordfish',
         name: 'Swordfish',
-        depth: 4,
-        biteChancePct: 18,
+        depth: 2,
+        biteChancePct: 3.5,
         minWeightGrams: 25000,
         maxWeightGrams: 180000,
-        difficulty: 1.66,
-        fishRunBias: 1.55,
-        gemValue: 135,
-        xpValue: 42,
-        rarity: 'rare',
-        description: 'Apex billfish of the twilight border that executes scorching cross-bar dashes.',
+        difficulty: 1.68,
+        fishRunBias: 1.56,
+        gemValue: 165,
+        xpValue: 48,
+        rarity: 'epic',
+        description: 'Apex oceanic billfish that executes scorching cross-bar dashes.',
         colorPrimary: '#38bdf8',
         colorSecondary: '#1e293b',
         colorAccent: '#e0f2fe',
       },
       {
-        itemId: ITEM_IDS.FISH_OPAH,
-        key: 'fish_opah',
-        name: 'Opah (Moonfish)',
-        depth: 4,
-        biteChancePct: 13,
-        minWeightGrams: 15000,
-        maxWeightGrams: 90000,
-        difficulty: 1.58,
-        fishRunBias: 1.38,
-        gemValue: 165,
-        xpValue: 48,
-        rarity: 'epic',
-        description: 'Rare warm-blooded deep-pelagic disc fish shimmering in crimson and silver.',
-        colorPrimary: '#fb7185',
-        colorSecondary: '#881337',
-        colorAccent: '#f8fafc',
-      },
-      {
-        itemId: ITEM_IDS.FISH_GIANT_OARFISH,
-        key: 'fish_giant_oarfish',
-        name: 'Giant Oarfish',
-        depth: 4,
-        biteChancePct: 9,
-        minWeightGrams: 30000,
-        maxWeightGrams: 250000,
-        difficulty: 1.82,
-        fishRunBias: 1.65,
-        gemValue: 220,
-        xpValue: 60,
-        rarity: 'epic',
-        description: 'Elusive ribbon-bodied serpent of the mesopelagic zone crowned with crimson plumes.',
-        colorPrimary: '#cbd5e1',
-        colorSecondary: '#475569',
-        colorAccent: '#dc2626',
+        itemId: 279,
+        key: 'fish_blue_marlin',
+        name: 'Blue Marlin',
+        depth: 2,
+        biteChancePct: 1.5,
+        minWeightGrams: 45000,
+        maxWeightGrams: 380000,
+        difficulty: 1.95,
+        fishRunBias: 1.80,
+        gemValue: 340,
+        xpValue: 88,
+        rarity: 'legendary',
+        description: 'Sovereign cobalt billfish of the open ocean crowned with an electric-blue dorsal sail.',
+        colorPrimary: '#1d4ed8',
+        colorSecondary: '#172554',
+        colorAccent: '#38bdf8',
       },
     ],
   },
   {
-    depth: 5,
-    label: 'Depth 5 · Midnight Zone',
-    sizeChances: { tiny: 12, small: 23, medium: 31, large: 22, huge: 12 },
+    depth: 3,
+    label: 'Darkdepth Water',
+    sizeChances: { tiny: 12, small: 22, medium: 30, large: 22, huge: 14 },
+    // 7 Species: Common x2 (25% each = 50%), Uncommon x2 (15% each = 30%), Rare x1 (15%), Epic x1 (3.5%), Legendary x1 (1.5%)
     species: [
       {
-        itemId: ITEM_IDS.FISH_SABLEFISH,
+        itemId: 280,
         key: 'fish_sablefish',
         name: 'Sablefish',
-        depth: 5,
-        biteChancePct: 38,
+        depth: 3,
+        biteChancePct: 25.0,
         minWeightGrams: 1500,
         maxWeightGrams: 12000,
-        difficulty: 1.52,
-        fishRunBias: 1.30,
-        gemValue: 115,
-        xpValue: 38,
-        rarity: 'rare',
+        difficulty: 1.32,
+        fishRunBias: 1.15,
+        gemValue: 42,
+        xpValue: 18,
+        rarity: 'common',
         description: 'Silky charcoal-black trench dweller prized across midnight-zone fisheries.',
         colorPrimary: '#475569',
         colorSecondary: '#0f172a',
         colorAccent: '#94a3b8',
       },
       {
-        itemId: ITEM_IDS.FISH_FANGTOOTH,
+        itemId: 281,
         key: 'fish_fangtooth',
         name: 'Fangtooth',
-        depth: 5,
-        biteChancePct: 28,
-        minWeightGrams: 120,
-        maxWeightGrams: 450,
-        difficulty: 1.68,
-        fishRunBias: 1.52,
-        gemValue: 145,
-        xpValue: 45,
-        rarity: 'rare',
+        depth: 3,
+        biteChancePct: 25.0,
+        minWeightGrams: 180,
+        maxWeightGrams: 950,
+        difficulty: 1.38,
+        fishRunBias: 1.22,
+        gemValue: 46,
+        xpValue: 20,
+        rarity: 'common',
         description: 'Armored bathypelagic ambush predator sporting oversized needle-sharp fangs.',
         colorPrimary: '#52525b',
         colorSecondary: '#18181b',
         colorAccent: '#fef08a',
       },
       {
-        itemId: ITEM_IDS.FISH_BLACK_SWALLOWER,
+        itemId: 282,
         key: 'fish_black_swallower',
         name: 'Black Swallower',
-        depth: 5,
-        biteChancePct: 20,
-        minWeightGrams: 80,
-        maxWeightGrams: 380,
-        difficulty: 1.76,
-        fishRunBias: 1.60,
-        gemValue: 185,
-        xpValue: 55,
-        rarity: 'epic',
+        depth: 3,
+        biteChancePct: 15.0,
+        minWeightGrams: 220,
+        maxWeightGrams: 1400,
+        difficulty: 1.56,
+        fishRunBias: 1.42,
+        gemValue: 78,
+        xpValue: 30,
+        rarity: 'uncommon',
         description: 'Eerie obsidian hunter of lightless depths with erratic midnight-zone darts.',
         colorPrimary: '#312e81',
         colorSecondary: '#09090b',
         colorAccent: '#a78bfa',
       },
       {
-        itemId: ITEM_IDS.FISH_DEEP_SEA_ANGLERFISH,
-        key: 'fish_deep_sea_anglerfish',
-        name: 'Deep-Sea Anglerfish',
-        depth: 5,
-        biteChancePct: 14,
-        minWeightGrams: 500,
-        maxWeightGrams: 14000,
-        difficulty: 1.92,
-        fishRunBias: 1.75,
-        gemValue: 255,
-        xpValue: 70,
-        rarity: 'epic',
-        description: 'Bioluminescent abyssal stalker wielding a glowing esca lure in pitch-black water.',
-        colorPrimary: '#4c1d95',
-        colorSecondary: '#1e1b4b',
-        colorAccent: '#38bdf8',
-      },
-    ],
-  },
-  {
-    depth: 6,
-    label: 'Depth 6 · Hadal Abyss',
-    sizeChances: { tiny: 10, small: 20, medium: 30, large: 25, huge: 15 },
-    species: [
-      {
-        itemId: ITEM_IDS.FISH_BLOBFISH,
+        itemId: 283,
         key: 'fish_blobfish',
         name: 'Blobfish',
-        depth: 6,
-        biteChancePct: 35,
-        minWeightGrams: 400,
-        maxWeightGrams: 3500,
-        difficulty: 1.62,
+        depth: 3,
+        biteChancePct: 15.0,
+        minWeightGrams: 600,
+        maxWeightGrams: 4200,
+        difficulty: 1.52,
         fishRunBias: 1.35,
-        gemValue: 190,
-        xpValue: 58,
-        rarity: 'rare',
+        gemValue: 82,
+        xpValue: 32,
+        rarity: 'uncommon',
         description: 'Gelatinous high-pressure deep-trench resident drifting just above the sea floor.',
         colorPrimary: '#f9a8d4',
         colorSecondary: '#9d174d',
         colorAccent: '#fdf2f8',
       },
       {
-        itemId: ITEM_IDS.FISH_VAMPIRE_SQUID,
+        itemId: 284,
+        key: 'fish_deep_sea_anglerfish',
+        name: 'Deep-Sea Anglerfish',
+        depth: 3,
+        biteChancePct: 15.0,
+        minWeightGrams: 1200,
+        maxWeightGrams: 18000,
+        difficulty: 1.76,
+        fishRunBias: 1.62,
+        gemValue: 140,
+        xpValue: 48,
+        rarity: 'rare',
+        description: 'Bioluminescent abyssal stalker wielding a glowing esca lure in pitch-black water.',
+        colorPrimary: '#4c1d95',
+        colorSecondary: '#1e1b4b',
+        colorAccent: '#38bdf8',
+      },
+      {
+        itemId: 285,
         key: 'fish_vampire_squid',
         name: 'Vampire Squid',
-        depth: 6,
-        biteChancePct: 28,
-        minWeightGrams: 300,
-        maxWeightGrams: 1800,
-        difficulty: 1.88,
-        fishRunBias: 1.72,
+        depth: 3,
+        biteChancePct: 3.5,
+        minWeightGrams: 800,
+        maxWeightGrams: 4500,
+        difficulty: 1.96,
+        fishRunBias: 1.82,
         gemValue: 260,
         xpValue: 74,
         rarity: 'epic',
@@ -875,37 +971,19 @@ export const DEFAULT_FISHING_DEPTHS: FishingDepthConfig[] = [
         colorAccent: '#67e8f9',
       },
       {
-        itemId: ITEM_IDS.FISH_FRILLED_SHARK,
-        key: 'fish_frilled_shark',
-        name: 'Frilled Shark',
-        depth: 6,
-        biteChancePct: 22,
-        minWeightGrams: 12000,
-        maxWeightGrams: 60000,
-        difficulty: 2.08,
-        fishRunBias: 1.92,
-        gemValue: 350,
-        xpValue: 92,
-        rarity: 'epic',
-        description: 'Prehistoric serpentine trench shark with lunging, high-pressure strikes.',
-        colorPrimary: '#6b7280',
-        colorSecondary: '#1f2937',
-        colorAccent: '#f87171',
-      },
-      {
-        itemId: ITEM_IDS.FISH_COELACANTH,
+        itemId: 286,
         key: 'fish_coelacanth',
         name: 'Coelacanth',
-        depth: 6,
-        biteChancePct: 15,
+        depth: 3,
+        biteChancePct: 1.5,
         minWeightGrams: 28000,
         maxWeightGrams: 95000,
-        difficulty: 2.25,
+        difficulty: 2.22,
         fishRunBias: 2.05,
-        gemValue: 480,
-        xpValue: 120,
-        rarity: 'epic',
-        description: 'Legendary living fossil plated in sapphire cosmoid scales from the deepest caves.',
+        gemValue: 520,
+        xpValue: 130,
+        rarity: 'legendary',
+        description: 'Legendary living fossil plated in sapphire cosmoid scales from the deepest abyssal caves.',
         colorPrimary: '#1d4ed8',
         colorSecondary: '#172554',
         colorAccent: '#93c5fd',
@@ -933,7 +1011,7 @@ export function sanitizeFishingSystemConfig(raw?: Partial<FishingSystemConfig> |
   const base = cloneDefaultFishingSystem();
   if (!raw || typeof raw !== 'object') return base;
 
-  const rods = Array.isArray(raw.rods) && raw.rods.length === 6
+  const rods = Array.isArray(raw.rods) && raw.rods.length >= 3
     ? base.rods.map((def, i) => {
         const src = raw.rods!.find((r) => r && r.itemId === def.itemId) ?? raw.rods![i];
         if (!src || typeof src !== 'object') return def;
@@ -947,7 +1025,7 @@ export function sanitizeFishingSystemConfig(raw?: Partial<FishingSystemConfig> |
             : def.handlingTier;
         return {
           ...def,
-          maxDepth: Math.max(1, Math.min(6, Math.round(Number(src.maxDepth) || def.maxDepth))) as 1 | 2 | 3 | 4 | 5 | 6,
+          maxDepth: Math.max(1, Math.min(3, Math.round(Number(src.maxDepth) || def.maxDepth))) as 1 | 2 | 3,
           reelerReflex: Math.max(0.1, Math.min(3, Number(src.reelerReflex) || def.reelerReflex)),
           dragStrength: Math.max(0.2, Math.min(4, Number(src.dragStrength) || def.dragStrength)),
           handlingTier: handling,
@@ -961,7 +1039,7 @@ export function sanitizeFishingSystemConfig(raw?: Partial<FishingSystemConfig> |
         if (!src || typeof src !== 'object') return def;
         return {
           ...def,
-          intendedDepth: Math.max(1, Math.min(6, Math.round(Number(src.intendedDepth) || def.intendedDepth))) as 1 | 2 | 3 | 4 | 5 | 6,
+          intendedDepth: Math.max(1, Math.min(3, Math.round(Number(src.intendedDepth) || def.intendedDepth))) as 1 | 2 | 3,
           bigFishMagnet: Math.max(0, Math.min(2, Number(src.bigFishMagnet ?? def.bigFishMagnet))),
           exoticFilter: Math.max(0, Math.min(2, Number(src.exoticFilter ?? def.exoticFilter))),
           depthFalloffFactor: Math.max(0.1, Math.min(1, Number(src.depthFalloffFactor) || def.depthFalloffFactor)),
@@ -970,7 +1048,7 @@ export function sanitizeFishingSystemConfig(raw?: Partial<FishingSystemConfig> |
       })
     : base.baits;
 
-  const depths = Array.isArray(raw.depths) && raw.depths.length === 6
+  const depths = Array.isArray(raw.depths) && raw.depths.length === 3
     ? base.depths.map((defDepth) => {
         const srcDepth = raw.depths!.find((d) => d && d.depth === defDepth.depth);
         if (!srcDepth || typeof srcDepth !== 'object') return defDepth;
@@ -1058,7 +1136,7 @@ export function sanitizeFishingSystemConfig(raw?: Partial<FishingSystemConfig> |
 }
 
 // ============================================================================
-// 4. LOOKUP HELPERS & PURE ECOLOGY / DEPTH / WEIGHT MATH
+// 4. LOOKUP HELPERS & PURE ECOLOGY / WATER TYPE / WEIGHT MATH
 // ============================================================================
 
 export const ALL_FISHING_BAIT_IDS: ReadonlySet<number> = new Set(
@@ -1069,9 +1147,12 @@ export const ALL_FISHING_FISH_IDS: ReadonlySet<number> = new Set(
   DEFAULT_FISHING_DEPTHS.flatMap((d) => d.species.map((s) => s.itemId))
 );
 
-export const ALL_FISHING_ROD_IDS: ReadonlySet<number> = new Set(
-  DEFAULT_FISHING_RODS.map((r) => r.itemId)
-);
+export const ALL_FISHING_ROD_IDS: ReadonlySet<number> = new Set([
+  ...DEFAULT_FISHING_RODS.map((r) => r.itemId),
+  ITEM_IDS.COMPETITIVE_FISHING_ROD,
+  ITEM_IDS.REINFORCED_STRONGMAN_ROD,
+  ITEM_IDS.UNIVERSAL_MASTER_ROD,
+]);
 
 export function isFishingBaitItem(itemId: number): boolean {
   return ALL_FISHING_BAIT_IDS.has(itemId);
@@ -1097,7 +1178,13 @@ export function getRodProfile(
   itemId: number,
   config: FishingSystemConfig = DEFAULT_FISHING_SYSTEM_CONFIG
 ): FishingRodProfile | null {
-  return config.rods.find((r) => r.itemId === itemId) ?? null;
+  const direct = config.rods.find((r) => r.itemId === itemId);
+  if (direct) return direct;
+  // Map legacy rod IDs (138..140) to the 3 water-tier rods (1..3)
+  if (itemId === ITEM_IDS.COMPETITIVE_FISHING_ROD) return config.rods[0] ?? null;
+  if (itemId === ITEM_IDS.REINFORCED_STRONGMAN_ROD) return config.rods[1] ?? null;
+  if (itemId === ITEM_IDS.UNIVERSAL_MASTER_ROD) return config.rods[2] ?? null;
+  return null;
 }
 
 export function getBaitProfile(
@@ -1122,25 +1209,28 @@ export function getDepthConfig(
   depth: number,
   config: FishingSystemConfig = DEFAULT_FISHING_SYSTEM_CONFIG
 ): FishingDepthConfig {
-  const clamped = Math.max(1, Math.min(6, Math.round(depth || 1)));
+  const clamped = Math.max(1, Math.min(3, Math.round(depth || 1)));
   return config.depths.find((d) => d.depth === clamped) ?? config.depths[0];
 }
 
 export interface WaterColumnMeasurement {
   isWaterSurface: boolean;
   fluidType: 0 | 1 | 2;
-  /** Exact vertical count of contiguous water tiles downward starting at (tx, ty) */
+  /** Water tier index (1 = Shallow Water, 2 = Ocean Water, 3 = Darkdepth Water) */
   waterColumnTiles: number;
-  /** Pool depth clamped to 1..6 (1 water tile = Depth 1, ..., 6+ tiles = Depth 6) */
+  /** Water tier pool (1 = Shallow Water, 2 = Ocean Water, 3 = Darkdepth Water) */
   poolDepth: number;
   /** Connected water tile count for bite_wait_rate modulation */
   connectedArea: number;
 }
 
 /**
- * Checks whether (tx, ty) is a valid unoccupied liquid surface tile and measures:
- * - Vertical water column height starting at (tx, ty) going straight down (1 water tile = Depth 1 ... 6+ = Depth 6).
- * - Connected liquid area via bounded BFS for bite_wait_rate bonus.
+ * Checks whether (tx, ty) is a valid unoccupied liquid surface tile and resolves its Water Type Pool:
+ * - Depth is meaningless; the Water Type Block determines the catch pool:
+ *   - 1 = Shallow Water (ITEM_IDS.WATER_SOURCE / fluidType 1)
+ *   - 2 = Ocean Water (ITEM_IDS.OCEAN_WATER / fluidType 3)
+ *   - 3 = Darkdepth Water (ITEM_IDS.DARKDEPTH_WATER / fluidType 4)
+ * - Acid (ITEM_IDS.ACID_SOURCE / fluidType 2) returns fluidType: 2 (non-fishable hazard).
  */
 export function measureWaterColumnDepth(
   world: WorldState,
@@ -1155,45 +1245,39 @@ export function measureWaterColumnDepth(
   }
 
   const { fluidType, fluidLevel } = ensureFluidArrays(world);
-  const isTileLiquid = (x: number, y: number, expectedType?: number): 0 | 1 | 2 => {
-    if (x < 0 || x >= w || y < 0 || y >= h) return 0;
+  const classifyTile = (x: number, y: number): { kind: 0 | 1 | 2; waterTier: 0 | 1 | 2 | 3 } => {
+    if (x < 0 || x >= w || y < 0 || y >= h) return { kind: 0, waterTier: 0 };
     const idx = y * w + x;
+    const fg = world.fg[idx];
     const ft = fluidType[idx];
     const fl = fluidLevel[idx];
-    let resolved: 0 | 1 | 2 = 0;
-    if ((ft === 1 || ft === 2) && fl > 0) {
-      resolved = ft as 1 | 2;
-    } else if (world.fg[idx] === ITEM_IDS.WATER_SOURCE) {
-      resolved = 1;
-    } else if (world.fg[idx] === ITEM_IDS.ACID_SOURCE) {
-      resolved = 2;
+    if (fg === ITEM_IDS.DARKDEPTH_WATER || (ft === 4 && fl > 0)) {
+      return { kind: 1, waterTier: 3 };
     }
-    if (expectedType && resolved !== expectedType) return 0;
-    return resolved;
+    if (fg === ITEM_IDS.OCEAN_WATER || (ft === 3 && fl > 0)) {
+      return { kind: 1, waterTier: 2 };
+    }
+    if (fg === ITEM_IDS.WATER_SOURCE || (ft === 1 && fl > 0)) {
+      return { kind: 1, waterTier: 1 };
+    }
+    if (fg === ITEM_IDS.ACID_SOURCE || (ft === 2 && fl > 0)) {
+      return { kind: 2, waterTier: 0 };
+    }
+    return { kind: 0, waterTier: 0 };
   };
 
-  const targetFluid = isTileLiquid(tx, ty);
-  if (targetFluid === 0) {
+  const target = classifyTile(tx, ty);
+  if (target.kind === 0) {
     return { isWaterSurface: false, fluidType: 0, waterColumnTiles: 0, poolDepth: 0, connectedArea: 0 };
   }
 
   // Surface check: tile directly above must not be liquid and must not be a solid blocking tile
-  const aboveLiquid = ty > 0 ? isTileLiquid(tx, ty - 1, targetFluid) : 0;
+  const above = ty > 0 ? classifyTile(tx, ty - 1) : { kind: 0 as const, waterTier: 0 as const };
   const aboveFgId = ty > 0 ? world.fg[(ty - 1) * w + tx] : 0;
   const aboveSolid = aboveFgId !== 0 && getItemDef(aboveFgId)?.collision === 'solid';
-  const isSurface = aboveLiquid === 0 && !aboveSolid;
+  const isSurface = above.kind === 0 && !aboveSolid;
 
-  // Count contiguous water column downward starting at (tx, ty): 1 tile = Depth 1, 2 = Depth 2, ...
-  let columnTiles = 0;
-  for (let cy = ty; cy < h; cy++) {
-    if (isTileLiquid(tx, cy, targetFluid) === targetFluid) {
-      columnTiles += 1;
-    } else {
-      break;
-    }
-  }
-
-  // Bounded BFS for connected liquid area (modulates bite_wait_rate)
+  // Bounded BFS for connected liquid area of the same water tier
   const startIdx = ty * w + tx;
   const visited = new Set<number>([startIdx]);
   const queue: Array<[number, number]> = [[tx, ty]];
@@ -1209,31 +1293,33 @@ export function measureWaterColumnDepth(
       if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
       const nIdx = ny * w + nx;
       if (visited.has(nIdx)) continue;
-      if (isTileLiquid(nx, ny, targetFluid) === targetFluid) {
+      const nCell = classifyTile(nx, ny);
+      if (nCell.kind === target.kind && (target.kind === 2 || nCell.waterTier === target.waterTier)) {
         visited.add(nIdx);
         queue.push([nx, ny]);
       }
     }
   }
 
-  const poolDepth = Math.max(1, Math.min(6, columnTiles));
+  const poolDepth = target.kind === 1 ? target.waterTier : 1;
   return {
     isWaterSurface: isSurface,
-    fluidType: targetFluid,
-    waterColumnTiles: columnTiles,
+    fluidType: target.kind,
+    waterColumnTiles: poolDepth,
     poolDepth,
     connectedArea: visited.size,
   };
 }
 
 /**
- * Auto-calculates floater depth: checks water pool depth and clamps to the rod's maximum reach.
- * A lower-tier rod can still cast into deeper water, stopping automatically at its rod limit.
+ * Resolves the active water tier for a cast.
+ * Higher-tier rods can fish in lower-tier water (`rodMaxDepth >= waterTier`),
+ * and the catch pool is always determined by the water block type (`waterTier`).
  */
 export function computeAutoFloaterDepth(waterColumnTiles: number, rodMaxDepth: number): number {
-  const poolDepth = Math.max(1, Math.min(6, Math.floor(waterColumnTiles)));
-  const rodCap = Math.max(1, Math.min(6, Math.floor(rodMaxDepth)));
-  return Math.min(poolDepth, rodCap);
+  const waterTier = Math.max(1, Math.min(3, Math.floor(waterColumnTiles || 1)));
+  const rodCap = Math.max(1, Math.min(3, Math.floor(rodMaxDepth || 1)));
+  return Math.min(waterTier, rodCap);
 }
 
 /**
@@ -2626,3 +2712,114 @@ export class FishingMinigameController {
     this.lastEvent = event;
   }
 }
+
+// ============================================================================
+// 8. FISHER SCORE (Fp) LEADERBOARD ENGINE
+//    Pure calculation: Rarity Base x Water Depth Modifier x Fish Size Modifier
+// ============================================================================
+
+export type FishingScoreRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+export type FishingWaterDepthTier = 1 | 2 | 3;
+
+/** Baseline Fisher Score (Fp) per caught fish rarity at Depth 1 (Shallow) and default size */
+export const FISHING_SCORE_RARITY_BASE_FP: Readonly<Record<FishingScoreRarity, number>> = {
+  common: 0.2,
+  uncommon: 0.35,
+  rare: 0.6,
+  epic: 0.85,
+  legendary: 1.25,
+};
+
+/** Water Depth base modifiers: Depth 1 = 1.00x, Depth 2 = +10% (1.10x), Depth 3 = +25% (1.25x) */
+export const FISHING_SCORE_DEPTH_MULTIPLIERS: Readonly<Record<FishingWaterDepthTier, number>> = {
+  1: 1.0,
+  2: 1.1,
+  3: 1.25,
+};
+
+/** Caught Fish Size modifiers: Tiny/Small/Medium = 1.00x, Large = +10% (1.10x), Huge = +25% (1.25x) */
+export const FISHING_SCORE_SIZE_MULTIPLIERS: Readonly<Record<FishSizeTier, number>> = {
+  tiny: 1.0,
+  small: 1.0,
+  medium: 1.0,
+  large: 1.1,
+  huge: 1.25,
+};
+
+export interface FishingLeaderboardRecord {
+  uid: string;
+  playerName: string;
+  fishingScore: number;
+  fishCaught: number;
+  updatedAt?: number;
+}
+
+export function normalizeFishingWaterDepthTier(depth?: number | null): FishingWaterDepthTier {
+  const n = Math.round(Number(depth) || 1);
+  if (n >= 3) return 3;
+  if (n === 2) return 2;
+  return 1;
+}
+
+export function roundFishingScoreFp(value: number): number {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.round(n * 1000) / 1000;
+}
+
+/**
+ * Calculates exact Fisher Score (Fp) earned for a single successfully caught fish.
+ * Formula: rarityBase * depthMultiplier * sizeMultiplier, rounded cleanly to 3 decimals.
+ */
+export function calculateFishingScoreFp(
+  rarity?: string | null,
+  waterDepthTier?: number | null,
+  sizeTier?: FishSizeTier | null
+): number {
+  const safeRarity: FishingScoreRarity =
+    rarity === 'uncommon' || rarity === 'rare' || rarity === 'epic' || rarity === 'legendary'
+      ? rarity
+      : 'common';
+  const safeDepth = normalizeFishingWaterDepthTier(waterDepthTier);
+  const safeSize: FishSizeTier =
+    sizeTier === 'tiny' ||
+    sizeTier === 'small' ||
+    sizeTier === 'medium' ||
+    sizeTier === 'large' ||
+    sizeTier === 'huge'
+      ? sizeTier
+      : 'medium';
+
+  const base = FISHING_SCORE_RARITY_BASE_FP[safeRarity];
+  const depthMult = FISHING_SCORE_DEPTH_MULTIPLIERS[safeDepth];
+  const sizeMult = FISHING_SCORE_SIZE_MULTIPLIERS[safeSize];
+  return roundFishingScoreFp(base * depthMult * sizeMult);
+}
+
+/** Safely accumulates Fisher Score (Fp) without floating-point drift. */
+export function addFishingScoreFp(currentScore: number | undefined | null, deltaFp: number): number {
+  const cur = Number.isFinite(Number(currentScore)) ? Math.max(0, Number(currentScore)) : 0;
+  const delta = Number.isFinite(Number(deltaFp)) ? Math.max(0, Number(deltaFp)) : 0;
+  return roundFishingScoreFp(cur + delta);
+}
+
+/** Formats a numeric Fisher Score cleanly for tabular alignment (2 to 3 decimal places). */
+export function formatFishingScoreNumber(score: number | undefined | null): string {
+  const safe = roundFishingScoreFp(Number(score) || 0);
+  return safe.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 3,
+  });
+}
+
+/** Ranks leaderboard entries highest-to-lowest by Fishing Score, then fishCaught, then name. */
+export function sortFishingLeaderboardEntries<T extends FishingLeaderboardRecord>(entries: T[]): T[] {
+  return [...entries].sort((a, b) => {
+    const scoreDiff = roundFishingScoreFp(b.fishingScore) - roundFishingScoreFp(a.fishingScore);
+    if (Math.abs(scoreDiff) > 0.0001) return scoreDiff;
+    const countDiff = (b.fishCaught || 0) - (a.fishCaught || 0);
+    if (countDiff !== 0) return countDiff;
+    return a.playerName.localeCompare(b.playerName);
+  });
+}
+

@@ -30,6 +30,7 @@ export interface AdminTextureStudioProps {
   onSaveConfig: (cfg: GameConfig) => void;
   initialItemId?: number | null;
   orientation?: DeviceOrientation;
+  embedded?: boolean;
   onBackToMenu: () => void;
   onClose: () => void;
 }
@@ -312,6 +313,7 @@ export const AdminTextureStudio: React.FC<AdminTextureStudioProps> = ({
   onSaveConfig,
   initialItemId = null,
   orientation = 'landscape',
+  embedded = false,
   onBackToMenu,
   onClose,
 }) => {
@@ -898,15 +900,17 @@ export const AdminTextureStudio: React.FC<AdminTextureStudioProps> = ({
       {/* Single Clean Window Header */}
       <div className="px-3 py-2 bg-[#0e1c36]/95 border-b border-[#2c537e] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <button
-            type="button"
-            data-testid="texture-studio-back-btn"
-            onClick={onBackToMenu}
-            className="px-2 py-1 rounded-[6px] alteria-type-control text-[11px] uppercase bg-[#132548] text-[#7dd3fc] border border-[#38bdf8]/45 hover:bg-[#1a3360] flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <ArrowLeft size={12} />
-            Tools Hub
-          </button>
+          {!embedded && (
+            <button
+              type="button"
+              data-testid="texture-studio-back-btn"
+              onClick={onBackToMenu}
+              className="px-2 py-1 rounded-[6px] alteria-type-control text-[11px] uppercase bg-[#132548] text-[#7dd3fc] border border-[#38bdf8]/45 hover:bg-[#1a3360] flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <ArrowLeft size={12} />
+              Tools Hub
+            </button>
+          )}
           <Sparkles size={15} className="text-[#f5b942] shrink-0" />
           <span className="alteria-type-heading text-xs uppercase text-[#ecf6ff] truncate">
             Texture Studio
@@ -942,12 +946,14 @@ export const AdminTextureStudio: React.FC<AdminTextureStudioProps> = ({
             onChange={handleImportPack}
             className="hidden"
           />
-          <WindowCloseButton
-            size="sm"
-            testId="texture-studio-close-btn"
-            ariaLabel="Close Texture Studio"
-            onClick={onClose}
-          />
+          {!embedded && (
+            <WindowCloseButton
+              size="sm"
+              testId="texture-studio-close-btn"
+              ariaLabel="Close Texture Studio"
+              onClick={onClose}
+            />
+          )}
         </div>
       </div>
 

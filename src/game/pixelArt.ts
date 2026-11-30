@@ -74,6 +74,7 @@ export interface EquippedWearables {
   hand?: number;
   legs?: number;
   feet?: number;
+  aura?: number;
   bait?: number;
 }
 
@@ -133,8 +134,8 @@ function drawTile48(itemId: number): HTMLCanvasElement {
       return c;
     }
   }
-  // Dedicated 32-bit pixel art renderers for 12 Baits/Lures (240..251) & 20 Fish Species (260..279)
-  if ((itemId >= 240 && itemId <= 251) || (itemId >= 260 && itemId <= 279)) {
+  // Dedicated 32-bit pixel art renderers for 12 Baits/Lures (240..251) & 27 Fish Species (260..286)
+  if ((itemId >= 240 && itemId <= 251) || (itemId >= 260 && itemId <= 286)) {
     if (drawFishingItem32(ctx, itemId, def, TILE_PX, TILE_PX)) {
       return c;
     }
@@ -176,7 +177,7 @@ export function getDefaultTileSprite(itemId: number): HTMLCanvasElement {
       }
     }
 
-    if ((itemId >= 240 && itemId <= 251) || (itemId >= 260 && itemId <= 279)) {
+    if ((itemId >= 240 && itemId <= 251) || (itemId >= 260 && itemId <= 286)) {
       const tex32 = getFishingItemTexture32(itemId, CATALOG[itemId]);
       if (tex32) {
         const scaled = document.createElement('canvas');
@@ -501,7 +502,7 @@ export function getPlayerSprite(
   shirtColor = '#3f8fd9',
   equipped?: EquippedWearables
 ): HTMLCanvasElement {
-  const eqKey = `${equipped?.head ?? 0}_${equipped?.face ?? 0}_${equipped?.back ?? 0}`;
+  const eqKey = `${equipped?.head ?? 0}_${equipped?.face ?? 0}_${equipped?.torso ?? 0}_${equipped?.back ?? 0}_${equipped?.legs ?? 0}_${equipped?.feet ?? 0}_${equipped?.aura ?? 0}`;
   const key = `px4:${pose}:${facing}:${shirtColor}:${eqKey}`;
   const cached = playerFrames.get(key);
   if (cached) return cached;
@@ -777,7 +778,8 @@ let entrancePortalFrameSpriteCache: HTMLCanvasElement | null = null;
 
 /**
  * Renders the dedicated 1×2 tile (60×120px = 30×60 2px texels) Entrance Portal archway frame.
- * Interior cavity [5..24, 9..55] stays transparent so engine.ts draws the live swirling portal vortex behind players!
+ * Backgroundless tapered silhouette (transparent upper/outer corners and hollow arched interior aperture)
+ * so the animated swirling vortex renders cleanly inside the sculpted stone-and-aether frame.
  */
 export function getEntrancePortalFrameSprite(): HTMLCanvasElement {
   if (entrancePortalFrameSpriteCache) return entrancePortalFrameSpriteCache;
@@ -791,79 +793,92 @@ export function getEntrancePortalFrameSprite(): HTMLCanvasElement {
   };
 
   const out = '#090e17';
-  const stoneDeep = '#3b4252';
-  const stoneMid = '#586278';
-  const stoneLit = '#8894ad';
-  const trimGold = '#eab308';
+  const stoneDeep = '#2c3446';
+  const stoneMid = '#4c5770';
+  const stoneLit = '#8593b0';
+  const stoneHigh = '#bac6de';
+  const trimGold = '#f59e0b';
   const trimHighlight = '#fef08a';
   const runeGlow = '#38bdf8';
   const runeCore = '#e0f2fe';
 
-  // Stepped Arch Crown Keystone (gy = 0..10)
-  b(7, 0, out, 16, 4);
-  b(8, 1, stoneMid, 14, 3);
-  b(9, 1, stoneLit, 12, 1);
+  // Floating Tapered Arch Crest (outer corners gy=0..8 remain completely transparent / backgroundless)
+  b(11, 0, out, 8, 3);
+  b(12, 1, stoneLit, 6, 2);
+  b(13, 1, stoneHigh, 4, 1);
 
-  b(4, 3, out, 22, 6);
-  b(5, 4, stoneMid, 20, 4);
-  b(6, 4, stoneLit, 18, 1);
+  b(7, 2, out, 16, 4);
+  b(8, 3, stoneMid, 14, 3);
+  b(9, 3, stoneLit, 12, 1);
 
-  // Sculpted Arch Rim Brackets
-  b(2, 6, out, 26, 6);
-  b(3, 7, stoneMid, 24, 4);
-  b(4, 7, stoneLit, 22, 1);
+  b(4, 5, out, 22, 5);
+  b(5, 6, stoneMid, 20, 3);
+  b(6, 6, stoneLit, 18, 1);
 
-  // Carve hollow interior portal cavity for the upper rounded archway (leaving stone arch shoulder corners)
-  ctx.clearRect(10, 20, 40, 88);
-  b(5, 9, out, 20, 2);
-  b(6, 9, trimGold, 18, 1);
-  b(8, 10, stoneDeep, 14, 1);
+  b(2, 9, out, 26, 6);
+  b(3, 10, stoneMid, 24, 4);
+  b(4, 10, stoneLit, 22, 1);
 
-  // Ornate Keystone Emblem at Arch Crown Center (gx = 12..17, gy = 2..7)
-  b(12, 2, out, 6, 6);
-  b(13, 3, trimGold, 4, 4);
+  // Carve sculpted hollow arched aperture (oval/pointed vault opening) so interior is 100% transparent
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.beginPath();
+  ctx.moveTo(12, 110);
+  ctx.lineTo(12, 34);
+  ctx.ellipse(30, 34, 18, 16, 0, Math.PI, 0, false);
+  ctx.lineTo(48, 110);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Left & Right Tapered Stone Columns with recessed runic channels (transparent outer flanks at top & waist)
+  for (const side of [-1, 1] as const) {
+    const xBase = side === -1 ? 1 : 23;
+    // Outer column shaft (gx = 1..5 or 23..27 — leaving 1 texel air margin on sides for crisp backgroundless silhouette)
+    b(xBase, 14, out, 6, 41);
+    b(xBase + 1, 15, stoneMid, 4, 39);
+    b(side === -1 ? xBase + 1 : xBase + 4, 15, side === -1 ? stoneLit : stoneDeep, 1, 39);
+    b(side === -1 ? xBase + 4 : xBase + 1, 15, side === -1 ? stoneDeep : stoneLit, 1, 39);
+
+    // Inner gilded arch trim rail
+    b(side === -1 ? 5 : 24, 14, trimGold, 1, 41);
+    b(side === -1 ? 5 : 24, 16, trimHighlight, 1, 8);
+
+    // Carved block seams + glowing Aether conduit runes
+    for (let ry = 19; ry <= 48; ry += 7) {
+      b(xBase + 1, ry, stoneDeep, 4, 1);
+      b(xBase + 2, ry + 2, runeGlow, 2, 2);
+      b(xBase + 2, ry + 2, runeCore, 1, 1);
+    }
+  }
+
+  // Stepped Gold Arch Inner Rim Highlights along curved vault shoulders
+  b(6, 12, trimGold, 2, 3);
+  b(8, 10, trimGold, 3, 2);
+  b(11, 9, trimGold, 8, 1);
+  b(19, 10, trimGold, 3, 2);
+  b(22, 12, trimGold, 2, 3);
+  b(12, 9, trimHighlight, 6, 1);
+
+  // Crown Keystone Diamond Emblem (gx = 12..17, gy = 2..8)
+  b(12, 2, out, 6, 7);
+  b(13, 3, trimGold, 4, 5);
   b(13, 3, trimHighlight, 2, 1);
-  b(14, 4, runeGlow, 2, 2);
+  b(14, 4, runeGlow, 2, 3);
   b(14, 4, runeCore, 1, 1);
 
-  // Left Stone Pillar (gx = 0..5, gy = 10..56)
-  b(0, 10, out, 6, 46);
-  b(1, 11, stoneMid, 4, 44);
-  b(1, 11, stoneLit, 1, 44);
-  b(4, 11, stoneDeep, 1, 44);
-  // Carved horizontal stone block seams & glowing Aether runes on left pillar
-  for (let ry = 15; ry <= 48; ry += 8) {
-    b(1, ry, stoneDeep, 4, 1);
-    b(2, ry + 3, runeGlow, 2, 2);
-    b(2, ry + 3, runeCore, 1, 1);
-  }
-  b(5, 11, trimGold, 1, 44);
+  // Side Pillar Finial Flanges (decorative stepped brackets at waist)
+  b(0, 29, out, 2, 7);
+  b(1, 30, stoneLit, 1, 5);
+  b(28, 29, out, 2, 7);
+  b(28, 30, stoneLit, 1, 5);
 
-  // Right Stone Pillar (gx = 24..29, gy = 10..56)
-  b(24, 10, out, 6, 46);
-  b(25, 11, stoneMid, 4, 44);
-  b(25, 11, stoneLit, 1, 44);
-  b(28, 11, stoneDeep, 1, 44);
-  for (let ry = 15; ry <= 48; ry += 8) {
-    b(25, ry, stoneDeep, 4, 1);
-    b(26, ry + 3, runeGlow, 2, 2);
-    b(26, ry + 3, runeCore, 1, 1);
-  }
-  b(24, 11, trimGold, 1, 44);
-
-  // Carved Corner Arch Voussoirs inside top opening corners
-  b(6, 11, out, 3, 4);
-  b(6, 11, stoneMid, 2, 3);
-  b(6, 11, trimGold, 1, 2);
-  b(21, 11, out, 3, 4);
-  b(22, 11, stoneMid, 2, 3);
-  b(23, 11, trimGold, 1, 2);
-
-  // Grounded Portal Threshold Step & Runic Sill Plinth (gy = 55..59, flush with floor)
-  b(0, 55, out, 30, 5);
-  b(1, 56, stoneMid, 28, 3);
-  b(1, 56, stoneLit, 28, 1);
-  b(5, 56, trimGold, 20, 1);
+  // Grounded Portal Threshold Step & Runic Pedestal Plinth (gy = 54..59, flush with floor)
+  b(0, 54, out, 30, 6);
+  b(1, 55, stoneMid, 28, 4);
+  b(1, 55, stoneLit, 28, 1);
+  b(3, 56, trimGold, 24, 1);
+  b(8, 57, stoneDeep, 14, 2);
   b(10, 57, runeGlow, 10, 1);
   b(13, 57, runeCore, 4, 1);
   b(0, 59, out, 30, 1);
@@ -871,5 +886,198 @@ export function getEntrancePortalFrameSprite(): HTMLCanvasElement {
   entrancePortalFrameSpriteCache = c;
   return c;
 }
+
+let riftTerminalSpriteCache: HTMLCanvasElement | null = null;
+
+/**
+ * Renders the 3×3 tile (180×180px) Rift Gate Terminal NPC sprite:
+ * A backgroundless hollow monumental portal ring/frame resting on a stepped obsidian-and-alloy pedestal,
+ * with a circular keyslot mechanism and illuminated holographic display terminal centered in front of it.
+ */
+export function getRiftTerminalSprite(): HTMLCanvasElement {
+  if (riftTerminalSpriteCache) return riftTerminalSpriteCache;
+  const size = TILE_PX * 3; // 180×180px
+  const [c, ctx] = makeCanvas(size, size);
+
+  const cx = size / 2; // 90
+  const ringCy = 76;
+
+  // 1. Stepped Monumental Pedestal Base (y = 140..178, flush with ground)
+  ctx.fillStyle = '#090d16';
+  ctx.fillRect(10, 162, 160, 18);
+  ctx.fillStyle = '#283247';
+  ctx.fillRect(13, 164, 154, 13);
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(13, 164, 154, 3);
+
+  ctx.fillStyle = '#090d16';
+  ctx.fillRect(22, 146, 136, 18);
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(25, 148, 130, 14);
+  ctx.fillStyle = '#64748b';
+  ctx.fillRect(25, 148, 130, 3);
+  // Pedestal cyan energy channel
+  ctx.fillStyle = '#0ea5e9';
+  ctx.fillRect(34, 155, 112, 3);
+  ctx.fillStyle = '#bae6fd';
+  ctx.fillRect(46, 156, 88, 1);
+
+  // Upper pedestal plinth supporting portal legs
+  ctx.fillStyle = '#090d16';
+  ctx.fillRect(34, 134, 112, 14);
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(37, 136, 106, 10);
+  ctx.fillStyle = '#f59e0b';
+  ctx.fillRect(40, 138, 100, 2);
+
+  // 2. Hollow Monumental Portal Arch Frame (outer radius ~64, inner hollow cavity radius ~44)
+  // Draw solid outer ring then punch out hollow interior with destination-out so sky/background shows through!
+  const archCanvas = document.createElement('canvas');
+  archCanvas.width = size;
+  archCanvas.height = size;
+  const actx = archCanvas.getContext('2d')!;
+
+  // Outer silhouette shadow/outline
+  actx.fillStyle = '#090d16';
+  actx.beginPath();
+  actx.arc(cx, ringCy, 66, Math.PI * 0.88, Math.PI * 2.12, false);
+  actx.lineTo(150, 136);
+  actx.lineTo(30, 136);
+  actx.closePath();
+  actx.fill();
+
+  // Main forged alloy & basalt frame body
+  actx.fillStyle = '#3b4760';
+  actx.beginPath();
+  actx.arc(cx, ringCy, 62, Math.PI * 0.88, Math.PI * 2.12, false);
+  actx.lineTo(146, 134);
+  actx.lineTo(34, 134);
+  actx.closePath();
+  actx.fill();
+
+  // Beveled top rim highlight
+  actx.strokeStyle = '#94a3b8';
+  actx.lineWidth = 4;
+  actx.beginPath();
+  actx.arc(cx, ringCy, 59, Math.PI * 1.05, Math.PI * 1.95, false);
+  actx.stroke();
+
+  // Inner metallic bezel ring
+  actx.strokeStyle = '#1e293b';
+  actx.lineWidth = 7;
+  actx.beginPath();
+  actx.arc(cx, ringCy, 48, 0, Math.PI * 2);
+  actx.stroke();
+
+  actx.strokeStyle = '#38bdf8';
+  actx.lineWidth = 2.5;
+  actx.beginPath();
+  actx.arc(cx, ringCy, 46, Math.PI * 0.85, Math.PI * 2.15, false);
+  actx.stroke();
+
+  // 8 Engraved Rift Chevron Nodes around the outer arch
+  for (let i = 0; i < 9; i++) {
+    const angle = Math.PI * 0.92 + (i / 8) * Math.PI * 1.16;
+    const nx = cx + Math.cos(angle) * 55;
+    const ny = ringCy + Math.sin(angle) * 55;
+    actx.fillStyle = '#090d16';
+    actx.fillRect(Math.round(nx - 4), Math.round(ny - 4), 8, 8);
+    actx.fillStyle = i % 2 === 0 ? '#c084fc' : '#38bdf8';
+    actx.fillRect(Math.round(nx - 2), Math.round(ny - 2), 4, 4);
+    actx.fillStyle = '#f0f9ff';
+    actx.fillRect(Math.round(nx - 1), Math.round(ny - 1), 2, 2);
+  }
+
+  // Crown Keystone Spire at top of arch
+  actx.fillStyle = '#090d16';
+  actx.fillRect(cx - 14, 4, 28, 22);
+  actx.fillStyle = '#f59e0b';
+  actx.fillRect(cx - 11, 7, 22, 16);
+  actx.fillStyle = '#fef08a';
+  actx.fillRect(cx - 9, 8, 18, 3);
+  actx.fillStyle = '#7c3aed';
+  actx.fillRect(cx - 5, 11, 10, 8);
+  actx.fillStyle = '#e0f2fe';
+  actx.fillRect(cx - 2, 13, 4, 4);
+
+  // Punch out the HOLLOW portal aperture so it stays completely transparent / backgroundless
+  actx.save();
+  actx.globalCompositeOperation = 'destination-out';
+  actx.beginPath();
+  actx.arc(cx, ringCy, 43, Math.PI * 0.88, Math.PI * 2.12, false);
+  actx.lineTo(130, 136);
+  actx.lineTo(50, 136);
+  actx.closePath();
+  actx.fill();
+  actx.restore();
+
+  ctx.drawImage(archCanvas, 0, 0);
+
+  // 3. Forefront Console Stand — Circular Keyslot + Display Terminal centered in front of the hollow frame (y = 104..166)
+  // Console support column
+  ctx.fillStyle = '#090d16';
+  ctx.fillRect(cx - 24, 116, 48, 52);
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(cx - 21, 119, 42, 46);
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(cx - 19, 121, 38, 4);
+
+  // Angled Display Terminal Screen on upper front face (cx-18..cx+18, y=102..126)
+  ctx.fillStyle = '#090d16';
+  ctx.fillRect(cx - 26, 98, 52, 28);
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(cx - 24, 100, 48, 24);
+  ctx.fillStyle = '#071426';
+  ctx.fillRect(cx - 21, 103, 42, 18);
+  // Crisp miniature terminal telemetry bars
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(cx - 18, 106, 16, 2);
+  ctx.fillStyle = '#c084fc';
+  ctx.fillRect(cx - 18, 110, 24, 2);
+  ctx.fillStyle = '#34d399';
+  ctx.fillRect(cx - 18, 114, 12, 2);
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillRect(cx + 8, 106, 10, 10);
+  ctx.fillStyle = '#090d16';
+  ctx.fillRect(cx + 11, 109, 4, 4);
+
+  // Prominent Circular Keyslot Medallion in front of pedestal (centered at cx, 144)
+  const slotCy = 144;
+  ctx.fillStyle = '#090d16';
+  ctx.beginPath();
+  ctx.arc(cx, slotCy, 16, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#f59e0b';
+  ctx.beginPath();
+  ctx.arc(cx, slotCy, 13.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#fef08a';
+  ctx.beginPath();
+  ctx.arc(cx, slotCy, 12, Math.PI * 1.1, Math.PI * 1.85);
+  ctx.strokeStyle = '#fef08a';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Inner dark circular lock recess
+  ctx.fillStyle = '#090d16';
+  ctx.beginPath();
+  ctx.arc(cx, slotCy, 9.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Glowing cyan keyhole aperture silhouette
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath();
+  ctx.arc(cx, slotCy - 2, 3.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillRect(cx - 2, slotCy - 1, 4, 7);
+  ctx.fillStyle = '#e0f2fe';
+  ctx.fillRect(cx - 1, slotCy - 3, 2, 2);
+
+  riftTerminalSpriteCache = c;
+  return c;
+}
+
 
 

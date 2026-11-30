@@ -28,10 +28,10 @@ import {
   preloadEnhancedGeneratorSprites,
 } from './generatorSprites.ts';
 import { COSMIC_CANVAS_FONTS } from './uiTheme.ts';
+import { drawPlantedCropStage } from './cropArt.ts';
 import {
   ATM_MIN_INTERVAL_MS,
   CATALOG,
-  getEffectiveMatteragenIntervalMs,
   getItemDef,
   isCropSeed,
   isShifterOrbItem,
@@ -61,9 +61,9 @@ import { createPlayerBody, stepPlayerPhysics, type PlayerBody } from './physics.
 import {
   CRACK_STAGE_COUNT,
   getCrackOverlay,
-  getEntrancePortalFrameSprite,
   getMarketStandSprite,
   getPixobyteDigichangeSprite,
+  getRiftTerminalSprite,
   getTileSprite,
   type EquippedWearables,
 } from './pixelArt.ts';
@@ -87,6 +87,7 @@ import {
   getMarketStandAt,
   getPixobyteDigichangeAt,
   getPlantGrowthState,
+  getRiftTerminalAt,
   hasEditPermission,
   inBoundsWorld,
   isDoorBlock,
@@ -111,6 +112,7 @@ import {
   type BfgCollectorRecord,
   type FurnaceRecord,
   type MatteragenRecord,
+  type OreCrusherRecord,
   type PlantedTree,
   type SeedPotRecord,
   type VaultboxRecord,
@@ -127,6 +129,35 @@ import { TerrainChunkCache } from './engineChunkCache.ts';
 import { sharedTileAtlas } from './tileAtlas.ts';
 import { compactActiveList, ObjectPool } from './enginePool.ts';
 import { renderWorldInteractionOverlay, type BrushTrailEntry } from './engineOverlay.ts';
+import {
+  drawApocalypticAsteroidRainBackdrop,
+  drawDeepSpaceStationBackdrop,
+  drawEventHorizonBackdrop,
+  drawNexusHyperspaceBackdrop,
+  drawTitleStarryNightBackdrop,
+} from './engineBackdrops.ts';
+import {
+  drawAtmProgressPopup,
+  drawEntrancePortalEntity,
+  drawGeneratorProgressPopup,
+  drawPlayerAnnouncements,
+  drawPlayerSpeechCloud,
+  drawPlayerTypingIndicator,
+  drawSeedProgressPopup,
+  getNameplateCanvas,
+  getPlayerTitleCanvas,
+  getSignBannerCanvas,
+  type PlayerTitleCacheEntry,
+} from './engineDecor.ts';
+import {
+  blocksJoystickBreakRay,
+  buildTileRegistryContext,
+  detectRegistrySmartContext,
+  isRegistrySpecialBlock,
+  shouldInspectOnBlockedBreak,
+  shouldSmartInteractOnTap,
+  type SmartContextAction,
+} from './tileRegistry.ts';
 
 type ParticleShape = 'shard' | 'spark' | 'ring' | 'dust' | 'plus';
 
@@ -187,9 +218,11 @@ export interface TileInspectInfo {
   shareLock?: ShareLockRecord | null;
   isLandlord?: boolean;
   isGreensVendor?: boolean;
+  isRiftTerminal?: boolean;
   isWorldCore?: boolean;
   vendingMachine?: VendingMachineRecord | null;
   furnace?: FurnaceRecord | null;
+  oreCrusher?: OreCrusherRecord | null;
   bfgCollector?: BfgCollectorRecord | null;
   isExchangeTerminal?: boolean;
   isPixobyteDigichange?: boolean;
@@ -212,14 +245,7 @@ export interface TileInspectInfo {
   doorLink?: DoorLinkRecord | null;
 }
 
-export interface SmartContextAction {
-  tx: number;
-  ty: number;
-  label: string;
-  verb: string;
-  tone: 'cyan' | 'emerald' | 'gold';
-  actionKind: 'inspect' | 'door' | 'portal' | 'harvest' | 'wrench';
-}
+export type { SmartContextAction };
 
 export interface EngineCallbacks {
   onMoveSync?: (state: {
@@ -235,7 +261,7 @@ export interface EngineCallbacks {
   onPunchTile?: (tx: number, ty: number, toolItemId?: number, adminEdit?: boolean) => void;
   onPlaceTile?: (tx: number, ty: number, itemId: number, adminEdit?: boolean) => void;
   onPlowTile?: (tx: number, ty: number, adminEdit?: boolean) => void;
-  onPickupDrop?: (dropId: string) => void;
+  onPickupDrop?: (dropId: string, x?: number, y?: number) => void;
   onInspectTile?: (info: TileInspectInfo | null) => void;
   onCoordsChange?: (tx: number, ty: number) => void;
   onCastFishing?: (tx: number, ty: number, rodItemId: number, baitItemId: number) => void;
@@ -374,6 +400,7 @@ export class BlockgroveEngine {
   private lastFrameMs = 0;
   private callbacks: EngineCallbacks;
   private nameplateCache = new Map<string, HTMLCanvasElement>();
+  private playerTitleCache = new Map<string, PlayerTitleCacheEntry>();
   private wrenchIconTargets: Array<{ playerId: string; x: number; y: number; w: number; h: number }> = [];
   private digibitsCoinImg: HTMLImageElement | null = null;
   private lastTeleportAt = 0;
@@ -650,25 +677,10 @@ export class BlockgroveEngine {
       return 'interact';
     }
     if (inBoundsWorld(this.world, tx, ty)) {
-      const idx = tileIndexIn(this.world, tx, ty);
-      const fgId = this.world.fg[idx];
-      const bgId = this.world.bg[idx];
-      const hasDoor = isDoorBlock(fgId) || isDoorBlock(bgId);
-      const hasFurnace = fgId === ITEM_IDS.STONE_FURNACE || bgId === ITEM_IDS.STONE_FURNACE;
-      const targetEngine =
-        fgId >= ITEM_IDS.MATTERAGEN_BOTANICAL && fgId <= ITEM_IDS.MATTERAGEN_COSMIC
-          ? this.world.matteragenEngines?.[`${tx},${ty}`]
-          : undefined;
       const isBreakTool = activeItemId === ITEM_IDS.FIST || def?.toolKind === 'pickaxe';
       if (!(this.adminWorldEdit && isBreakTool)) {
-        if (
-          (Boolean(getEntrancePortalAt(this.world, tx, ty)) && this.world.name !== 'NEXUS' && activeItemId === ITEM_IDS.FIST) ||
-          (hasDoor && (this.world.name === 'NEXUS' || (Boolean(this.world.doorLinks?.[`${tx},${ty}`]) && activeItemId === ITEM_IDS.FIST))) ||
-          Boolean(targetEngine?.isReady) ||
-          fgId === ITEM_IDS.WORLD_CORE ||
-          hasFurnace ||
-          Boolean(getMarketStandAt(this.world, tx, ty))
-        ) {
+        const regCtx = buildTileRegistryContext(this.world, tx, ty, activeItemId);
+        if (shouldSmartInteractOnTap(regCtx)) {
           return 'interact';
         }
       }
@@ -1097,6 +1109,7 @@ export class BlockgroveEngine {
     ty: number;
     waterDepth: number;
     effectiveDepth: number;
+    canCastWithRod: boolean;
   }> {
     const rodId = this.getActiveWornFishingRodId();
     if (!rodId || this.localFishingPhase !== 'IDLE_READY') return [];
@@ -1104,7 +1117,13 @@ export class BlockgroveEngine {
     const rodMaxDepth = rodProfile?.maxDepth ?? 1;
     const anchorTx = Math.floor((this.body.x + PLAYER_WIDTH * 0.5) / TILE_SIZE);
     const anchorTy = Math.floor((this.body.y + PLAYER_HEIGHT - 1) / TILE_SIZE);
-    const targets: Array<{ tx: number; ty: number; waterDepth: number; effectiveDepth: number }> = [];
+    const targets: Array<{
+      tx: number;
+      ty: number;
+      waterDepth: number;
+      effectiveDepth: number;
+      canCastWithRod: boolean;
+    }> = [];
 
     for (let dy = -FISHING_CAST_MAX_RANGE_TILES; dy <= FISHING_CAST_MAX_RANGE_TILES; dy++) {
       for (let dx = -FISHING_CAST_MAX_RANGE_TILES; dx <= FISHING_CAST_MAX_RANGE_TILES; dx++) {
@@ -1117,8 +1136,9 @@ export class BlockgroveEngine {
         targets.push({
           tx: cx,
           ty: cy,
-          waterDepth: scan.waterColumnTiles,
-          effectiveDepth: computeAutoFloaterDepth(scan.waterColumnTiles, rodMaxDepth),
+          waterDepth: scan.poolDepth,
+          effectiveDepth: scan.poolDepth,
+          canCastWithRod: rodMaxDepth >= scan.poolDepth,
         });
       }
     }
@@ -1225,9 +1245,9 @@ export class BlockgroveEngine {
 
     sharedTileAtlas.drawTile(ctx, itemId, drawX, drawY, TILE_SIZE, getTileSprite);
 
-    // Sample the clean interior strip directly adjacent to the tile's outer border
-    const borderSrc = Math.max(3, Math.round(sw * 0.085));
-    const edgePx = Math.max(3, Math.round(TILE_SIZE * 0.085));
+    // Sample the clean interior strip directly adjacent to the tile's outer 2-texel border (4px on 60x60 tiles)
+    const borderSrc = sw === 60 ? 4 : Math.max(3, Math.round(sw * 0.085));
+    const edgePx = TILE_SIZE === 60 ? 4 : Math.max(3, Math.round(TILE_SIZE * 0.085));
     const padL = connectLeft ? 0 : edgePx;
     const padR = connectRight ? 0 : edgePx;
     const padT = connectTop ? 0 : edgePx;
@@ -1442,10 +1462,13 @@ export class BlockgroveEngine {
     if (
       fgId !== ITEM_IDS.AIR &&
       fgId !== ITEM_IDS.WATER_SOURCE &&
+      fgId !== ITEM_IDS.OCEAN_WATER &&
+      fgId !== ITEM_IDS.DARKDEPTH_WATER &&
       fgId !== ITEM_IDS.ACID_SOURCE &&
       fgId !== ITEM_IDS.ENTRANCE_PORTAL &&
       fgId !== ITEM_IDS.LANDLORD_NPC &&
       fgId !== ITEM_IDS.GREENS_VENDOR_NPC &&
+      fgId !== ITEM_IDS.RIFT_TERMINAL_NPC &&
       !isEnhancedGeneratorItem(fgId)
     ) {
       const fgGroup = getTileJoinGroup(fgId, 'fg');
@@ -1465,7 +1488,7 @@ export class BlockgroveEngine {
           joinRight,
           joinBottom,
           joinLeft,
-          isHorizontalOnly && !!fgDef?.transparent
+          Boolean(fgDef?.transparent)
         );
       } else {
         sharedTileAtlas.drawTile(targetCtx, fgId, px, py, TILE_SIZE, getTileSprite);
@@ -1661,6 +1684,7 @@ export class BlockgroveEngine {
     this.world.vendingMachines = this.world.vendingMachines ?? {};
     this.world.signs = this.world.signs ?? {};
     this.world.furnaces = this.world.furnaces ?? {};
+    this.world.oreCrushers = this.world.oreCrushers ?? {};
     this.world.bfgCollectors = this.world.bfgCollectors ?? {};
     this.world.seedPots = this.world.seedPots ?? {};
     this.world.matteragenEngines = this.world.matteragenEngines ?? {};
@@ -1824,7 +1848,8 @@ export class BlockgroveEngine {
     revision?: number,
     displayBlock?: DisplayBlockRecord | null,
     guestbook?: GuestbookRecord | null,
-    fishArchive?: FishArchiveRecord | null
+    fishArchive?: FishArchiveRecord | null,
+    oreCrusher?: OreCrusherRecord | null
   ) {
     if (typeof revision === 'number' && revision > (this.world.revision ?? 0)) {
       this.world.revision = revision;
@@ -1871,6 +1896,11 @@ export class BlockgroveEngine {
     if (furnace !== undefined) {
       if (furnace) this.world.furnaces[key] = furnace;
       else delete this.world.furnaces[key];
+    }
+    this.world.oreCrushers = this.world.oreCrushers ?? {};
+    if (oreCrusher !== undefined) {
+      if (oreCrusher) this.world.oreCrushers[key] = oreCrusher;
+      else delete this.world.oreCrushers[key];
     }
     this.world.bfgCollectors = this.world.bfgCollectors ?? {};
     if (bfgCollector !== undefined) {
@@ -2036,6 +2066,23 @@ export class BlockgroveEngine {
     }
     this.drops.set(drop.id, drop);
     this.pickupAttempted.delete(drop.id);
+    this.pickupRetryAt.delete(drop.id);
+
+    // Instantaneous per-drop collection if the drop spawns directly on top of the local player
+    if (this.mode === 'playing') {
+      const wallNow = Date.now();
+      const lockedBySelf =
+        drop.droppedByPlayerId &&
+        drop.droppedByPlayerId === this.localPlayerId &&
+        drop.pickupUnlockAt &&
+        wallNow < drop.pickupUnlockAt;
+      if (!lockedBySelf && isPlayerTouchingDrop(this.body, drop)) {
+        this.pickupRetryAt.set(drop.id, performance.now() + 120);
+        const rx = Math.round(this.body.x * 10) / 10;
+        const ry = Math.round(this.body.y * 10) / 10;
+        this.callbacks.onPickupDrop?.(drop.id, rx, ry);
+      }
+    }
   }
 
   public removeDrop(dropId: string) {
@@ -2119,28 +2166,19 @@ export class BlockgroveEngine {
     if (isBreakTool) {
       // Pass 1: Prefer foreground blocks, plants, or interactables in front along the joystick ray
       for (const { tx, ty } of inFrontTiles) {
-        const idx = tileIndexIn(this.world, tx, ty);
-        const fgId = this.world.fg[idx];
-        const bgId = this.world.bg[idx];
-        const hasPlant = Boolean(this.world.plants[`${tx},${ty}`]);
-        if (fgId !== ITEM_IDS.AIR || bgId === ITEM_IDS.STONE_FURNACE || hasPlant || getMarketStandAt(this.world, tx, ty)) {
+        const regCtx = buildTileRegistryContext(this.world, tx, ty, activeItemId);
+        const hasPlant = Boolean(this.world.plants[regCtx.key]);
+        if (
+          regCtx.fgId !== ITEM_IDS.AIR ||
+          regCtx.bgId === ITEM_IDS.STONE_FURNACE ||
+          hasPlant ||
+          regCtx.stand ||
+          regCtx.riftTerminal
+        ) {
           if (canBreakTile(this.world, playerCtx, tx, ty, reach).ok) {
             return { tx, ty };
           }
-          if (
-            CATALOG[fgId]?.collision === 'solid' ||
-            Boolean(CATALOG[fgId]?.key.includes('sign')) ||
-            Boolean(getMarketStandAt(this.world, tx, ty)) ||
-            fgId === ITEM_IDS.VENDING_MACHINE ||
-            fgId === ITEM_IDS.STONE_FURNACE ||
-            bgId === ITEM_IDS.STONE_FURNACE ||
-            fgId === ITEM_IDS.LANDLORD_NPC ||
-            fgId === ITEM_IDS.GREENS_VENDOR_NPC ||
-            fgId === ITEM_IDS.WORLD_CORE ||
-            fgId === ITEM_IDS.SEED_POT ||
-            fgId === ITEM_IDS.ATM_MACHINE ||
-            fgId === ITEM_IDS.VAULTBOX
-          ) {
+          if (blocksJoystickBreakRay(regCtx)) {
             return { tx, ty };
           }
         }
@@ -2234,34 +2272,11 @@ export class BlockgroveEngine {
         canEditSign: false,
       };
     }
-    const idx = tileIndexIn(this.world, tx, ty);
-    const fgId = this.world.fg[idx];
-    const bgId = this.world.bg[idx];
-    const stand = getMarketStandAt(this.world, tx, ty);
-    const digichange = getPixobyteDigichangeAt(this.world, tx, ty);
+    const regCtx = buildTileRegistryContext(this.world, tx, ty, this.selectedItemId);
+    const { fgId, bgId } = regCtx;
     const isDoor = isDoorBlock(bgId) || isDoorBlock(fgId);
     const isSign = Boolean(CATALOG[fgId]?.key.includes('sign'));
-    const hasFurnace = fgId === ITEM_IDS.STONE_FURNACE || bgId === ITEM_IDS.STONE_FURNACE;
-    const isMatteragen =
-      fgId >= ITEM_IDS.MATTERAGEN_BOTANICAL && fgId <= ITEM_IDS.MATTERAGEN_COSMIC;
-    const isSpecialBlock =
-      Boolean(stand) ||
-      Boolean(digichange) ||
-      fgId === ITEM_IDS.WORLD_CORE ||
-      fgId === ITEM_IDS.VENDING_MACHINE ||
-      hasFurnace ||
-      fgId === ITEM_IDS.PIXOBYTE_DIGICHANGE ||
-      bgId === ITEM_IDS.PIXOBYTE_DIGICHANGE ||
-      fgId === ITEM_IDS.LANDLORD_NPC ||
-      fgId === ITEM_IDS.GREENS_VENDOR_NPC ||
-      fgId === ITEM_IDS.ATM_MACHINE ||
-      fgId === ITEM_IDS.SCENIC_MODULATOR ||
-      fgId === ITEM_IDS.DISPLAY_BLOCK ||
-      fgId === ITEM_IDS.VAULTBOX ||
-      bgId === ITEM_IDS.VAULTBOX ||
-      bgId === ITEM_IDS.GUESTBOOK ||
-      bgId === ITEM_IDS.FISH_ARCHIVE ||
-      isMatteragen;
+    const isSpecialBlock = isRegistrySpecialBlock(regCtx);
 
     const canEditDoor = isDoor
       ? this.world.name === 'NEXUS'
@@ -2309,21 +2324,24 @@ export class BlockgroveEngine {
     const rawFgId = this.world.fg[idx];
     const bgId = this.world.bg[idx];
     const stand = getMarketStandAt(this.world, tx, ty);
+    const riftTerminal = getRiftTerminalAt(this.world, tx, ty);
     const digichange = getPixobyteDigichangeAt(this.world, tx, ty);
     const isBgVaultbox = rawFgId === ITEM_IDS.AIR && bgId === ITEM_IDS.VAULTBOX;
     const isBgFishArchive = rawFgId === ITEM_IDS.AIR && bgId === ITEM_IDS.FISH_ARCHIVE;
     const isBgGuestbook = rawFgId === ITEM_IDS.AIR && bgId === ITEM_IDS.GUESTBOOK;
     const fgId = stand
       ? stand.itemId
-      : digichange
-        ? ITEM_IDS.PIXOBYTE_DIGICHANGE
-        : isBgVaultbox
-          ? ITEM_IDS.VAULTBOX
-          : isBgFishArchive
-            ? ITEM_IDS.FISH_ARCHIVE
-            : isBgGuestbook
-              ? ITEM_IDS.GUESTBOOK
-              : rawFgId;
+      : riftTerminal
+        ? ITEM_IDS.RIFT_TERMINAL_NPC
+        : digichange
+          ? ITEM_IDS.PIXOBYTE_DIGICHANGE
+          : isBgVaultbox
+            ? ITEM_IDS.VAULTBOX
+            : isBgFishArchive
+              ? ITEM_IDS.FISH_ARCHIVE
+              : isBgGuestbook
+                ? ITEM_IDS.GUESTBOOK
+                : rawFgId;
     const fgDef = getItemDef(fgId);
     const bgDef = getItemDef(bgId);
     const hasFurnace = fgId === ITEM_IDS.STONE_FURNACE || bgId === ITEM_IDS.STONE_FURNACE;
@@ -2334,30 +2352,47 @@ export class BlockgroveEngine {
     openingFrameTick(6);
     if (!quiet) soundEngine.uiClick();
     this.callbacks.onInspectTile?.({
-      tx: stand ? stand.anchorX : digichange ? digichange.anchorX : tx,
-      ty: stand ? stand.anchorY : digichange ? digichange.bottomY : ty,
+      tx: stand ? stand.anchorX : riftTerminal ? riftTerminal.anchorX : digichange ? digichange.anchorX : tx,
+      ty: stand ? stand.anchorY : riftTerminal ? riftTerminal.anchorY : digichange ? digichange.bottomY : ty,
       fgId,
       fgName:
-        digichange
-          ? 'Pixobyte Digichange'
-          : isBgVaultbox
-            ? 'Vaultbox'
-            : isBgFishArchive
-              ? 'Fish Archive'
-              : isBgGuestbook
-                ? 'Guestbook'
-                : fgId === ITEM_IDS.AIR && bgId === ITEM_IDS.STONE_FURNACE
-                  ? 'Stone Furnace'
-                  : (fgDef?.name ?? 'Air'),
+        riftTerminal
+          ? 'Rift Gate Terminal'
+          : digichange
+            ? 'Pixobyte Digichange'
+            : isBgVaultbox
+              ? 'Vaultbox'
+              : isBgFishArchive
+                ? 'Fish Archive'
+                : isBgGuestbook
+                  ? 'Guestbook'
+                  : fgId === ITEM_IDS.AIR && bgId === ITEM_IDS.STONE_FURNACE
+                    ? 'Stone Furnace'
+                    : (fgDef?.name ?? 'Air'),
       bgName: bgDef?.name ?? 'Open Sky',
       worldLock: fgId === ITEM_IDS.WORLD_CORE ? this.world.worldLock : null,
       areaLock: getCoveringAreaLock(this.world, tx, ty),
       shareLock: this.world.shareLocks?.[key] ?? null,
       isLandlord: stand?.kind === 'landlord' || fgId === ITEM_IDS.LANDLORD_NPC,
       isGreensVendor: stand?.kind === 'greens_vendor' || fgId === ITEM_IDS.GREENS_VENDOR_NPC,
+      isRiftTerminal: Boolean(riftTerminal) || fgId === ITEM_IDS.RIFT_TERMINAL_NPC,
       isWorldCore: fgId === ITEM_IDS.WORLD_CORE,
       vendingMachine: fgId === ITEM_IDS.VENDING_MACHINE ? (this.world.vendingMachines?.[key] ?? null) : null,
       furnace: hasFurnace ? (this.world.furnaces?.[key] ?? null) : null,
+      oreCrusher:
+        fgId === ITEM_IDS.ORE_CRUSHER
+          ? (this.world.oreCrushers?.[key] ?? {
+              x: tx,
+              y: ty,
+              ownerId: this.world.worldLock?.ownerId ?? '',
+              recipeId: null,
+              batchQty: 1,
+              startedAt: 0,
+              finishesAt: 0,
+              readyOutputItemId: 0,
+              readyOutputQty: 0,
+            })
+          : null,
       bfgCollector: null,
       isExchangeTerminal: false,
       isPixobyteDigichange: Boolean(digichange) || fgId === ITEM_IDS.PIXOBYTE_DIGICHANGE || bgId === ITEM_IDS.PIXOBYTE_DIGICHANGE,
@@ -2502,14 +2537,13 @@ export class BlockgroveEngine {
       return;
     }
 
-    // Tapping Entrance Portal (in player/standard worlds), WorldCore, Furnace, 3x2 Market Stand, or Doorway
     const tileIdx = tileIndexIn(this.world, tx, ty);
     const targetFgId = this.world.fg[tileIdx];
     const targetBgId = this.world.bg[tileIdx];
     const targetHasDoor = isDoorBlock(targetBgId) || isDoorBlock(targetFgId);
-    const targetHasFurnace = targetFgId === ITEM_IDS.STONE_FURNACE || targetBgId === ITEM_IDS.STONE_FURNACE;
     const isBreakTool = activeItemId === ITEM_IDS.FIST || selectedDef?.toolKind === 'pickaxe';
     const allowSmartInteract = !lockedStrokeMode || lockedStrokeMode === 'interact';
+    const regCtx = buildTileRegistryContext(this.world, tx, ty, activeItemId);
     if (allowSmartInteract && !(this.adminWorldEdit && isBreakTool)) {
       if (
         Boolean(getEntrancePortalAt(this.world, tx, ty)) &&
@@ -2536,7 +2570,7 @@ export class BlockgroveEngine {
         this.emitInspectAt(tx, ty, false, 'use');
         return;
       }
-      if (targetHasDoor && this.world.doorLinks?.[`${tx},${ty}`] && activeItemId === ITEM_IDS.FIST) {
+      if (targetHasDoor && this.world.doorLinks?.[regCtx.key] && activeItemId === ITEM_IDS.FIST) {
         this.punchTimer = 0.25;
         this.punchAnimTimer = PUNCH_ANIM_DURATION;
         this.mouseDown = false;
@@ -2544,14 +2578,7 @@ export class BlockgroveEngine {
         this.callbacks.onUseDoor?.(tx, ty);
         return;
       }
-      if (
-        targetFgId === ITEM_IDS.WORLD_CORE ||
-        targetHasFurnace ||
-        (targetFgId === ITEM_IDS.AIR && targetBgId === ITEM_IDS.FISH_ARCHIVE) ||
-        (targetFgId === ITEM_IDS.AIR && targetBgId === ITEM_IDS.VAULTBOX) ||
-        (targetFgId === ITEM_IDS.DISPLAY_BLOCK && Boolean(this.world.displayBlocks?.[`${tx},${ty}`]?.item)) ||
-        Boolean(getMarketStandAt(this.world, tx, ty))
-      ) {
+      if (shouldSmartInteractOnTap(regCtx)) {
         this.punchTimer = 0.25;
         this.mouseDown = false;
         this.emitInspectAt(tx, ty);
@@ -2613,6 +2640,21 @@ export class BlockgroveEngine {
       if (!hitTarget) {
         return;
       }
+      if (!hitTarget.canCastWithRod) {
+        this.punchTimer = 0.45;
+        const rodProfile = getRodProfile(activeRodId, this.gameConfig.fishing?.system);
+        const waterName =
+          hitTarget.waterDepth === 3
+            ? 'Darkdepth Water'
+            : hitTarget.waterDepth === 2
+              ? 'Ocean Water'
+              : 'Shallow Water';
+        this.queuePlayerAnnouncement(
+          `${rodProfile?.name ?? 'Your Rod'} cannot fish in ${waterName}! Equip a higher-tier rod.`,
+          'ruby'
+        );
+        return;
+      }
       if (!this.selectedBaitItemId || !isBaitItem(this.selectedBaitItemId)) {
         this.punchTimer = 0.45;
         this.queuePlayerAnnouncement('Equip a Bait / Lure in your Wardrobe Bait slot to cast!', 'ruby');
@@ -2642,22 +2684,8 @@ export class BlockgroveEngine {
       if (check.ok) {
         this.pushBrushTrail(tx, ty, 'break');
         this.callbacks.onPunchTile?.(tx, ty, activeItemId, this.adminWorldEdit);
-      } else if (allowSmartInteract) {
-        const fgId = this.world.fg[tileIndexIn(this.world, tx, ty)];
-        const bgId = this.world.bg[tileIndexIn(this.world, tx, ty)];
-        if (
-          fgId === ITEM_IDS.VENDING_MACHINE ||
-          fgId === ITEM_IDS.STONE_FURNACE ||
-          fgId === ITEM_IDS.LANDLORD_NPC ||
-          fgId === ITEM_IDS.GREENS_VENDOR_NPC ||
-          fgId === ITEM_IDS.WORLD_CORE ||
-          fgId === ITEM_IDS.DISPLAY_BLOCK ||
-          bgId === ITEM_IDS.GUESTBOOK ||
-          bgId === ITEM_IDS.FISH_ARCHIVE ||
-          targetHasFurnace
-        ) {
-          this.emitInspectAt(tx, ty);
-        }
+      } else if (allowSmartInteract && shouldInspectOnBlockedBreak(regCtx)) {
+        this.emitInspectAt(tx, ty);
       }
       return;
     }
@@ -2690,103 +2718,7 @@ export class BlockgroveEngine {
 
   private detectSmartContextAt(tx: number, ty: number): SmartContextAction | null {
     if (!inBoundsWorld(this.world, tx, ty)) return null;
-    const idx = tileIndexIn(this.world, tx, ty);
-    const fgId = this.world.fg[idx];
-    const bgId = this.world.bg[idx];
-    const plant = this.world.plants[`${tx},${ty}`];
-
-    if (plant && getPlantGrowthState(plant, Date.now()).stage === 'mature') {
-      const seedName = getItemDef(plant.seedId)?.name?.replace(/\s*Seed$/i, '') ?? 'Crop';
-      return {
-        tx,
-        ty,
-        label: seedName,
-        verb: 'Harvest',
-        tone: 'emerald',
-        actionKind: 'harvest',
-      };
-    }
-
-    const portal = getEntrancePortalAt(this.world, tx, ty);
-    if (portal && this.world.name !== 'NEXUS') {
-      return {
-        tx: portal.anchorX,
-        ty: portal.topY + 1,
-        label: 'Entrance Portal',
-        verb: 'Leave World',
-        tone: 'cyan',
-        actionKind: 'portal',
-      };
-    }
-
-    if (isDoorBlock(fgId) || isDoorBlock(bgId)) {
-      if (this.world.name === 'NEXUS') {
-        return { tx, ty, label: 'Realm Portal', verb: 'Enter', tone: 'cyan', actionKind: 'door' };
-      }
-      const link = this.world.doorLinks?.[`${tx},${ty}`];
-      if (link) {
-        return {
-          tx,
-          ty,
-          label: link.label || 'Linked Door',
-          verb: 'Warp',
-          tone: 'cyan',
-          actionKind: 'door',
-        };
-      }
-    }
-
-    if (fgId === ITEM_IDS.WORLD_CORE) {
-      return { tx, ty, label: 'WorldCore', verb: 'Inspect', tone: 'gold', actionKind: 'inspect' };
-    }
-    if (fgId === ITEM_IDS.STONE_FURNACE || bgId === ITEM_IDS.STONE_FURNACE) {
-      return { tx, ty, label: 'Stone Furnace', verb: 'Smelt', tone: 'gold', actionKind: 'inspect' };
-    }
-    if (fgId === ITEM_IDS.LANDLORD_NPC) {
-      return { tx, ty, label: 'Realm Steward', verb: 'Talk', tone: 'cyan', actionKind: 'inspect' };
-    }
-    if (fgId === ITEM_IDS.GREENS_VENDOR_NPC) {
-      return { tx, ty, label: 'Greens Trader', verb: 'Trade', tone: 'emerald', actionKind: 'inspect' };
-    }
-    if (getPixobyteDigichangeAt(this.world, tx, ty)) {
-      return { tx, ty, label: 'Pixobyte Digichange', verb: 'Open', tone: 'cyan', actionKind: 'inspect' };
-    }
-    if (fgId === ITEM_IDS.VENDING_MACHINE) {
-      return { tx, ty, label: 'Vending Machine', verb: 'Browse', tone: 'cyan', actionKind: 'inspect' };
-    }
-    if (fgId === ITEM_IDS.ATM_MACHINE) {
-      return { tx, ty, label: 'Gem ATM', verb: 'Use', tone: 'gold', actionKind: 'inspect' };
-    }
-    if (fgId === ITEM_IDS.SCENIC_MODULATOR) {
-      return { tx, ty, label: 'Scenic Modulator', verb: 'Shift', tone: 'cyan', actionKind: 'inspect' };
-    }
-    if (fgId === ITEM_IDS.DISPLAY_BLOCK) {
-      return { tx, ty, label: 'Display Block', verb: 'Inspect', tone: 'cyan', actionKind: 'inspect' };
-    }
-    if (fgId === ITEM_IDS.VAULTBOX || (fgId === ITEM_IDS.AIR && bgId === ITEM_IDS.VAULTBOX)) {
-      return { tx, ty, label: 'WorldCore Vaultbox', verb: 'Open', tone: 'gold', actionKind: 'inspect' };
-    }
-    if (fgId === ITEM_IDS.AIR && bgId === ITEM_IDS.FISH_ARCHIVE) {
-      return { tx, ty, label: 'Fish Archive', verb: 'Open', tone: 'cyan', actionKind: 'inspect' };
-    }
-    if (fgId === ITEM_IDS.AIR && bgId === ITEM_IDS.GUESTBOOK) {
-      return { tx, ty, label: 'Guestbook', verb: 'Sign', tone: 'emerald', actionKind: 'inspect' };
-    }
-    if (getMarketStandAt(this.world, tx, ty)) {
-      return { tx, ty, label: 'Market Stand', verb: 'Trade', tone: 'gold', actionKind: 'inspect' };
-    }
-    if (fgId >= ITEM_IDS.MATTERAGEN_BOTANICAL && fgId <= ITEM_IDS.MATTERAGEN_COSMIC) {
-      const eng = this.world.matteragenEngines?.[`${tx},${ty}`];
-      return {
-        tx,
-        ty,
-        label: getItemDef(fgId)?.name ?? 'Matteragen',
-        verb: eng?.isReady ? 'Collect' : 'Inspect',
-        tone: eng?.isReady ? 'emerald' : 'cyan',
-        actionKind: 'inspect',
-      };
-    }
-    return null;
+    return detectRegistrySmartContext(buildTileRegistryContext(this.world, tx, ty, this.selectedItemId));
   }
 
   private updateSmartContextAction() {
@@ -3436,8 +3368,10 @@ export class BlockgroveEngine {
       }
     }
 
-    // Direct walk-over / body-touch drop collection (no magnetic distance pull)
+    // Direct walk-over / body-touch drop collection (instantaneous per-drop touch pickup)
     const wallNow = Date.now();
+    const curX = Math.round(this.body.x * 10) / 10;
+    const curY = Math.round(this.body.y * 10) / 10;
     for (const drop of this.drops.values()) {
       if (
         drop.droppedByPlayerId &&
@@ -3449,8 +3383,8 @@ export class BlockgroveEngine {
       }
       const retryAt = this.pickupRetryAt.get(drop.id) ?? 0;
       if (nowMs >= retryAt && isPlayerTouchingDrop(this.body, drop)) {
-        this.pickupRetryAt.set(drop.id, nowMs + 1400);
-        this.callbacks.onPickupDrop?.(drop.id);
+        this.pickupRetryAt.set(drop.id, nowMs + 120);
+        this.callbacks.onPickupDrop?.(drop.id, curX, curY);
       }
     }
 
@@ -3509,7 +3443,7 @@ export class BlockgroveEngine {
     this.wrenchIconTargets = [];
 
     if (this.mode === 'title') {
-      this.drawTitleStarryNightBackdrop(ctx, w, h, nowMs);
+      drawTitleStarryNightBackdrop(ctx, w, h, nowMs);
       return;
     }
 
@@ -3517,165 +3451,13 @@ export class BlockgroveEngine {
     const family = this.world.worldFamily ?? 'temperate';
     const customScenery = this.world.sceneryTheme ?? 'baseline';
     if (this.world.name === 'NEXUS') {
-      // Custom NEXUS Cosmic Backdrop: Radial Hyperspace Warp Tunnel in Ultraviolet, Magenta & Ice Blue
-      const nexusGrad = ctx.createLinearGradient(0, 0, 0, h);
-      nexusGrad.addColorStop(0, '#060312');
-      nexusGrad.addColorStop(0.5, '#110726');
-      nexusGrad.addColorStop(1, '#1b0b38');
-      ctx.fillStyle = nexusGrad;
-      ctx.fillRect(0, 0, w, h);
-
-      // Standstill screen-centered vanishing point with gentle ambient cosmic drift only
-      const vpX = w * 0.5 + Math.sin(nowMs * 0.00025) * 14;
-      const vpY = h * 0.42 + Math.cos(nowMs * 0.0002) * 10;
-      const maxSpan = Math.hypot(w, h) * 0.66;
-      const minDim = Math.min(w, h);
-
-      // Deep ultraviolet & magenta radial singularity glow
-      const coreGlow = ctx.createRadialGradient(vpX, vpY, 6, vpX, vpY, maxSpan);
-      coreGlow.addColorStop(0, 'rgba(192, 38, 211, 0.24)');
-      coreGlow.addColorStop(0.18, 'rgba(139, 92, 246, 0.16)');
-      coreGlow.addColorStop(0.46, 'rgba(56, 189, 248, 0.06)');
-      coreGlow.addColorStop(1, 'rgba(6, 3, 18, 0)');
-      ctx.fillStyle = coreGlow;
-      ctx.fillRect(0, 0, w, h);
-
-      // Soft oblique ultraviolet & magenta nebula clouds
-      const nebDrift = Math.sin(nowMs * 0.00028) * 26;
-      const magCloudX = w * 0.22 + nebDrift;
-      const magCloudY = h * 0.24;
-      const magNeb = ctx.createRadialGradient(
-        magCloudX,
-        magCloudY,
-        10,
-        magCloudX,
-        magCloudY,
-        Math.max(150, w * 0.28)
-      );
-      magNeb.addColorStop(0, 'rgba(217, 70, 239, 0.15)');
-      magNeb.addColorStop(0.55, 'rgba(126, 34, 206, 0.07)');
-      magNeb.addColorStop(1, 'rgba(17, 7, 38, 0)');
-      ctx.fillStyle = magNeb;
-      ctx.fillRect(0, 0, w, h);
-
-      const iceCloudX = w * 0.78 - nebDrift;
-      const iceCloudY = h * 0.72;
-      const iceNeb = ctx.createRadialGradient(
-        iceCloudX,
-        iceCloudY,
-        10,
-        iceCloudX,
-        iceCloudY,
-        Math.max(150, w * 0.28)
-      );
-      iceNeb.addColorStop(0, 'rgba(56, 189, 248, 0.11)');
-      iceNeb.addColorStop(0.55, 'rgba(109, 40, 217, 0.06)');
-      iceNeb.addColorStop(1, 'rgba(17, 7, 38, 0)');
-      ctx.fillStyle = iceNeb;
-      ctx.fillRect(0, 0, w, h);
-
-      // Subtle expanding concentric warp-tunnel perspective rings
-      const timeSec = nowMs * 0.001;
-      ctx.save();
-      ctx.lineWidth = 1.2;
-      for (let ringIdx = 0; ringIdx < 5; ringIdx++) {
-        const phase = (timeSec * 0.24 + ringIdx * 0.2) % 1;
-        const zRing = 1.0 - phase * 0.92;
-        const rx = (minDim * 0.11) / zRing;
-        const ry = rx * 0.86;
-        if (rx > maxSpan * 1.15) continue;
-        const ringAlpha = Math.sin(phase * Math.PI) * 0.11;
-        ctx.strokeStyle =
-          ringIdx % 2 === 0
-            ? `rgba(232, 121, 249, ${ringAlpha.toFixed(3)})`
-            : `rgba(56, 189, 248, ${ringAlpha.toFixed(3)})`;
-        ctx.beginPath();
-        ctx.ellipse(vpX, vpY, rx, ry, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      // Faint twinkling deep-space pinprick stars in the cosmic void
-      for (let s = 0; s < 36; s++) {
-        const sxStar = (((s * 197 + 43) % 997) / 997) * w;
-        const syStar = (((s * 353 + 71) % 991) / 991) * h;
-        const twinkle = 0.22 + 0.38 * (0.5 + 0.5 * Math.sin(timeSec * 2.1 + s * 1.7));
-        ctx.fillStyle =
-          s % 3 === 0
-            ? `rgba(186, 230, 253, ${twinkle.toFixed(3)})`
-            : s % 3 === 1
-              ? `rgba(240, 171, 252, ${(twinkle * 0.9).toFixed(3)})`
-              : `rgba(255, 255, 255, ${(twinkle * 0.75).toFixed(3)})`;
-        const sz = s % 7 === 0 ? 2 : 1;
-        ctx.fillRect(Math.floor(sxStar), Math.floor(syStar), sz, sz);
-      }
-
-      // 96 Deterministic Light-Speed Radial Warp Streaks (zero per-frame allocations)
-      // Calm core fade keeps foreground NPCs, terminals, and signs crisp and readable.
-      const baseProj = minDim * 0.085;
-      const calmRadius = minDim * 0.14;
-      ctx.lineCap = 'round';
-      for (let i = 0; i < 96; i++) {
-        const angle = i * 2.399963229728653 + ((i % 7) - 3) * 0.045;
-        const speed = 0.24 + (i % 9) * 0.032;
-        const phase = (timeSec * speed + (i * 0.61803398875)) % 1;
-        const zHead = 1.0 - phase * 0.955; // 1.0 -> 0.045
-        const streakDepth = 0.06 + phase * 0.17 + (i % 5) * 0.015;
-        const zTail = Math.min(1.06, zHead + streakDepth);
-
-        const rHead = baseProj / zHead;
-        const rTail = baseProj / zTail;
-        if (rTail > maxSpan * 1.15) continue;
-
-        const cosA = Math.cos(angle);
-        const sinA = Math.sin(angle);
-        const x1 = vpX + cosA * rTail;
-        const y1 = vpY + sinA * rTail;
-        const x2 = vpX + cosA * rHead;
-        const y2 = vpY + sinA * rHead;
-
-        // Smooth fade-in past central deck area so streaks accelerate toward the outer frame
-        const radialRamp = Math.max(0, Math.min(1, (rHead - calmRadius * 0.45) / (calmRadius * 1.15)));
-        const edgeFade = rHead > maxSpan * 0.92 ? Math.max(0, 1 - (rHead - maxSpan * 0.92) / (maxSpan * 0.25)) : 1;
-        const alpha = (0.14 + phase * 0.72) * radialRamp * edgeFade;
-        if (alpha <= 0.02) continue;
-
-        const mod = i % 10;
-        if (mod < 5) {
-          // Crisp Ice Blue (#bae6fd / #38bdf8)
-          ctx.strokeStyle =
-            mod % 2 === 0
-              ? `rgba(186, 230, 253, ${alpha.toFixed(3)})`
-              : `rgba(56, 189, 248, ${(alpha * 0.92).toFixed(3)})`;
-        } else if (mod < 9) {
-          // Vibrant Magenta / Ultraviolet Plasma (#f0abfc / #e879f9)
-          ctx.strokeStyle =
-            mod % 2 === 0
-              ? `rgba(240, 171, 252, ${(alpha * 0.9).toFixed(3)})`
-              : `rgba(232, 121, 249, ${(alpha * 0.85).toFixed(3)})`;
-        } else {
-          // Pure white-hot starlight streak
-          ctx.strokeStyle = `rgba(255, 255, 255, ${(alpha * 0.95).toFixed(3)})`;
-        }
-
-        ctx.lineWidth = phase > 0.72 ? 2.2 : phase > 0.42 ? 1.5 : 1.0;
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-
-        // Crisp glowing leading starlight tip on fast foreground streaks
-        if (phase > 0.62 && radialRamp > 0.5) {
-          ctx.fillStyle = `rgba(240, 249, 255, ${(alpha * 0.95).toFixed(3)})`;
-          ctx.fillRect(Math.round(x2) - 1, Math.round(y2) - 1, 2, 2);
-        }
-      }
-      ctx.restore();
+      drawNexusHyperspaceBackdrop(ctx, w, h, nowMs);
     } else if (customScenery === 'deep_space_station') {
-      this.drawDeepSpaceStationBackdrop(ctx, w, h, nowMs);
+      drawDeepSpaceStationBackdrop(ctx, w, h, nowMs);
     } else if (customScenery === 'apocalyptic_asteroid_rain') {
-      this.drawApocalypticAsteroidRainBackdrop(ctx, w, h, nowMs);
+      drawApocalypticAsteroidRainBackdrop(ctx, w, h, nowMs);
     } else if (customScenery === 'event_horizon') {
-      this.drawEventHorizonBackdrop(ctx, w, h, nowMs);
+      drawEventHorizonBackdrop(ctx, w, h, nowMs);
     } else if (this.world.worldKind === 'mine_shaft' || family === 'cave_blast') {
       const caveGrad = ctx.createLinearGradient(0, 0, 0, h);
       caveGrad.addColorStop(0, '#090d16');
@@ -3916,6 +3698,22 @@ export class BlockgroveEngine {
       }
     }
 
+    if (this.world.oreCrushers) {
+      for (const c of Object.values(this.world.oreCrushers)) {
+        const sx = c.x * TILE_SIZE - cx;
+        const sy = c.y * TILE_SIZE - cy;
+        if (sx >= -TILE_SIZE && sx <= viewW && sy >= -TILE_SIZE && sy <= viewH) {
+          if (c.recipeId || c.readyOutputItemId > 0) {
+            const pulse = 0.55 + 0.35 * Math.sin(nowMs * 0.012);
+            ctx.fillStyle = c.readyOutputItemId > 0
+              ? `rgba(130, 224, 104, ${pulse})`
+              : `rgba(56, 189, 248, ${pulse})`;
+            ctx.fillRect(sx + 14, sy + 18, 20, 12);
+          }
+        }
+      }
+    }
+
     if (this.world.bfgCollectors) {
       for (const bfg of Object.values(this.world.bfgCollectors)) {
         if (!bfg.active) continue;
@@ -3964,7 +3762,472 @@ export class BlockgroveEngine {
       ctx.drawImage(getCrackOverlay(stage), sx, sy, TILE_SIZE, TILE_SIZE);
     }
 
-    // 5. Collectible Drops (+20% upscaled floating appearance)
+    const queuedEntityTags: Array<{ name: string; screenX: number; screenY: number }> = [];
+    const queuedPlayerTags: Array<{
+      playerId: string;
+      name: string;
+      role: 'player' | 'admin';
+      access: 'owner' | 'shared' | 'guest';
+      screenX: number;
+      screenY: number;
+      isRemote: boolean;
+      worldDistSq: number;
+    }> = [];
+
+    // Player tile coordinates for strict on-top / adjacent entity nameplate checks
+    const pTileX = Math.floor((this.body.x + PLAYER_WIDTH * 0.5) / TILE_SIZE);
+    const pTileY = Math.floor((this.body.y + PLAYER_HEIGHT * 0.5) / TILE_SIZE);
+    const pFeetY = Math.floor((this.body.y + PLAYER_HEIGHT - 4) / TILE_SIZE);
+
+    // 5b. 3×2 Market Stands, 3×3 Rift Gate Terminal NPC, 1×2 Pixobyte Digichange & WorldCore
+    //     No passive pulsing borders; entity message tags appear ONLY when standing right on top of (or adjacent to solid) entity.
+    for (let ty = ty0; ty <= ty1; ty++) {
+      for (let tx = Math.max(0, tx0 - 2); tx <= Math.min(ww - 1, tx1 + 2); tx++) {
+        const tileIdx = ty * ww + tx;
+        const fgId = this.world.fg[tileIdx];
+        const bgId = this.world.bg[tileIdx];
+
+        if (
+          bgId === ITEM_IDS.PIXOBYTE_DIGICHANGE &&
+          (ty + 1 >= wh || this.world.bg[(ty + 1) * ww + tx] !== ITEM_IDS.PIXOBYTE_DIGICHANGE)
+        ) {
+          const termSprite = getPixobyteDigichangeSprite();
+          const termX = tx * TILE_SIZE - cx;
+          const termY = (ty - 1) * TILE_SIZE - cy;
+          const termW = TILE_SIZE;
+          const termH = TILE_SIZE * 2;
+          ctx.drawImage(termSprite, termX, termY, termW, termH);
+
+          const onDigichange =
+            pTileX === tx &&
+            ((pTileY >= ty - 1 && pTileY <= ty) || (pFeetY >= ty - 1 && pFeetY <= ty));
+          if (onDigichange) {
+            queuedEntityTags.push({
+              name: 'PIXOBYTE DIGICHANGE · BYTOMERGE (WRENCH)',
+              screenX: (termX + termW * 0.5) * viewScale,
+              screenY: (termY - 4) * viewScale,
+            });
+          }
+        }
+
+        if (fgId === ITEM_IDS.LANDLORD_NPC || fgId === ITEM_IDS.GREENS_VENDOR_NPC) {
+          const isLandlord = fgId === ITEM_IDS.LANDLORD_NPC;
+          const standSprite = getMarketStandSprite(isLandlord ? 'landlord' : 'greens_vendor');
+          const standX = (tx - 1) * TILE_SIZE - cx;
+          const standY = (ty - 1) * TILE_SIZE - cy;
+          const standW = TILE_SIZE * 3;
+          const standH = TILE_SIZE * 2;
+          ctx.drawImage(standSprite, standX, standY, standW, standH);
+          if (
+            !isLandlord &&
+            this.digibitsCoinImg &&
+            this.digibitsCoinImg.complete &&
+            this.digibitsCoinImg.naturalWidth > 0
+          ) {
+            ctx.drawImage(
+              this.digibitsCoinImg,
+              Math.round(standX + standW * 0.5 - 11),
+              Math.round(standY + standH * 0.78 - 11),
+              22,
+              22
+            );
+          }
+
+          const onStand =
+            pTileX >= tx - 1 &&
+            pTileX <= tx + 1 &&
+            ((pTileY >= ty - 1 && pTileY <= ty) || (pFeetY >= ty - 1 && pFeetY <= ty));
+          if (onStand) {
+            queuedEntityTags.push({
+              name: isLandlord
+                ? 'LANDLORD · REALM STEWARD'
+                : 'FRESH GREENS VENDOR · CROPS & DIGIBITS',
+              screenX: (standX + standW * 0.5) * viewScale,
+              screenY: (standY - 4) * viewScale,
+            });
+          }
+        }
+
+        if (fgId === ITEM_IDS.RIFT_TERMINAL_NPC) {
+          const riftSprite = getRiftTerminalSprite();
+          const riftX = (tx - 1) * TILE_SIZE - cx;
+          const riftY = (ty - 2) * TILE_SIZE - cy;
+          const riftW = TILE_SIZE * 3;
+          const riftH = TILE_SIZE * 3;
+          ctx.drawImage(riftSprite, riftX, riftY, riftW, riftH);
+
+          // Subtle live holographic pulse inside the circular keyslot & display terminal screen
+          const slotCx = riftX + riftW * 0.5;
+          const slotCy = riftY + 144;
+          const slotPulse = 0.55 + Math.sin(nowMs * 0.005) * 0.35;
+          ctx.save();
+          ctx.strokeStyle = `rgba(56, 189, 248, ${slotPulse})`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(slotCx, slotCy, 11.5, nowMs * 0.002, nowMs * 0.002 + Math.PI * 1.2);
+          ctx.stroke();
+          // Terminal scanline shimmer
+          const scanOffset = ((nowMs * 0.025) % 16);
+          ctx.fillStyle = 'rgba(103, 232, 249, 0.25)';
+          ctx.fillRect(slotCx - 20, riftY + 104 + scanOffset, 40, 2);
+          ctx.restore();
+
+          const onRiftTerminal =
+            pTileX >= tx - 1 &&
+            pTileX <= tx + 1 &&
+            ((pTileY >= ty - 2 && pTileY <= ty) || (pFeetY >= ty - 2 && pFeetY <= ty));
+          if (onRiftTerminal) {
+            queuedEntityTags.push({
+              name: 'RIFT GATE TERMINAL · KEYS & PORTAL',
+              screenX: (riftX + riftW * 0.5) * viewScale,
+              screenY: (riftY - 4) * viewScale,
+            });
+          }
+        }
+      }
+    }
+    if (this.world.worldLock && this.world.worldLock.lockItemId === ITEM_IDS.WORLD_CORE) {
+      const wcx = this.world.worldLock.x;
+      const wcy = this.world.worldLock.y;
+      const csx = wcx * TILE_SIZE - cx;
+      const csy = wcy * TILE_SIZE - cy;
+      // Solid block: show WorldCore nameplate ONLY when player is directly on top of or orthogonally adjacent (distance <= 1 tile)
+      const coreDist = Math.min(
+        Math.abs(pTileX - wcx) + Math.abs(pTileY - wcy),
+        Math.abs(pTileX - wcx) + Math.abs(pFeetY - wcy)
+      );
+      if (coreDist <= 1) {
+        queuedEntityTags.push({
+          name: `WORLD CORE · LV.${this.world.worldLevel ?? 1} (TAP)`,
+          screenX: (csx + TILE_SIZE * 0.5) * viewScale,
+          screenY: (csy - 2) * viewScale,
+        });
+      }
+    }
+
+    // 5c. Custom High-DPI Matteragen Engine Generators (Tiers I–V, IDs 551..555)
+    // Rendered directly in the live HiDPI world pass from their 240x240 aspect-locked canvases
+    // so they bypass 60x60 chunk-cache quantization and stay razor-sharp at every zoom level.
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    for (let ty = ty0; ty <= ty1; ty++) {
+      for (let tx = tx0; tx <= tx1; tx++) {
+        const fgId = this.world.fg[ty * ww + tx];
+        if (!isEnhancedGeneratorItem(fgId)) continue;
+        if (this.tileAnims.has(`${tx},${ty}`)) continue;
+        const genSprite = getEnhancedGeneratorCanvas(fgId, 240) ?? getTileSprite(fgId);
+        ctx.drawImage(genSprite, tx * TILE_SIZE - cx, ty * TILE_SIZE - cy, TILE_SIZE, TILE_SIZE);
+      }
+    }
+    ctx.restore();
+
+    // Bespoke 3-State Matteragen Visuals strictly confined inside the hollow center chamber:
+    // 1. Inactive (active === false): clear & completely hollow center
+    // 2. In Progress (active !== false && !isReady): beaming particles streaming top-to-bottom strictly inside center chamber
+    // 3. Done / Ready (active !== false && isReady): center chamber filled with luminous tier-colored particle matter
+    if (this.world.matteragenEngines) {
+      const MATTERAGEN_TIER_PALETTES: Record<number, { base: string; bright: string; core: string; glowRgba: string }> = {
+        [ITEM_IDS.MATTERAGEN_BOTANICAL]: {
+          base: '#10b981',
+          bright: '#6ee7b7',
+          core: '#ecfdf5',
+          glowRgba: 'rgba(16, 185, 129, 0.85)',
+        },
+        [ITEM_IDS.MATTERAGEN_GEOMINERAL]: {
+          base: '#f59e0b',
+          bright: '#fcd34d',
+          core: '#fefce8',
+          glowRgba: 'rgba(245, 158, 11, 0.85)',
+        },
+        [ITEM_IDS.MATTERAGEN_LUMINESCENT]: {
+          base: '#06b6d4',
+          bright: '#67e8f9',
+          core: '#ecfeff',
+          glowRgba: 'rgba(6, 182, 212, 0.85)',
+        },
+        [ITEM_IDS.MATTERAGEN_ARCANE]: {
+          base: '#c026d3',
+          bright: '#f0abfc',
+          core: '#fdf4ff',
+          glowRgba: 'rgba(192, 38, 211, 0.85)',
+        },
+        [ITEM_IDS.MATTERAGEN_COSMIC]: {
+          base: '#eab308',
+          bright: '#fef08a',
+          core: '#ffffff',
+          glowRgba: 'rgba(250, 204, 21, 0.88)',
+        },
+      };
+
+      for (const engine of Object.values(this.world.matteragenEngines)) {
+        const esx = engine.x * TILE_SIZE - cx;
+        const esy = engine.y * TILE_SIZE - cy;
+        if (esx + TILE_SIZE < 0 || esx > viewW || esy + TILE_SIZE < 0 || esy > viewH) continue;
+
+        const isInactive = engine.active === false;
+        if (isInactive) {
+          // Inactive state: center chamber stays completely clear and hollow
+          continue;
+        }
+
+        const palette =
+          MATTERAGEN_TIER_PALETTES[engine.typeId] ??
+          MATTERAGEN_TIER_PALETTES[ITEM_IDS.MATTERAGEN_BOTANICAL];
+        const chamberX = esx + 19;
+        const chamberY = esy + 23;
+        const chamberW = TILE_SIZE - 38; // 22px
+        const chamberH = 17;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(chamberX, chamberY, chamberW, chamberH);
+        ctx.clip();
+
+        if (engine.isReady) {
+          // Done / Ready State: inner centerpiece filled with dense tier-themed luminous particle matter
+          const matterGrad = ctx.createRadialGradient(
+            chamberX + chamberW * 0.5,
+            chamberY + chamberH * 0.5,
+            1,
+            chamberX + chamberW * 0.5,
+            chamberY + chamberH * 0.5,
+            chamberW * 0.72
+          );
+          matterGrad.addColorStop(0, palette.core);
+          matterGrad.addColorStop(0.42, palette.bright);
+          matterGrad.addColorStop(0.82, palette.base);
+          matterGrad.addColorStop(1, palette.glowRgba);
+          ctx.fillStyle = matterGrad;
+          ctx.fillRect(chamberX, chamberY, chamberW, chamberH);
+
+          // Swirling dense matter particles packed inside the filled chamber
+          for (let p = 0; p < 12; p++) {
+            const seed = engine.x * 13 + engine.y * 7 + p * 1.9;
+            const px =
+              chamberX +
+              2 +
+              ((Math.sin(nowMs * 0.0028 + seed) * 0.5 + 0.5) * (chamberW - 5));
+            const py =
+              chamberY +
+              2 +
+              ((Math.cos(nowMs * 0.0034 + seed * 1.3) * 0.5 + 0.5) * (chamberH - 5));
+            ctx.fillStyle = p % 3 === 0 ? palette.core : palette.bright;
+            ctx.fillRect(Math.round(px), Math.round(py), p % 2 === 0 ? 3 : 2, p % 2 === 0 ? 3 : 2);
+          }
+        } else {
+          // In Progress State: vertical beaming particles traveling top-to-bottom confined strictly to center area
+          const beamPulse = 0.24 + Math.sin(nowMs * 0.007 + engine.x) * 0.1;
+          ctx.fillStyle = palette.base;
+          ctx.globalAlpha = beamPulse;
+          ctx.fillRect(chamberX + 4, chamberY, chamberW - 8, chamberH);
+          ctx.globalAlpha = 1;
+
+          // Subtle top & bottom emitter aperture glow bars inside chamber
+          ctx.fillStyle = palette.bright;
+          ctx.fillRect(chamberX + 3, chamberY, chamberW - 6, 1.5);
+          ctx.fillRect(chamberX + 3, chamberY + chamberH - 1.5, chamberW - 6, 1.5);
+
+          // 5 vertical particle streams beaming top -> bottom inside chamber
+          for (let s = 0; s < 5; s++) {
+            const laneX = chamberX + 3 + s * 4;
+            const speed = 0.018 + (s % 3) * 0.006;
+            const phase = ((nowMs * speed + engine.x * 5 + s * 3.7) % (chamberH + 5)) - 3;
+            const beamLen = s % 2 === 0 ? 5 : 3;
+            ctx.fillStyle = palette.base;
+            ctx.fillRect(laneX, chamberY + phase, 2, beamLen);
+            ctx.fillStyle = palette.core;
+            ctx.fillRect(laneX, chamberY + phase + beamLen - 1.5, 2, 1.5);
+          }
+        }
+        ctx.restore();
+      }
+    }
+
+    // 5d. Bespoke 3-State ATM Machine Screen Visuals (strictly inside ATM screen bezel, no pulsing outer box or banner)
+    // 1. Inactive (active === false): crimson/red standby screen
+    // 2. In Progress (active !== false && !isReady): animated loading bar & scanline screen
+    // 3. Done / Ready (active !== false && isReady): glowing faceted Gem icon integrated inside ATM screen
+    if (this.world.atmMachines) {
+      for (const atm of Object.values(this.world.atmMachines)) {
+        const asx = atm.x * TILE_SIZE - cx;
+        const asy = atm.y * TILE_SIZE - cy;
+        if (asx + TILE_SIZE < 0 || asx > viewW || asy + TILE_SIZE < 0 || asy > viewH) continue;
+
+        const screenX = asx + 17;
+        const screenY = asy + 19;
+        const screenW = 26;
+        const screenH = 14;
+        const isInactive = atm.active === false;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(screenX, screenY, screenW, screenH);
+        ctx.clip();
+
+        if (isInactive) {
+          // Inactive State: Red themed offline screen
+          const redPulse = 0.72 + Math.sin(nowMs * 0.004 + atm.x) * 0.2;
+          ctx.fillStyle = '#3b0710';
+          ctx.fillRect(screenX, screenY, screenW, screenH);
+          ctx.fillStyle = `rgba(220, 38, 38, ${redPulse * 0.55})`;
+          ctx.fillRect(screenX + 1, screenY + 1, screenW - 2, screenH - 2);
+          // Red standby power-off symbol (vertical bar + broken ring)
+          ctx.strokeStyle = '#fca5a5';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(screenX + screenW * 0.5, screenY + screenH * 0.5 + 1, 3.6, -Math.PI * 0.2, Math.PI * 1.2);
+          ctx.stroke();
+          ctx.fillStyle = '#fecaca';
+          ctx.fillRect(screenX + screenW * 0.5 - 0.8, screenY + 3, 1.6, 4.5);
+          // Subtle crimson corner ticks
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(screenX + 2, screenY + 2, 2, 1);
+          ctx.fillRect(screenX + screenW - 4, screenY + 2, 2, 1);
+        } else if (atm.isReady) {
+          // Ready / Done State: Glowing emerald-gold vault screen with faceted Gem icon fit cleanly inside
+          const gemPulse = 0.78 + Math.sin(nowMs * 0.006 + atm.x) * 0.22;
+          ctx.fillStyle = '#052e22';
+          ctx.fillRect(screenX, screenY, screenW, screenH);
+          ctx.fillStyle = `rgba(16, 185, 129, ${0.32 * gemPulse})`;
+          ctx.fillRect(screenX + 1, screenY + 1, screenW - 2, screenH - 2);
+
+          // Centered faceted Gem icon inside ATM screen
+          const gcx = screenX + screenW * 0.5;
+          const gcy = screenY + screenH * 0.5;
+          ctx.fillStyle = '#090d16';
+          ctx.beginPath();
+          ctx.moveTo(gcx, gcy - 6);
+          ctx.lineTo(gcx + 6.5, gcy - 1.5);
+          ctx.lineTo(gcx + 4, gcy + 5.5);
+          ctx.lineTo(gcx - 4, gcy + 5.5);
+          ctx.lineTo(gcx - 6.5, gcy - 1.5);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = '#22d3ee';
+          ctx.beginPath();
+          ctx.moveTo(gcx, gcy - 4.8);
+          ctx.lineTo(gcx + 5, gcy - 1);
+          ctx.lineTo(gcx + 3, gcy + 4.3);
+          ctx.lineTo(gcx - 3, gcy + 4.3);
+          ctx.lineTo(gcx - 5, gcy - 1);
+          ctx.closePath();
+          ctx.fill();
+
+          // Brilliant top-left gem crown facet & glint
+          ctx.fillStyle = '#cffafe';
+          ctx.beginPath();
+          ctx.moveTo(gcx, gcy - 4.8);
+          ctx.lineTo(gcx + 2.5, gcy - 1);
+          ctx.lineTo(gcx - 2.5, gcy - 1);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(Math.round(gcx - 1), Math.round(gcy - 3.5), 2, 1.5);
+
+          // Gold corner ticks inside screen
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(screenX + 2, screenY + 2, 2, 1);
+          ctx.fillRect(screenX + screenW - 4, screenY + 2, 2, 1);
+          ctx.fillRect(screenX + 2, screenY + screenH - 3, 2, 1);
+          ctx.fillRect(screenX + screenW - 4, screenY + screenH - 3, 2, 1);
+        } else {
+          // In Progress State: Animated loading bar + cyan telemetry scanline
+          ctx.fillStyle = '#082032';
+          ctx.fillRect(screenX, screenY, screenW, screenH);
+          const elapsed = Math.max(0, wallNowMs - atm.lastHarvestMs);
+          const pct = Math.max(0.08, Math.min(0.98, elapsed / Math.max(1000, atm.intervalMs || ATM_MIN_INTERVAL_MS)));
+          const sweepX = ((nowMs * 0.025 + atm.x * 7) % (screenW + 6)) - 3;
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+          ctx.fillRect(screenX + sweepX, screenY, 3, screenH);
+
+          // Segmented loading track inside ATM screen
+          const barX = screenX + 3;
+          const barY = screenY + 6;
+          const barW = screenW - 6;
+          const barH = 4;
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(barX, barY, barW, barH);
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(barX + 1, barY + 1, Math.max(2, Math.round((barW - 2) * pct)), barH - 2);
+          // Animated loading dots above bar
+          const dotIdx = Math.floor(nowMs / 320) % 3;
+          for (let d = 0; d < 3; d++) {
+            ctx.fillStyle = d === dotIdx ? '#e0f2fe' : '#0ea5e9';
+            ctx.fillRect(screenX + 9 + d * 4, screenY + 2, 2, 2);
+          }
+        }
+        ctx.restore();
+      }
+    }
+
+    if (this.world.vaultboxes) {
+      for (const vb of Object.values(this.world.vaultboxes)) {
+        const vsx = vb.x * TILE_SIZE - cx;
+        const vsy = vb.y * TILE_SIZE - cy;
+        if (vsx + TILE_SIZE < 0 || vsx > viewW || vsy + TILE_SIZE < 0 || vsy > viewH) continue;
+        const used = vb.slots.filter(Boolean).length;
+        if (used > 0) {
+          ctx.font = COSMIC_CANVAS_FONTS.mono(8, 700);
+          const tag = `${used}/${VAULTBOX_SLOT_COUNT}`;
+          const tw = ctx.measureText(tag).width;
+          ctx.fillStyle = 'rgba(9, 14, 23, 0.86)';
+          ctx.fillRect(vsx + 2, vsy + 2, tw + 6, 11);
+          ctx.fillStyle = '#fde047';
+          ctx.fillText(tag, vsx + 5, vsy + 10);
+        }
+      }
+    }
+
+    if (this.world.displayBlocks) {
+      for (const db of Object.values(this.world.displayBlocks)) {
+        const idx = tileIndexIn(this.world, db.x, db.y);
+        if (this.world.fg[idx] !== ITEM_IDS.DISPLAY_BLOCK) continue;
+        const dsx = db.x * TILE_SIZE - cx;
+        const dsy = db.y * TILE_SIZE - cy;
+        if (dsx + TILE_SIZE < 0 || dsx > viewW || dsy + TILE_SIZE < 0 || dsy > viewH) continue;
+        if (db.item) {
+          const sprite = getTileSprite(db.item.itemId);
+          if (sprite) {
+            const pad = Math.round(TILE_SIZE * 0.19);
+            const innerSize = TILE_SIZE - pad * 2;
+            ctx.save();
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(sprite, dsx + pad, dsy + pad, innerSize, innerSize);
+            // Subtle glass front specular glint over displayed item
+            ctx.fillStyle = 'rgba(224, 242, 254, 0.18)';
+            ctx.fillRect(dsx + 6, dsy + 6, 3, TILE_SIZE - 14);
+            ctx.fillRect(dsx + 9, dsy + 6, 12, 2);
+            ctx.restore();
+          }
+        }
+      }
+    }
+
+    if (this.world.guestbooks) {
+      for (const gb of Object.values(this.world.guestbooks)) {
+        const idx = tileIndexIn(this.world, gb.x, gb.y);
+        if (this.world.bg[idx] !== ITEM_IDS.GUESTBOOK) continue;
+        const gsx = gb.x * TILE_SIZE - cx;
+        const gsy = gb.y * TILE_SIZE - cy;
+        if (gsx + TILE_SIZE < 0 || gsx > viewW || gsy + TILE_SIZE < 0 || gsy > viewH) continue;
+        const count = gb.entries?.length ?? 0;
+        if (count > 0) {
+          ctx.font = COSMIC_CANVAS_FONTS.mono(8, 700);
+          const tag = `${count}`;
+          const tw = ctx.measureText(tag).width;
+          ctx.fillStyle = 'rgba(14, 18, 30, 0.88)';
+          ctx.fillRect(gsx + TILE_SIZE - tw - 8, gsy + TILE_SIZE - 13, tw + 6, 11);
+          ctx.fillStyle = '#fef08a';
+          ctx.fillText(tag, gsx + TILE_SIZE - tw - 5, gsy + TILE_SIZE - 5);
+        }
+      }
+    }
+
+    // Fish Archive renders cleanly without a top-left count overlay badge.
+
+    // 5d-2. Collectible Drops (rendered in front of ATMs, Matteragens, and blocks so drops float on top of machine sprites)
     for (const drop of this.drops.values()) {
       const bob = Math.sin(nowMs * 0.0055 + drop.x * 0.35 + drop.y * 0.2) * 2.8;
       if (drop.isGem) {
@@ -4086,289 +4349,19 @@ export class BlockgroveEngine {
       }
     }
 
-    const queuedEntityTags: Array<{ name: string; screenX: number; screenY: number }> = [];
-    const queuedPlayerTags: Array<{
-      playerId: string;
-      name: string;
-      role: 'player' | 'admin';
-      access: 'owner' | 'shared' | 'guest';
-      screenX: number;
-      screenY: number;
-      isRemote: boolean;
-      worldDistSq: number;
-    }> = [];
-
-    // 5b. 3×2 Market Stands (Landlord Steward & Fresh Greens Vendor), 1×2 Pixobyte Digichange Background Terminals & WorldCore in-world presence cues
-    for (let ty = ty0; ty <= ty1; ty++) {
-      for (let tx = Math.max(0, tx0 - 1); tx <= Math.min(ww - 1, tx1 + 1); tx++) {
-        const tileIdx = ty * ww + tx;
-        const fgId = this.world.fg[tileIdx];
-        const bgId = this.world.bg[tileIdx];
-
-        if (
-          bgId === ITEM_IDS.PIXOBYTE_DIGICHANGE &&
-          (ty + 1 >= wh || this.world.bg[(ty + 1) * ww + tx] !== ITEM_IDS.PIXOBYTE_DIGICHANGE)
-        ) {
-          const termSprite = getPixobyteDigichangeSprite();
-          const termX = tx * TILE_SIZE - cx;
-          const termY = (ty - 1) * TILE_SIZE - cy;
-          const termW = TILE_SIZE;
-          const termH = TILE_SIZE * 2;
-          ctx.drawImage(termSprite, termX, termY, termW, termH);
-
-          const termPulse = 0.32 + Math.sin(nowMs * 0.005 + tx) * 0.14;
-          ctx.strokeStyle = `rgba(45, 212, 191, ${termPulse})`;
-          ctx.lineWidth = 2;
-          ctx.strokeRect(termX + 2, termY + 1, termW - 4, termH - 2);
-
-          queuedEntityTags.push({
-            name: 'PIXOBYTE DIGICHANGE · BYTOMERGE (WRENCH)',
-            screenX: (termX + termW * 0.5) * viewScale,
-            screenY: (termY - 4) * viewScale,
-          });
-        }
-
-        if (fgId === ITEM_IDS.LANDLORD_NPC || fgId === ITEM_IDS.GREENS_VENDOR_NPC) {
-          const isLandlord = fgId === ITEM_IDS.LANDLORD_NPC;
-          const standSprite = getMarketStandSprite(isLandlord ? 'landlord' : 'greens_vendor');
-          const standX = (tx - 1) * TILE_SIZE - cx;
-          const standY = (ty - 1) * TILE_SIZE - cy;
-          const standW = TILE_SIZE * 3;
-          const standH = TILE_SIZE * 2;
-          ctx.drawImage(standSprite, standX, standY, standW, standH);
-          if (
-            !isLandlord &&
-            this.digibitsCoinImg &&
-            this.digibitsCoinImg.complete &&
-            this.digibitsCoinImg.naturalWidth > 0
-          ) {
-            ctx.drawImage(
-              this.digibitsCoinImg,
-              Math.round(standX + standW * 0.5 - 11),
-              Math.round(standY + standH * 0.78 - 11),
-              22,
-              22
-            );
-          }
-
-          const glowPulse = 0.26 + Math.sin(nowMs * 0.004 + tx) * 0.12;
-          ctx.strokeStyle = isLandlord
-            ? `rgba(255, 225, 140, ${glowPulse})`
-            : `rgba(110, 231, 183, ${glowPulse})`;
-          ctx.lineWidth = 2;
-          ctx.strokeRect(standX - 1, standY - 1, standW + 2, standH + 2);
-
-          queuedEntityTags.push({
-            name: isLandlord
-              ? 'LANDLORD · REALM STEWARD'
-              : 'FRESH GREENS VENDOR · CROPS & DIGIBITS',
-            screenX: (standX + standW * 0.5) * viewScale,
-            screenY: (standY - 4) * viewScale,
-          });
-        }
-      }
-    }
-    if (this.world.worldLock && this.world.worldLock.lockItemId === ITEM_IDS.WORLD_CORE) {
-      const wcx = this.world.worldLock.x;
-      const wcy = this.world.worldLock.y;
-      const csx = wcx * TILE_SIZE - cx;
-      const csy = wcy * TILE_SIZE - cy;
-      const pulse = 0.35 + Math.sin(nowMs * 0.005) * 0.18;
-      ctx.strokeStyle = `rgba(244, 196, 95, ${pulse})`;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(csx - 1, csy - 1, TILE_SIZE + 2, TILE_SIZE + 2);
-      queuedEntityTags.push({
-        name: `WORLD CORE · LV.${this.world.worldLevel ?? 1} (TAP)`,
-        screenX: (csx + TILE_SIZE * 0.5) * viewScale,
-        screenY: (csy - 2) * viewScale,
-      });
-    }
-
-    // 5c. Custom High-DPI Matteragen Engine Generators (Tiers I–V, IDs 551..555)
-    // Rendered directly in the live HiDPI world pass from their 240x240 aspect-locked canvases
-    // so they bypass 60x60 chunk-cache quantization and stay razor-sharp at every zoom level.
-    ctx.save();
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    for (let ty = ty0; ty <= ty1; ty++) {
-      for (let tx = tx0; tx <= tx1; tx++) {
-        const fgId = this.world.fg[ty * ww + tx];
-        if (!isEnhancedGeneratorItem(fgId)) continue;
-        if (this.tileAnims.has(`${tx},${ty}`)) continue;
-        const genSprite = getEnhancedGeneratorCanvas(fgId, 240) ?? getTileSprite(fgId);
-        ctx.drawImage(genSprite, tx * TILE_SIZE - cx, ty * TILE_SIZE - cy, TILE_SIZE, TILE_SIZE);
-      }
-    }
-    ctx.restore();
-
-    // Matteragen Engine in-world status & readiness cues
-    // Glows are confined cleanly inside the open central crystal chamber so the
-    // enhanced generator artwork and Roman numeral crest (I..V) stay crisp.
-    if (this.world.matteragenEngines) {
-      for (const engine of Object.values(this.world.matteragenEngines)) {
-        const esx = engine.x * TILE_SIZE - cx;
-        const esy = engine.y * TILE_SIZE - cy;
-        if (esx + TILE_SIZE < 0 || esx > viewW || esy + TILE_SIZE < 0 || esy > viewH) continue;
-
-        const corePulse = 0.4 + 0.3 * Math.sin(nowMs * 0.006 + engine.x * 2 + engine.y);
-        const chamberX = esx + 19;
-        const chamberY = esy + 23;
-        const chamberW = TILE_SIZE - 38;
-        const chamberH = 17;
-        if (engine.isReady) {
-          if (Math.random() < 0.05) {
-            this.spawnPlus(engine.x * TILE_SIZE + TILE_SIZE * 0.5, engine.y * TILE_SIZE + 8, '#6ee7b7');
-          }
-          ctx.fillStyle = `rgba(52, 211, 153, ${corePulse * 0.65})`;
-          ctx.fillRect(chamberX, chamberY, chamberW, chamberH);
-          ctx.strokeStyle = 'rgba(110, 231, 183, 0.85)';
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(esx + 1, esy + 1, TILE_SIZE - 2, TILE_SIZE - 2);
-
-          const bounce = Math.sin(nowMs * 0.007) * 3;
-          ctx.font = COSMIC_CANVAS_FONTS.display(9, 700);
-          const text = 'PUNCH TO COLLECT!';
-          const tw = ctx.measureText(text).width;
-          const bx = Math.round(esx + TILE_SIZE / 2 - tw / 2 - 5);
-          const by = Math.round(esy - 13 + bounce);
-          ctx.fillStyle = '#064e3b';
-          ctx.fillRect(bx - 1, by - 1, tw + 10, 15);
-          ctx.fillStyle = '#10b981';
-          ctx.fillRect(bx, by, tw + 8, 13);
-          ctx.fillStyle = '#ffffff';
-          ctx.fillText(text, bx + 4, by + 10);
-        } else {
-          ctx.fillStyle = `rgba(56, 189, 248, ${corePulse * 0.35})`;
-          ctx.fillRect(chamberX + 2, chamberY + 2, chamberW - 4, chamberH - 4);
-
-          ctx.font = COSMIC_CANVAS_FONTS.mono(8, 700);
-          const lvlText = `LV.${engine.level || 1}`;
-          const ltw = ctx.measureText(lvlText).width;
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
-          ctx.fillRect(esx + 2, esy + TILE_SIZE - 13, ltw + 6, 11);
-          ctx.fillStyle = '#38bdf8';
-          ctx.fillText(lvlText, esx + 5, esy + TILE_SIZE - 5);
-        }
-      }
-    }
-
-    // 5d. ATM Machine & Vaultbox in-world cues
-    if (this.world.atmMachines) {
-      for (const atm of Object.values(this.world.atmMachines)) {
-        const asx = atm.x * TILE_SIZE - cx;
-        const asy = atm.y * TILE_SIZE - cy;
-        if (asx + TILE_SIZE < 0 || asx > viewW || asy + TILE_SIZE < 0 || asy > viewH) continue;
-
-        const ledPulse = 0.45 + 0.35 * Math.sin(nowMs * 0.007 + atm.x * 1.7);
-        if (atm.isReady) {
-          if (Math.random() < 0.06) {
-            this.spawnPlus(atm.x * TILE_SIZE + TILE_SIZE * 0.5, atm.y * TILE_SIZE + 8, '#fde047');
-          }
-          ctx.strokeStyle = `rgba(253, 224, 71, ${0.55 + ledPulse * 0.4})`;
-          ctx.lineWidth = 2;
-          ctx.strokeRect(asx + 1, asy + 1, TILE_SIZE - 2, TILE_SIZE - 2);
-
-          const bounce = Math.sin(nowMs * 0.0075) * 3;
-          ctx.font = COSMIC_CANVAS_FONTS.display(9, 700);
-          const text = `PUNCH: +${atm.storedGems} G!`;
-          const tw = ctx.measureText(text).width;
-          const bx = Math.round(asx + TILE_SIZE / 2 - tw / 2 - 5);
-          const by = Math.round(asy - 14 + bounce);
-          ctx.fillStyle = '#422006';
-          ctx.fillRect(bx - 1, by - 1, tw + 10, 15);
-          ctx.fillStyle = '#eab308';
-          ctx.fillRect(bx, by, tw + 8, 13);
-          ctx.fillStyle = '#fefce8';
-          ctx.fillText(text, bx + 4, by + 10);
-        }
-      }
-    }
-
-    if (this.world.vaultboxes) {
-      for (const vb of Object.values(this.world.vaultboxes)) {
-        const vsx = vb.x * TILE_SIZE - cx;
-        const vsy = vb.y * TILE_SIZE - cy;
-        if (vsx + TILE_SIZE < 0 || vsx > viewW || vsy + TILE_SIZE < 0 || vsy > viewH) continue;
-        const used = vb.slots.filter(Boolean).length;
-        if (used > 0) {
-          ctx.font = COSMIC_CANVAS_FONTS.mono(8, 700);
-          const tag = `${used}/${VAULTBOX_SLOT_COUNT}`;
-          const tw = ctx.measureText(tag).width;
-          ctx.fillStyle = 'rgba(9, 14, 23, 0.86)';
-          ctx.fillRect(vsx + 2, vsy + 2, tw + 6, 11);
-          ctx.fillStyle = '#fde047';
-          ctx.fillText(tag, vsx + 5, vsy + 10);
-        }
-      }
-    }
-
-    if (this.world.displayBlocks) {
-      for (const db of Object.values(this.world.displayBlocks)) {
-        const idx = tileIndexIn(this.world, db.x, db.y);
-        if (this.world.fg[idx] !== ITEM_IDS.DISPLAY_BLOCK) continue;
-        const dsx = db.x * TILE_SIZE - cx;
-        const dsy = db.y * TILE_SIZE - cy;
-        if (dsx + TILE_SIZE < 0 || dsx > viewW || dsy + TILE_SIZE < 0 || dsy > viewH) continue;
-        if (db.item) {
-          const sprite = getTileSprite(db.item.itemId);
-          if (sprite) {
-            const pad = Math.round(TILE_SIZE * 0.19);
-            const innerSize = TILE_SIZE - pad * 2;
-            ctx.save();
-            ctx.imageSmoothingEnabled = false;
-            ctx.drawImage(sprite, dsx + pad, dsy + pad, innerSize, innerSize);
-            // Subtle glass front specular glint over displayed item
-            ctx.fillStyle = 'rgba(224, 242, 254, 0.18)';
-            ctx.fillRect(dsx + 6, dsy + 6, 3, TILE_SIZE - 14);
-            ctx.fillRect(dsx + 9, dsy + 6, 12, 2);
-            ctx.restore();
-          }
-        }
-      }
-    }
-
-    if (this.world.guestbooks) {
-      for (const gb of Object.values(this.world.guestbooks)) {
-        const idx = tileIndexIn(this.world, gb.x, gb.y);
-        if (this.world.bg[idx] !== ITEM_IDS.GUESTBOOK) continue;
-        const gsx = gb.x * TILE_SIZE - cx;
-        const gsy = gb.y * TILE_SIZE - cy;
-        if (gsx + TILE_SIZE < 0 || gsx > viewW || gsy + TILE_SIZE < 0 || gsy > viewH) continue;
-        const count = gb.entries?.length ?? 0;
-        if (count > 0) {
-          ctx.font = COSMIC_CANVAS_FONTS.mono(8, 700);
-          const tag = `${count}`;
-          const tw = ctx.measureText(tag).width;
-          ctx.fillStyle = 'rgba(14, 18, 30, 0.88)';
-          ctx.fillRect(gsx + TILE_SIZE - tw - 8, gsy + TILE_SIZE - 13, tw + 6, 11);
-          ctx.fillStyle = '#fef08a';
-          ctx.fillText(tag, gsx + TILE_SIZE - tw - 5, gsy + TILE_SIZE - 5);
-        }
-      }
-    }
-
-    if (this.world.fishArchives) {
-      for (const fa of Object.values(this.world.fishArchives)) {
-        const idx = tileIndexIn(this.world, fa.x, fa.y);
-        if (this.world.bg[idx] !== ITEM_IDS.FISH_ARCHIVE) continue;
-        const fsx = fa.x * TILE_SIZE - cx;
-        const fsy = fa.y * TILE_SIZE - cy;
-        if (fsx + TILE_SIZE < 0 || fsx > viewW || fsy + TILE_SIZE < 0 || fsy > viewH) continue;
-        const total = fa.fishes?.length ?? 0;
-        ctx.font = COSMIC_CANVAS_FONTS.mono(8, 700);
-        const tag = `${total}`;
-        const tw = ctx.measureText(tag).width;
-        ctx.fillStyle = 'rgba(7, 16, 30, 0.88)';
-        ctx.fillRect(fsx + 2, fsy + 2, tw + 6, 11);
-        ctx.fillStyle = '#67e8f9';
-        ctx.fillText(tag, fsx + 5, fsy + 10);
-      }
-    }
-
     // 5e. 1x2 Entrance Portal back vortex (behind players)
     const activePortal = getEntrancePortalAt(this.world, this.world.spawnX, this.world.spawnY);
     if (activePortal) {
-      this.drawEntrancePortalEntity(ctx, activePortal.anchorX, activePortal.topY, cx, cy, nowMs, 'back');
+      drawEntrancePortalEntity(
+        ctx,
+        activePortal.anchorX,
+        activePortal.topY,
+        cx,
+        cy,
+        nowMs,
+        'back',
+        this.portalTransition
+      );
     }
 
     // 6. Remote players
@@ -4508,19 +4501,32 @@ export class BlockgroveEngine {
       ctx.restore();
 
       if (activePortal) {
-        this.drawEntrancePortalEntity(ctx, activePortal.anchorX, activePortal.topY, cx, cy, nowMs, 'front');
+        drawEntrancePortalEntity(
+          ctx,
+          activePortal.anchorX,
+          activePortal.topY,
+          cx,
+          cy,
+          nowMs,
+          'front',
+          this.portalTransition
+        );
       }
 
-      // 7a. Front-Layer Passable Translucent Water & Acid Blocks (rendered in front of players with 8-neighbor & 4-corner seamless merging)
-      const getFluidKindAt = (qtx: number, qty: number): 0 | 1 | 2 => {
+      // 7a. Front-Layer Passable Translucent Water (Shallow, Ocean, Darkdepth) & Acid Blocks (rendered in front of players with 8-neighbor & 4-corner seamless merging)
+      const getFluidKindAt = (qtx: number, qty: number): 0 | 1 | 2 | 3 | 4 => {
         if (qtx < 0 || qtx >= ww || qty < 0 || qty >= wh) return 0;
         const qIdx = qty * ww + qtx;
         const qFg = this.world.fg[qIdx];
         if (qFg === ITEM_IDS.WATER_SOURCE) return 1;
         if (qFg === ITEM_IDS.ACID_SOURCE) return 2;
+        if (qFg === ITEM_IDS.OCEAN_WATER) return 3;
+        if (qFg === ITEM_IDS.DARKDEPTH_WATER) return 4;
         const qTyp = this.world.fluidType?.[qIdx] ?? 0;
         const qLvl = this.world.fluidLevel?.[qIdx] ?? 0;
-        if (qLvl > 0 && (qTyp === 1 || qTyp === 2)) return qTyp;
+        if (qLvl > 0 && (qTyp === 1 || qTyp === 2 || qTyp === 3 || qTyp === 4)) {
+          return qTyp as 1 | 2 | 3 | 4;
+        }
         return 0;
       };
 
@@ -4533,6 +4539,8 @@ export class BlockgroveEngine {
           const fx = Math.round(tx * TILE_SIZE - cx);
           const fy = Math.round(ty * TILE_SIZE - cy);
           const isAcid = fTyp === 2;
+          const isOcean = fTyp === 3;
+          const isDarkdepth = fTyp === 4;
 
           const joinN = getFluidKindAt(tx, ty - 1) === fTyp;
           const joinS = getFluidKindAt(tx, ty + 1) === fTyp;
@@ -4544,26 +4552,68 @@ export class BlockgroveEngine {
           const joinSE = getFluidKindAt(tx + 1, ty + 1) === fTyp;
 
           // Full-tile translucent body fill (zero gap across all 4 edges & all 4 corners when merged)
-          ctx.fillStyle = isAcid ? 'rgba(34, 154, 48, 0.50)' : 'rgba(14, 132, 212, 0.48)';
+          ctx.fillStyle = isAcid
+            ? 'rgba(34, 154, 48, 0.50)'
+            : isDarkdepth
+              ? 'rgba(17, 24, 68, 0.64)'
+              : isOcean
+                ? 'rgba(15, 76, 168, 0.54)'
+                : 'rgba(14, 132, 212, 0.48)';
           ctx.fillRect(fx, fy, TILE_SIZE, TILE_SIZE);
 
           // Subsurface depth tint gradient
-          ctx.fillStyle = isAcid ? 'rgba(20, 108, 34, 0.20)' : 'rgba(7, 89, 148, 0.20)';
+          ctx.fillStyle = isAcid
+            ? 'rgba(20, 108, 34, 0.20)'
+            : isDarkdepth
+              ? 'rgba(8, 11, 38, 0.32)'
+              : isOcean
+                ? 'rgba(10, 46, 112, 0.24)'
+                : 'rgba(7, 89, 148, 0.20)';
           ctx.fillRect(fx, fy + (joinN ? 0 : 12), TILE_SIZE, joinN ? TILE_SIZE : TILE_SIZE - 12);
 
           // Continuous animated internal caustics across merged water volume
           const waveA = Math.round(Math.sin(nowMs * 0.0035 + tx * 0.8 + ty * 0.6) * 5);
           const waveB = Math.round(Math.cos(nowMs * 0.003 - tx * 0.65 + ty * 0.9) * 5);
-          ctx.fillStyle = isAcid ? 'rgba(190, 242, 100, 0.24)' : 'rgba(186, 230, 253, 0.24)';
+          ctx.fillStyle = isAcid
+            ? 'rgba(190, 242, 100, 0.24)'
+            : isDarkdepth
+              ? 'rgba(139, 92, 246, 0.26)'
+              : isOcean
+                ? 'rgba(96, 165, 250, 0.24)'
+                : 'rgba(186, 230, 253, 0.24)';
           ctx.fillRect(fx + 8 + waveA, fy + 16, 18, 3);
           ctx.fillRect(fx + 32 + waveB, fy + 38, 16, 3);
-          ctx.fillStyle = isAcid ? 'rgba(236, 252, 203, 0.16)' : 'rgba(224, 242, 254, 0.16)';
+          ctx.fillStyle = isAcid
+            ? 'rgba(236, 252, 203, 0.16)'
+            : isDarkdepth
+              ? 'rgba(56, 189, 248, 0.20)'
+              : isOcean
+                ? 'rgba(191, 219, 254, 0.18)'
+                : 'rgba(224, 242, 254, 0.16)';
           ctx.fillRect(fx + 20 - waveB, fy + 27, 14, 2);
 
           const rimThickness = 3;
-          const outlineColor = isAcid ? 'rgba(20, 83, 45, 0.72)' : 'rgba(12, 74, 110, 0.68)';
-          const highlightColor = isAcid ? 'rgba(163, 230, 53, 0.68)' : 'rgba(125, 211, 252, 0.68)';
-          const crestColor = isAcid ? 'rgba(217, 249, 157, 0.88)' : 'rgba(224, 242, 254, 0.88)';
+          const outlineColor = isAcid
+            ? 'rgba(20, 83, 45, 0.72)'
+            : isDarkdepth
+              ? 'rgba(15, 23, 42, 0.82)'
+              : isOcean
+                ? 'rgba(15, 41, 94, 0.74)'
+                : 'rgba(12, 74, 110, 0.68)';
+          const highlightColor = isAcid
+            ? 'rgba(163, 230, 53, 0.68)'
+            : isDarkdepth
+              ? 'rgba(129, 140, 248, 0.68)'
+              : isOcean
+                ? 'rgba(96, 165, 250, 0.68)'
+                : 'rgba(125, 211, 252, 0.68)';
+          const crestColor = isAcid
+            ? 'rgba(217, 249, 157, 0.88)'
+            : isDarkdepth
+              ? 'rgba(196, 181, 253, 0.88)'
+              : isOcean
+                ? 'rgba(191, 219, 254, 0.88)'
+                : 'rgba(224, 242, 254, 0.88)';
 
           // Top exposed surface wave & meniscus foam (only when not connected to fluid above)
           if (!joinN) {
@@ -4644,11 +4694,9 @@ export class BlockgroveEngine {
       // Signboard display:
       // 1) Static pixel-art directional text labels on NEXUS navigational WOODEN_SIGN & Multi-Way Door blocks
       // 2) Full signboard floating banner ONLY when standing directly on the sign block
+      const playerTileX = Math.floor((this.body.x + PLAYER_WIDTH * 0.5) / TILE_SIZE);
+      const playerTileY = Math.floor((this.body.y + PLAYER_HEIGHT * 0.5) / TILE_SIZE);
       if (this.world.signs) {
-        const ptx = (this.body.x + PLAYER_WIDTH * 0.5) / TILE_SIZE;
-        const pty = (this.body.y + PLAYER_HEIGHT * 0.5) / TILE_SIZE;
-        const playerTileX = Math.floor(ptx);
-        const playerTileY = Math.floor(pty);
         for (const key in this.world.signs) {
           const text = this.world.signs[key];
           if (!text) continue;
@@ -4696,7 +4744,7 @@ export class BlockgroveEngine {
         }
       }
 
-      // NEXUS Multi-Way Navigational Doorway pixel-art cue (Main Deck Core & Upper Terminal Loft)
+      // NEXUS Multi-Way Navigational Doorway: show tag ONLY when standing directly on the gateway tile (no passive border)
       if (this.world.name === 'NEXUS') {
         const doorCoords: Array<[number, number]> = [
           [52, 29],
@@ -4705,18 +4753,16 @@ export class BlockgroveEngine {
         for (const [dtx, dty] of doorCoords) {
           const idx = dty * ww + dtx;
           if (isDoorBlock(this.world.bg[idx]) || isDoorBlock(this.world.fg[idx])) {
-            const dsx = dtx * TILE_SIZE - cx;
-            const dsy = dty * TILE_SIZE - cy;
-            if (dsx + TILE_SIZE >= 0 && dsx <= viewW && dsy + TILE_SIZE >= 0 && dsy <= viewH) {
-              const pulse = 0.5 + 0.28 * Math.sin(nowMs * 0.005 + dtx);
-              ctx.strokeStyle = `rgba(232, 121, 249, ${pulse})`;
-              ctx.lineWidth = 2;
-              ctx.strokeRect(dsx + 2, dsy + 2, TILE_SIZE - 4, TILE_SIZE - 2);
-              queuedEntityTags.push({
-                name: 'NEXUS GATEWAY (TAP)',
-                screenX: (dsx + TILE_SIZE * 0.5) * viewScale,
-                screenY: (dsy - 16) * viewScale,
-              });
+            if (playerTileX === dtx && playerTileY === dty) {
+              const dsx = dtx * TILE_SIZE - cx;
+              const dsy = dty * TILE_SIZE - cy;
+              if (dsx + TILE_SIZE >= 0 && dsx <= viewW && dsy + TILE_SIZE >= 0 && dsy <= viewH) {
+                queuedEntityTags.push({
+                  name: 'NEXUS GATEWAY (TAP)',
+                  screenX: (dsx + TILE_SIZE * 0.5) * viewScale,
+                  screenY: (dsy - 16) * viewScale,
+                });
+              }
             }
           }
         }
@@ -4738,8 +4784,9 @@ export class BlockgroveEngine {
           const ly = tyTop + 10 + bob;
 
           ctx.save();
+          const canFishSpot = hasBait && spot.canCastWithRod;
           // Highlighted surface water tile frame
-          ctx.fillStyle = hasBait
+          ctx.fillStyle = canFishSpot
             ? isHovered
               ? 'rgba(56, 189, 248, 0.28)'
               : 'rgba(52, 211, 153, 0.14)'
@@ -4748,7 +4795,7 @@ export class BlockgroveEngine {
               : 'rgba(248, 113, 113, 0.12)';
           ctx.fillRect(txLeft + 1, tyTop + 1, TILE_SIZE - 2, TILE_SIZE - 2);
 
-          ctx.strokeStyle = hasBait
+          ctx.strokeStyle = canFishSpot
             ? isHovered
               ? 'rgba(125, 211, 252, 0.98)'
               : 'rgba(52, 211, 153, 0.78)'
@@ -4757,7 +4804,7 @@ export class BlockgroveEngine {
           ctx.strokeRect(txLeft + 1.5, tyTop + 1.5, TILE_SIZE - 3, TILE_SIZE - 3);
 
           // Gentle water surface ripple oval
-          ctx.strokeStyle = hasBait ? 'rgba(167, 243, 208, 0.75)' : 'rgba(252, 165, 165, 0.65)';
+          ctx.strokeStyle = canFishSpot ? 'rgba(167, 243, 208, 0.75)' : 'rgba(252, 165, 165, 0.65)';
           ctx.lineWidth = 1.1;
           const rippleRx = 7.5 + Math.sin(nowMs * 0.0065 + phaseOffset) * 1.4;
           ctx.beginPath();
@@ -4779,8 +4826,8 @@ export class BlockgroveEngine {
           ctx.lineTo(hx - 5, hy + 1.5);
           ctx.stroke();
 
-          // Bright metallic hook body (cyan-silver when ready with bait, rose when missing bait)
-          ctx.strokeStyle = hasBait ? (isHovered ? '#e0f2fe' : '#a7f3d0') : '#fca5a5';
+          // Bright metallic hook body (cyan-silver when ready with bait, rose when missing bait or rod tier locked)
+          ctx.strokeStyle = canFishSpot ? (isHovered ? '#e0f2fe' : '#a7f3d0') : '#fca5a5';
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.moveTo(hx + 2, hy - 6);
@@ -4794,7 +4841,7 @@ export class BlockgroveEngine {
           ctx.beginPath();
           ctx.arc(hx + 2, hy - 7.5, 2.6, 0, Math.PI * 2);
           ctx.fill();
-          ctx.fillStyle = hasBait ? '#38bdf8' : '#f87171';
+          ctx.fillStyle = canFishSpot ? '#38bdf8' : '#f87171';
           ctx.beginPath();
           ctx.arc(hx + 2, hy - 7.5, 1.4, 0, Math.PI * 2);
           ctx.fill();
@@ -4803,18 +4850,17 @@ export class BlockgroveEngine {
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(hx - 6, hy + 1, 2, 2);
 
-          // Compact depth indicator when hovered so water tiles remain clean
+          // Compact water tier indicator when hovered so water tiles remain clean
           if (isHovered) {
-            const depthText =
-              spot.waterDepth > spot.effectiveDepth
-                ? `D${spot.effectiveDepth}/${spot.waterDepth}`
-                : `D${spot.effectiveDepth}`;
+            const waterTierLabel =
+              spot.waterDepth === 3 ? 'DARKDEPTH' : spot.waterDepth === 2 ? 'OCEAN' : 'SHALLOW';
+            const depthText = spot.canCastWithRod ? waterTierLabel : `${waterTierLabel} (LOCKED)`;
             ctx.font = COSMIC_CANVAS_FONTS.mono(9, 700);
             ctx.textAlign = 'center';
             const tw = ctx.measureText(depthText).width + 8;
             ctx.fillStyle = 'rgba(8, 16, 30, 0.90)';
             ctx.fillRect(Math.round(lx - tw * 0.5), Math.round(tyTop - 15), Math.round(tw), 12);
-            ctx.fillStyle = hasBait ? '#7dd3fc' : '#fca5a5';
+            ctx.fillStyle = canFishSpot ? '#7dd3fc' : '#fca5a5';
             ctx.fillText(depthText, Math.round(lx), Math.round(tyTop - 6));
           }
           ctx.restore();
@@ -4836,20 +4882,20 @@ export class BlockgroveEngine {
         let rodY = 0;
         let headX = 0;
         let headY = 0;
-        const rodOffX = isReeling ? 21 : 24;
-        const rodOffY = isReeling ? 25 : 29;
+        const rodOffX = isReeling ? 24 : 28;
+        const rodOffY = isReeling ? 27 : 32;
         if (isLocal) {
           rodX = this.body.x + PLAYER_WIDTH * 0.5 + this.body.facing * rodOffX - cx;
           rodY = this.body.y + rodOffY - cy;
           headX = this.body.x + PLAYER_WIDTH * 0.5 - cx;
-          headY = this.body.y - 14 - cy;
+          headY = this.body.y - 16 - cy;
         } else {
           const rp = this.remotePlayers.get(cast.playerId);
           if (!rp) continue;
           rodX = rp.renderX + PLAYER_WIDTH * 0.5 + rp.facing * rodOffX - cx;
           rodY = rp.renderY + rodOffY - cy;
           headX = rp.renderX + PLAYER_WIDTH * 0.5 - cx;
-          headY = rp.renderY - 14 - cy;
+          headY = rp.renderY - 16 - cy;
         }
 
         const bobX = cast.bobberTx * TILE_SIZE + TILE_SIZE * 0.5 - cx;
@@ -5003,10 +5049,16 @@ export class BlockgroveEngine {
         ? Math.max(12, this.gameConfig.mechanics.reachTiles)
         : this.gameConfig.mechanics.reachTiles;
 
+      const isBreakPunchTool =
+        activeItemId === ITEM_IDS.FIST || activeItemDef?.toolKind === 'pickaxe';
+      const isActivelyTargetingPunch =
+        this.mouseDown || this.punchStick.active || this.punchAnimTimer > 0;
       const hasAimTarget =
         !this.vaultboxPlacementMode &&
         !this.fishArchivePlacementMode &&
-        (this.mouseInCanvas || this.punchStick.active || this.mouseDown);
+        (isBreakPunchTool
+          ? isActivelyTargetingPunch
+          : this.mouseInCanvas || this.punchStick.active || this.mouseDown);
       const aimTarget = hasAimTarget
         ? this.punchStick.active
           ? this.getTargetTileFromJoystick()
@@ -5200,7 +5252,7 @@ export class BlockgroveEngine {
       ctx.save();
       ctx.imageSmoothingEnabled = true;
       for (const np of queuedEntityTags) {
-        const nameplate = this.getNameplateCanvas(np.name);
+        const nameplate = getNameplateCanvas(this.nameplateCache, np.name);
         const nw = nameplate.width / 2;
         const nh = nameplate.height / 2;
         const tagX = Math.round(np.screenX - nw * 0.5);
@@ -5212,11 +5264,11 @@ export class BlockgroveEngine {
       const nameplateZoomScale = viewScale / DEFAULT_VIEW_SCALE;
       for (const pt of queuedPlayerTags) {
         const { canvas: tagCanvas, iconCssHeight } =
-          this.getPlayerTitleCanvas(pt.name, pt.role === 'admin', pt.access);
+          getPlayerTitleCanvas(this.playerTitleCache, pt.name, pt.role === 'admin', pt.access);
         const cw = Math.round((tagCanvas.width / 2) * nameplateZoomScale);
         const ch = Math.round((tagCanvas.height / 2) * nameplateZoomScale);
         const tagX = Math.round(pt.screenX - cw * 0.5);
-        const tagY = Math.round(pt.screenY - ch - 5 * nameplateZoomScale);
+        const tagY = Math.round(pt.screenY - ch - 7 * nameplateZoomScale);
         ctx.drawImage(tagCanvas, tagX, tagY, cw, ch);
 
         let topAnchorY = tagY - Math.round(4 * nameplateZoomScale);
@@ -5227,25 +5279,25 @@ export class BlockgroveEngine {
           const standingPlant =
             this.world.plants[`${ptx},${pty}`] ?? this.world.plants[`${ptx},${feetTy}`];
           if (standingPlant) {
-            this.drawSeedProgressPopup(ctx, standingPlant, pt.screenX, topAnchorY, w);
+            drawSeedProgressPopup(ctx, standingPlant, pt.screenX, topAnchorY, w);
             topAnchorY -= 34;
           }
           const standingEngine =
             this.world.matteragenEngines?.[`${ptx},${pty}`] ??
             this.world.matteragenEngines?.[`${ptx},${feetTy}`];
           if (standingEngine) {
-            this.drawGeneratorProgressPopup(ctx, standingEngine, pt.screenX, topAnchorY, w);
+            drawGeneratorProgressPopup(ctx, standingEngine, pt.screenX, topAnchorY, w);
             topAnchorY -= 34;
           }
           const standingAtm =
             this.world.atmMachines?.[`${ptx},${pty}`] ??
             this.world.atmMachines?.[`${ptx},${feetTy}`];
           if (standingAtm) {
-            this.drawAtmProgressPopup(ctx, standingAtm, pt.screenX, topAnchorY, w);
+            drawAtmProgressPopup(ctx, standingAtm, pt.screenX, topAnchorY, w);
             topAnchorY -= 34;
           }
           if (this.playerAnnouncements.length > 0) {
-            this.drawPlayerAnnouncements(ctx, pt.screenX, topAnchorY, w);
+            drawPlayerAnnouncements(ctx, this.playerAnnouncements, pt.screenX, topAnchorY, w);
             topAnchorY -= this.playerAnnouncements.length * 23;
           }
         }
@@ -5255,7 +5307,7 @@ export class BlockgroveEngine {
           if (wallNowMs >= chatBubble.expiresAt) {
             this.chatBubbles.delete(pt.playerId);
           } else {
-            const usedH = this.drawPlayerSpeechCloud(
+            const usedH = drawPlayerSpeechCloud(
               ctx,
               chatBubble.text,
               chatBubble.startedAt,
@@ -5270,7 +5322,7 @@ export class BlockgroveEngine {
         }
 
         if (this.typingPlayers.has(pt.playerId)) {
-          this.drawPlayerTypingIndicator(ctx, nowMs, pt.screenX, topAnchorY, w);
+          drawPlayerTypingIndicator(ctx, nowMs, pt.screenX, topAnchorY, w);
         }
 
         if (
@@ -5293,7 +5345,7 @@ export class BlockgroveEngine {
       }
 
       for (const sb of queuedSignBanners) {
-        const banner = this.getSignBannerCanvas(sb.text);
+        const banner = getSignBannerCanvas(this.nameplateCache, sb.text);
         const bw = banner.width / 2;
         const bh = banner.height / 2;
         const rawBx = Math.round(sb.screenX - bw * 0.5);
@@ -5358,83 +5410,9 @@ export class BlockgroveEngine {
     const sway = Math.round(Math.sin(animNowMs * 0.0025 + plant.x * 0.7) * (stage === 'mature' ? 2 : 1));
     const growthScale = stage === 'planted' ? 0.08 : stage === 'sprout' ? 0.28 : stage === 'young' ? 0.52 : stage === 'developing' ? 0.78 : 1;
 
-    // Soil-sown Crop Seeds grow as distinct multi-stage vegetable/fruit crop beds
+    // Soil-sown Crop Seeds grow as distinct archetype-aware multi-stage vegetable/fruit crop beds
     if (isCropSeed(plant.seedId)) {
-      const moundW = Math.round(36 * scale);
-      const moundX = sx + Math.round((TILE_SIZE - moundW) / 2);
-      ctx.fillStyle = '#151b26';
-      ctx.fillRect(moundX - 1, sy + TILE_SIZE - Math.round(9 * scale), moundW + 2, Math.round(9 * scale));
-      ctx.fillStyle = '#5c381c';
-      ctx.fillRect(moundX, sy + TILE_SIZE - Math.round(8 * scale), moundW, Math.round(7 * scale));
-
-      if (stage === 'planted') {
-        const seedSize = Math.round(16 * scale);
-        ctx.drawImage(
-          getTileSprite(plant.seedId),
-          Math.round(sx + (TILE_SIZE - seedSize) * 0.5),
-          sy + TILE_SIZE - Math.round(16 * scale),
-          seedSize,
-          seedSize
-        );
-        return;
-      }
-
-      if (stage === 'sprout') {
-        const stemX = sx + Math.round(22 * scale) + sway;
-        const stemY = sy + TILE_SIZE - Math.round(18 * scale);
-        ctx.fillStyle = '#151b26';
-        ctx.fillRect(stemX - 1, stemY - 1, Math.round(6 * scale), Math.round(11 * scale));
-        ctx.fillStyle = '#22c55e';
-        ctx.fillRect(stemX, stemY, Math.round(4 * scale), Math.round(9 * scale));
-        ctx.fillStyle = '#86efac';
-        ctx.fillRect(stemX - Math.round(4 * scale), stemY, Math.round(4 * scale), Math.round(3 * scale));
-        ctx.fillRect(stemX + Math.round(4 * scale), stemY + 1, Math.round(4 * scale), Math.round(3 * scale));
-        return;
-      }
-
-      const bushW = Math.round((14 + growthScale * 24) * scale);
-      const bushH = Math.round((8 + growthScale * 22) * scale);
-      const bushX = sx + Math.round((TILE_SIZE - bushW) / 2) + sway;
-      const bushY = sy + TILE_SIZE - Math.round(6 * scale) - bushH;
-
-      ctx.fillStyle = '#151b26';
-      ctx.fillRect(bushX - 2, bushY - 2, bushW + 4, bushH + 4);
-      ctx.fillStyle = '#15803d';
-      ctx.fillRect(bushX, bushY, bushW, bushH);
-      ctx.fillStyle = '#22c55e';
-      ctx.fillRect(bushX + 2, bushY + 2, Math.max(4, bushW - 4), Math.max(3, Math.floor(bushH * 0.6)));
-      ctx.fillStyle = '#86efac';
-      ctx.fillRect(bushX + 4, bushY + 2, Math.max(2, Math.floor(bushW * 0.5)), Math.max(2, Math.floor(bushH * 0.28)));
-
-      if (stage === 'developing' || stage === 'mature') {
-        const fruitSize = Math.round((stage === 'mature' ? 7 : 4) * scale);
-        for (const [fx, fy] of [
-          [bushX + Math.round(bushW * 0.2), bushY + Math.round(bushH * 0.45)],
-          [bushX + Math.round(bushW * 0.52), bushY + Math.round(bushH * 0.32)],
-          [bushX + Math.round(bushW * 0.72), bushY + Math.round(bushH * 0.55)],
-        ]) {
-          ctx.fillStyle = '#151b26';
-          ctx.fillRect(fx - 1, fy - 1, fruitSize + 2, fruitSize + 2);
-          ctx.fillStyle = stage === 'mature' ? leafColor : '#bef264';
-          ctx.fillRect(fx, fy, fruitSize, fruitSize);
-          ctx.fillStyle = highlight;
-          ctx.fillRect(fx, fy, Math.max(2, Math.floor(fruitSize * 0.5)), Math.max(2, Math.floor(fruitSize * 0.5)));
-        }
-      }
-      if (stage === 'mature') {
-        const bounce = Math.sin(animNowMs * 0.008 + plant.x) * 2;
-        ctx.font = COSMIC_CANVAS_FONTS.mono(8, 700);
-        const tag = 'READY!';
-        const tw = ctx.measureText(tag).width;
-        const bx = Math.round(sx + TILE_SIZE / 2 - tw / 2 - 4);
-        const by = Math.round(bushY - 14 + bounce);
-        ctx.fillStyle = '#052e16';
-        ctx.fillRect(bx - 1, by - 1, tw + 8, 13);
-        ctx.fillStyle = '#16a34a';
-        ctx.fillRect(bx, by, tw + 6, 11);
-        ctx.fillStyle = '#fef08a';
-        ctx.fillText(tag, bx + 3, by + 8);
-      }
+      drawPlantedCropStage(ctx, plant, sx, sy, animNowMs, wallNowMs, getTileSprite);
       return;
     }
 
@@ -5537,759 +5515,6 @@ export class BlockgroveEngine {
     }
   }
 
-  private drawSeedProgressPopup(
-    ctx: CanvasRenderingContext2D,
-    plant: PlantedTree,
-    centerX: number,
-    bottomY: number,
-    viewCssW: number
-  ) {
-    const wallNowMs = Date.now();
-    const g = getPlantGrowthState(plant, wallNowMs);
-    const seedName = getItemDef(plant.seedId)?.name ?? 'Seed';
-    const remainingSec = Math.max(0, Math.ceil(g.remainingMs / 1000));
-    const timerLabel =
-      g.stage === 'mature' || remainingSec <= 0
-        ? 'Ready to Harvest!'
-        : remainingSec >= 60
-          ? `${Math.floor(remainingSec / 60)}m ${remainingSec % 60}s`
-          : `${remainingSec}s`;
-
-    ctx.save();
-    ctx.font = 'bold 11px "Pixelify Sans", monospace';
-    const nameW = ctx.measureText(seedName).width;
-    ctx.font = 'bold 10px "Pixelify Sans", monospace';
-    const timerW = ctx.measureText(timerLabel).width;
-    const boxW = Math.ceil(Math.max(nameW, timerW) + 16);
-    const boxH = 30;
-    const bx = Math.round(Math.max(6, Math.min(viewCssW - boxW - 6, centerX - boxW * 0.5)));
-    const by = Math.round(Math.max(6, bottomY - boxH));
-
-    // Unified Deep Cosmic Slate & Frosted Aether Glass Seed Progress Popup
-    const grad = ctx.createLinearGradient(bx, by, bx, by + boxH);
-    grad.addColorStop(0, COSMIC_AETHER_CANVAS.hullTop);
-    grad.addColorStop(1, COSMIC_AETHER_CANVAS.hullBottom);
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.roundRect(bx, by, boxW, boxH, 8);
-    ctx.fill();
-
-    ctx.strokeStyle = COSMIC_AETHER_CANVAS.frostSpecular;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(bx + 6, by + 2.5);
-    ctx.lineTo(bx + boxW - 6, by + 2.5);
-    ctx.stroke();
-
-    ctx.strokeStyle =
-      g.stage === 'mature' ? COSMIC_AETHER_CANVAS.emerald : COSMIC_AETHER_CANVAS.borderPrimary;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(bx + 1, by + 1, boxW - 2, boxH - 2, 7);
-    ctx.stroke();
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = 'bold 11px "Pixelify Sans", monospace';
-    ctx.fillStyle = COSMIC_AETHER_CANVAS.textPrimary;
-    ctx.fillText(seedName, bx + boxW * 0.5, by + 10);
-
-    ctx.font = 'bold 10px "Pixelify Sans", monospace';
-    ctx.fillStyle =
-      g.stage === 'mature' ? COSMIC_AETHER_CANVAS.emerald : COSMIC_AETHER_CANVAS.cyan;
-    ctx.fillText(timerLabel, bx + boxW * 0.5, by + 22);
-    ctx.restore();
-  }
-
-  private formatRemainingCycleLabel(remainingMs: number): string {
-    const totalSec = Math.max(0, Math.ceil(remainingMs / 1000));
-    if (totalSec <= 0) return '0s';
-    const hrs = Math.floor(totalSec / 3600);
-    const mins = Math.floor((totalSec % 3600) / 60);
-    const secs = totalSec % 60;
-    if (hrs > 0) return `${hrs}h ${mins}m ${secs}s`;
-    if (mins > 0) return `${mins}m ${secs}s`;
-    return `${secs}s`;
-  }
-
-  private drawGeneratorProgressPopup(
-    ctx: CanvasRenderingContext2D,
-    engine: MatteragenRecord,
-    centerX: number,
-    bottomY: number,
-    viewCssW: number
-  ) {
-    const wallNowMs = Date.now();
-    const engLevel = Math.max(1, engine.level || 1);
-    const engName = `${getItemDef(engine.typeId)?.name ?? 'Generator'} · Lv.${engLevel}`;
-    const intervalMs = getEffectiveMatteragenIntervalMs(engine.typeId, engLevel);
-    const remainingMs = Math.max(0, engine.lastHarvestMs + intervalMs - wallNowMs);
-    const isReady = Boolean(engine.isReady || remainingMs <= 0);
-    const dropTotal = (engine.storedDrops ?? []).reduce((sum, d) => sum + (d?.count || 0), 0);
-    const statusLabel = isReady
-      ? `READY! Punch to Collect${dropTotal > 0 ? ` (${dropTotal} Items)` : ''}`
-      : `Cycle: ${this.formatRemainingCycleLabel(remainingMs)}`;
-
-    this.drawBlockProgressCard(ctx, engName, statusLabel, isReady, centerX, bottomY, viewCssW);
-  }
-
-  private drawAtmProgressPopup(
-    ctx: CanvasRenderingContext2D,
-    atm: AtmMachineRecord,
-    centerX: number,
-    bottomY: number,
-    viewCssW: number
-  ) {
-    const wallNowMs = Date.now();
-    const intervalMs = Math.max(ATM_MIN_INTERVAL_MS, atm.intervalMs || ATM_MIN_INTERVAL_MS);
-    const remainingMs = Math.max(0, atm.lastHarvestMs + intervalMs - wallNowMs);
-    const isReady = Boolean(atm.isReady);
-    const gemsReady = Math.max(5, Math.round(atm.storedGems || 0));
-    const statusLabel = isReady
-      ? `READY! Punch to Collect (+${gemsReady} Gems)`
-      : remainingMs <= 0
-        ? 'Synthesizing Gems...'
-        : `Next Payout: ${this.formatRemainingCycleLabel(remainingMs)}`;
-
-    this.drawBlockProgressCard(ctx, 'ATM Machine', statusLabel, isReady, centerX, bottomY, viewCssW);
-  }
-
-  private drawBlockProgressCard(
-    ctx: CanvasRenderingContext2D,
-    titleLabel: string,
-    statusLabel: string,
-    isReady: boolean,
-    centerX: number,
-    bottomY: number,
-    viewCssW: number
-  ) {
-    ctx.save();
-    ctx.font = 'bold 11px "Pixelify Sans", monospace';
-    const nameW = ctx.measureText(titleLabel).width;
-    ctx.font = 'bold 10px "Pixelify Sans", monospace';
-    const timerW = ctx.measureText(statusLabel).width;
-    const boxW = Math.ceil(Math.max(nameW, timerW) + 18);
-    const boxH = 30;
-    const bx = Math.round(Math.max(6, Math.min(viewCssW - boxW - 6, centerX - boxW * 0.5)));
-    const by = Math.round(Math.max(6, bottomY - boxH));
-
-    const grad = ctx.createLinearGradient(bx, by, bx, by + boxH);
-    grad.addColorStop(0, COSMIC_AETHER_CANVAS.hullTop);
-    grad.addColorStop(1, COSMIC_AETHER_CANVAS.hullBottom);
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.roundRect(bx, by, boxW, boxH, 8);
-    ctx.fill();
-
-    ctx.strokeStyle = COSMIC_AETHER_CANVAS.frostSpecular;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(bx + 6, by + 2.5);
-    ctx.lineTo(bx + boxW - 6, by + 2.5);
-    ctx.stroke();
-
-    ctx.strokeStyle = isReady ? COSMIC_AETHER_CANVAS.emerald : COSMIC_AETHER_CANVAS.borderPrimary;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(bx + 1, by + 1, boxW - 2, boxH - 2, 7);
-    ctx.stroke();
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = 'bold 11px "Pixelify Sans", monospace';
-    ctx.fillStyle = COSMIC_AETHER_CANVAS.textPrimary;
-    ctx.fillText(titleLabel, bx + boxW * 0.5, by + 10);
-
-    ctx.font = 'bold 10px "Pixelify Sans", monospace';
-    ctx.fillStyle = isReady ? COSMIC_AETHER_CANVAS.emerald : COSMIC_AETHER_CANVAS.cyan;
-    ctx.fillText(statusLabel, bx + boxW * 0.5, by + 22);
-    ctx.restore();
-  }
-
-  private drawPlayerAnnouncements(
-    ctx: CanvasRenderingContext2D,
-    centerX: number,
-    bottomY: number,
-    viewCssW: number
-  ) {
-    ctx.save();
-    ctx.font = 'bold 11px "Pixelify Sans", monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    let cursorY = bottomY;
-    for (let i = this.playerAnnouncements.length - 1; i >= 0; i--) {
-      const ann = this.playerAnnouncements[i];
-      const alpha = Math.max(0, Math.min(1, ann.life / 0.35));
-      const tw = ctx.measureText(ann.text).width;
-      const boxW = Math.ceil(tw + 14);
-      const boxH = 20;
-      const bx = Math.round(Math.max(6, Math.min(viewCssW - boxW - 6, centerX - boxW * 0.5)));
-      const by = Math.round(Math.max(6, cursorY - boxH));
-      const borderCol =
-        ann.tone === 'gold'
-          ? COSMIC_AETHER_CANVAS.gold
-          : ann.tone === 'emerald'
-            ? COSMIC_AETHER_CANVAS.emerald
-            : ann.tone === 'ruby'
-              ? COSMIC_AETHER_CANVAS.coral
-              : COSMIC_AETHER_CANVAS.borderPrimary;
-      const textCol =
-        ann.tone === 'gold'
-          ? COSMIC_AETHER_CANVAS.goldText
-          : ann.tone === 'emerald'
-            ? '#6ee7b7'
-            : ann.tone === 'ruby'
-              ? '#fecaca'
-              : COSMIC_AETHER_CANVAS.textPrimary;
-
-      ctx.globalAlpha = alpha;
-      const grad = ctx.createLinearGradient(bx, by, bx, by + boxH);
-      grad.addColorStop(0, COSMIC_AETHER_CANVAS.hullTop);
-      grad.addColorStop(1, COSMIC_AETHER_CANVAS.hullBottom);
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.roundRect(bx, by, boxW, boxH, 7);
-      ctx.fill();
-      ctx.strokeStyle = borderCol;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(bx + 1, by + 1, boxW - 2, boxH - 2, 6);
-      ctx.stroke();
-
-      ctx.fillStyle = textCol;
-      ctx.fillText(ann.text, bx + boxW * 0.5, by + boxH * 0.5 + 0.5);
-      cursorY = by - 3;
-    }
-    ctx.restore();
-  }
-
-  private drawPlayerSpeechCloud(
-    ctx: CanvasRenderingContext2D,
-    text: string,
-    startedAt: number,
-    expiresAt: number,
-    wallNowMs: number,
-    centerX: number,
-    bottomY: number,
-    viewCssW: number
-  ): number {
-    ctx.save();
-    const font = 'bold 12px "Plus Jakarta Sans", "Pixelify Sans", sans-serif';
-    ctx.font = font;
-
-    const maxTextWidth = 188;
-    const words = text.split(' ');
-    const lines: string[] = [];
-    let current = '';
-
-    const pushLineWithHardBreak = (token: string) => {
-      let chunk = '';
-      for (const ch of token) {
-        const next = chunk + ch;
-        if (ctx.measureText(next).width > maxTextWidth && chunk.length > 0) {
-          lines.push(chunk);
-          chunk = ch;
-        } else {
-          chunk = next;
-        }
-      }
-      return chunk;
-    };
-
-    for (const word of words) {
-      if (ctx.measureText(word).width > maxTextWidth) {
-        if (current) {
-          lines.push(current);
-          current = '';
-        }
-        current = pushLineWithHardBreak(word);
-        continue;
-      }
-      const candidate = current ? `${current} ${word}` : word;
-      if (ctx.measureText(candidate).width <= maxTextWidth || !current) {
-        current = candidate;
-      } else {
-        lines.push(current);
-        current = word;
-      }
-    }
-    if (current) lines.push(current);
-
-    const displayLines = lines.slice(0, 3);
-    if (lines.length > 3) {
-      const last = displayLines[2];
-      displayLines[2] = last.length > 3 ? `${last.slice(0, -3)}...` : `${last}...`;
-    }
-
-    let widest = 0;
-    for (const l of displayLines) {
-      widest = Math.max(widest, Math.ceil(ctx.measureText(l).width));
-    }
-
-    const lineH = 15;
-    const padX = 11;
-    const padY = 7;
-    const tailH = 6;
-    const boxW = Math.max(38, widest + padX * 2);
-    const boxH = displayLines.length * lineH + padY * 2;
-    const bx = Math.round(Math.max(6, Math.min(viewCssW - boxW - 6, centerX - boxW * 0.5)));
-    const by = Math.round(Math.max(6, bottomY - boxH - tailH));
-
-    const elapsedMs = Math.max(0, wallNowMs - startedAt);
-    const remainingMs = Math.max(0, expiresAt - wallNowMs);
-    const fadeIn = Math.min(1, elapsedMs / 120);
-    const fadeOut = remainingMs < 350 ? Math.max(0, remainingMs / 350) : 1;
-    ctx.globalAlpha = fadeIn * fadeOut;
-
-    // Cloud body with soft pixel-art stepped rim + cosmic frost fill
-    const grad = ctx.createLinearGradient(bx, by, bx, by + boxH);
-    grad.addColorStop(0, 'rgba(248, 252, 255, 0.97)');
-    grad.addColorStop(1, 'rgba(224, 242, 254, 0.96)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.roundRect(bx, by, boxW, boxH, 9);
-    ctx.fill();
-
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.roundRect(bx, by, boxW, boxH, 9);
-    ctx.stroke();
-
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.roundRect(bx + 1.5, by + 1.5, boxW - 3, boxH - 3, 7.5);
-    ctx.stroke();
-
-    // Speech cloud pointer tail anchored toward player head
-    const tailTipX = Math.round(Math.max(bx + 12, Math.min(bx + boxW - 12, centerX)));
-    const tailBaseY = by + boxH - 1;
-    ctx.fillStyle = 'rgba(224, 242, 254, 0.97)';
-    ctx.beginPath();
-    ctx.moveTo(tailTipX - 5, tailBaseY);
-    ctx.lineTo(tailTipX, tailBaseY + tailH);
-    ctx.lineTo(tailTipX + 5, tailBaseY);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(tailTipX - 5, tailBaseY + 0.5);
-    ctx.lineTo(tailTipX, tailBaseY + tailH);
-    ctx.lineTo(tailTipX + 5, tailBaseY + 0.5);
-    ctx.stroke();
-
-    // Text lines
-    ctx.font = font;
-    ctx.fillStyle = '#0f172a';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const textCenterX = bx + boxW * 0.5;
-    for (let i = 0; i < displayLines.length; i++) {
-      const ly = by + padY + lineH * (i + 0.5);
-      ctx.fillText(displayLines[i], textCenterX, ly);
-    }
-
-    ctx.restore();
-    return boxH + tailH;
-  }
-
-  private drawPlayerTypingIndicator(
-    ctx: CanvasRenderingContext2D,
-    nowMs: number,
-    centerX: number,
-    bottomY: number,
-    viewCssW: number
-  ): number {
-    ctx.save();
-    const bob = Math.sin(nowMs * 0.006) * 1.5;
-    const boxW = 36;
-    const boxH = 20;
-    const tailH = 5;
-    const bx = Math.round(Math.max(6, Math.min(viewCssW - boxW - 6, centerX - boxW * 0.5)));
-    const by = Math.round(Math.max(6, bottomY - boxH - tailH + bob));
-
-    // Pixel chatbox icon shell
-    const grad = ctx.createLinearGradient(bx, by, bx, by + boxH);
-    grad.addColorStop(0, COSMIC_AETHER_CANVAS.hullTop);
-    grad.addColorStop(1, COSMIC_AETHER_CANVAS.hullBottom);
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.roundRect(bx, by, boxW, boxH, 7);
-    ctx.fill();
-
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.roundRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1, 6.5);
-    ctx.stroke();
-
-    // Pointer tail
-    const tailTipX = Math.round(Math.max(bx + 10, Math.min(bx + boxW - 10, centerX)));
-    const tailBaseY = by + boxH - 1;
-    ctx.fillStyle = COSMIC_AETHER_CANVAS.hullBottom;
-    ctx.beginPath();
-    ctx.moveTo(tailTipX - 4, tailBaseY);
-    ctx.lineTo(tailTipX, tailBaseY + tailH);
-    ctx.lineTo(tailTipX + 4, tailBaseY);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(tailTipX - 4, tailBaseY);
-    ctx.lineTo(tailTipX, tailBaseY + tailH);
-    ctx.lineTo(tailTipX + 4, tailBaseY);
-    ctx.stroke();
-
-    // 3 animated bouncing typing dots inside the chatbox icon
-    for (let i = 0; i < 3; i++) {
-      const phase = nowMs * 0.009 - i * 0.95;
-      const wave = Math.max(0, Math.sin(phase));
-      const dotOffsetY = -Math.round(wave * 3.2);
-      const dotX = bx + 10 + i * 8;
-      const dotY = by + 10 + dotOffsetY;
-      ctx.fillStyle = wave > 0.35 ? '#7dd3fc' : '#e2e8f0';
-      ctx.fillRect(dotX - 2, dotY - 2, 4, 4);
-    }
-
-    ctx.restore();
-    return boxH + tailH;
-  }
-
-  private playerTitleCache = new Map<
-    string,
-    { canvas: HTMLCanvasElement; textOffsetCssX: number; textCssWidth: number; iconCssHeight: number }
-  >();
-
-  private getPlayerTitleCanvas(
-    name: string,
-    isAdmin: boolean,
-    access: 'owner' | 'shared' | 'guest'
-  ): { canvas: HTMLCanvasElement; textOffsetCssX: number; textCssWidth: number; iconCssHeight: number } {
-    const displayName = name;
-    const roleIconKind = isAdmin ? 'admin' : access;
-    const cacheKey = `bgless_aether_v4::${displayName}::${roleIconKind}`;
-    const existing = this.playerTitleCache.get(cacheKey);
-    if (existing) return existing;
-
-    const scaleBoost = isAdmin ? 1.1 : 1;
-    const circleDia = Math.round(20 * scaleBoost);
-    const gap = Math.round(5 * scaleBoost);
-    const fontPx = Math.round(13 * scaleBoost);
-    const fontStr = `bold ${fontPx}px "Pixelify Sans", monospace`;
-
-    const tmpC = document.createElement('canvas');
-    const measureCtx = tmpC.getContext('2d')!;
-    measureCtx.font = fontStr;
-    const textW = Math.ceil(measureCtx.measureText(displayName).width);
-
-    // Backgroundless layout: only the circular role icon badge + high-contrast outlined username
-    const rightPad = 4;
-    const pillH = Math.max(circleDia + 2, fontPx + 6);
-    const pillW = Math.ceil(pillH + gap + textW + rightPad);
-
-    const c = document.createElement('canvas');
-    c.width = pillW * 2;
-    c.height = pillH * 2;
-
-    const ctx = c.getContext('2d')!;
-    ctx.scale(2, 2);
-
-    const cy = pillH / 2;
-    const circCx = pillH / 2;
-    const circCy = cy;
-    const r = Math.max(6, pillH / 2 - 2.3);
-
-    // Draw Role Icon aligned flush inside the left circular boundary
-    if (roleIconKind === 'admin') {
-      ctx.fillStyle = '#2a0f18';
-      ctx.beginPath();
-      ctx.arc(circCx, circCy, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#ff9f1c';
-      ctx.lineWidth = 2.2;
-      ctx.stroke();
-
-      const u = Math.max(2, Math.round(circleDia * 0.11));
-      ctx.save();
-      ctx.fillStyle = '#fde047';
-      ctx.fillRect(Math.round(circCx - u * 2.5), Math.round(circCy + u * 0.7), u * 5, u * 1.1);
-      ctx.fillRect(Math.round(circCx - u * 2.5), Math.round(circCy - u * 1.3), u * 1.1, u * 2.2);
-      ctx.fillRect(Math.round(circCx - u * 0.55), Math.round(circCy - u * 1.9), u * 1.1, u * 2.8);
-      ctx.fillRect(Math.round(circCx + u * 1.4), Math.round(circCy - u * 1.3), u * 1.1, u * 2.2);
-      ctx.fillRect(Math.round(circCx - u * 1.6), Math.round(circCy - u * 0.2), u * 3.2, u * 1.1);
-      ctx.fillStyle = '#ff9f1c';
-      ctx.fillRect(Math.round(circCx - u * 2.2), Math.round(circCy + u * 0.8), u * 4.4, u * 0.7);
-      ctx.fillStyle = '#38e8d8';
-      ctx.fillRect(Math.round(circCx - u * 0.4), Math.round(circCy - u * 0.2), u * 0.8, u * 0.8);
-      ctx.restore();
-    } else {
-      const ringColor =
-        roleIconKind === 'owner'
-          ? '#facc15'
-          : roleIconKind === 'shared'
-            ? '#34d399'
-            : '#94a3b8';
-
-      ctx.fillStyle = 'rgba(19, 35, 54, 0.84)';
-      ctx.beginPath();
-      ctx.arc(circCx, circCy, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = ringColor;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      ctx.save();
-      if (roleIconKind === 'owner') {
-        ctx.fillStyle = '#fde047';
-        const u = Math.max(2, Math.round(circleDia * 0.1));
-        ctx.fillRect(Math.round(circCx - u * 2), Math.round(circCy + u * 0.2), u * 4, u * 1.2);
-        ctx.fillRect(Math.round(circCx - u * 2), Math.round(circCy - u), u, u * 1.2);
-        ctx.fillRect(Math.round(circCx - u * 0.5), Math.round(circCy - u * 1.3), u, u * 1.5);
-        ctx.fillRect(Math.round(circCx + u), Math.round(circCy - u), u, u * 1.2);
-      } else if (roleIconKind === 'shared') {
-        ctx.fillStyle = '#6ee7b7';
-        const u = Math.max(2, Math.round(circleDia * 0.1));
-        ctx.fillRect(Math.round(circCx - u * 1.5), Math.round(circCy - u * 0.5), u * 3, u);
-        ctx.fillRect(Math.round(circCx - u * 0.5), Math.round(circCy - u * 1.5), u, u * 3);
-      } else {
-        ctx.fillStyle = '#cbd5e1';
-        ctx.translate(circCx, circCy);
-        ctx.rotate(Math.PI / 4);
-        const sq = Math.round(circleDia * 0.28);
-        ctx.fillRect(-sq / 2, -sq / 2, sq, sq);
-      }
-      ctx.restore();
-    }
-
-    const textStartX = pillH + gap - 1;
-    ctx.font = fontStr;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 4.2;
-    ctx.strokeStyle = '#070e18';
-    const textY = cy + 0.5;
-    ctx.strokeText(displayName, textStartX, textY);
-    ctx.fillStyle =
-      roleIconKind === 'admin'
-        ? '#fde047'
-        : roleIconKind === 'owner'
-          ? '#fef08a'
-          : roleIconKind === 'shared'
-            ? '#a7f3d0'
-            : '#ffffff';
-    ctx.fillText(displayName, textStartX, textY);
-
-    const result = {
-      canvas: c,
-      textOffsetCssX: 0,
-      textCssWidth: pillW,
-      iconCssHeight: pillH,
-    };
-    this.playerTitleCache.set(cacheKey, result);
-    return result;
-  }
-
-  private getNameplateCanvas(name: string): HTMLCanvasElement {
-    const cacheKey = `np_aether_v3::${name}`;
-    let cached = this.nameplateCache.get(cacheKey);
-    if (cached) return cached;
-    const c = document.createElement('canvas');
-    const tmpCtx = c.getContext('2d')!;
-    tmpCtx.font = 'bold 24px "Plus Jakarta Sans", sans-serif';
-    const textW = Math.ceil(tmpCtx.measureText(name).width);
-    c.width = textW + 24;
-    c.height = 34;
-    const ctx = c.getContext('2d')!;
-    const grad = ctx.createLinearGradient(0, 0, 0, c.height);
-    grad.addColorStop(0, COSMIC_AETHER_CANVAS.hullTop);
-    grad.addColorStop(1, COSMIC_AETHER_CANVAS.hullBottom);
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.roundRect(1, 1, c.width - 2, c.height - 2, 10);
-    ctx.fill();
-    ctx.strokeStyle = COSMIC_AETHER_CANVAS.frostSpecular;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(10, 4);
-    ctx.lineTo(c.width - 10, 4);
-    ctx.stroke();
-    ctx.strokeStyle = COSMIC_AETHER_CANVAS.borderPrimary;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.roundRect(1.5, 1.5, c.width - 3, c.height - 3, 9);
-    ctx.stroke();
-    ctx.font = COSMIC_CANVAS_FONTS.display(24, 700);
-    ctx.fillStyle = COSMIC_AETHER_CANVAS.textPrimary;
-    ctx.textBaseline = 'middle';
-    ctx.fillText(name, 12, c.height / 2 + 1);
-    this.nameplateCache.set(cacheKey, c);
-    return c;
-  }
-
-  private getSignBannerCanvas(text: string): HTMLCanvasElement {
-    const cacheKey = `sign2x_aether_v3::${text}`;
-    const cached = this.nameplateCache.get(cacheKey);
-    if (cached) return cached;
-    const c = document.createElement('canvas');
-    const tmpCtx = c.getContext('2d')!;
-    const font = 'bold 22px "Plus Jakarta Sans", sans-serif';
-    tmpCtx.font = font;
-    const maxLineW = 440;
-    const words = text.split(/\s+/);
-    const lines: string[] = [];
-    let current = '';
-    for (const w of words) {
-      const candidate = current ? `${current} ${w}` : w;
-      if (tmpCtx.measureText(candidate).width <= maxLineW || !current) {
-        current = candidate;
-      } else {
-        lines.push(current);
-        current = w;
-      }
-    }
-    if (current) lines.push(current);
-
-    let widest = 0;
-    for (const l of lines) {
-      widest = Math.max(widest, Math.ceil(tmpCtx.measureText(l).width));
-    }
-    const lineH = 28;
-    c.width = widest + 28;
-    c.height = lines.length * lineH + 16;
-    const ctx = c.getContext('2d')!;
-    const grad = ctx.createLinearGradient(0, 0, 0, c.height);
-    grad.addColorStop(0, COSMIC_AETHER_CANVAS.hullTop);
-    grad.addColorStop(1, COSMIC_AETHER_CANVAS.hullBottom);
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.roundRect(1, 1, c.width - 2, c.height - 2, 12);
-    ctx.fill();
-    ctx.strokeStyle = COSMIC_AETHER_CANVAS.frostSpecular;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(12, 4);
-    ctx.lineTo(c.width - 12, 4);
-    ctx.stroke();
-    ctx.strokeStyle = COSMIC_AETHER_CANVAS.borderPrimary;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.roundRect(1.5, 1.5, c.width - 3, c.height - 3, 11);
-    ctx.stroke();
-    ctx.font = font;
-    ctx.fillStyle = COSMIC_AETHER_CANVAS.textPrimary;
-    lines.forEach((line, idx) => {
-      ctx.fillText(line, 14, 28 + idx * lineH);
-    });
-    this.nameplateCache.set(cacheKey, c);
-    return c;
-  }
-
-  private drawEntrancePortalEntity(
-    ctx: CanvasRenderingContext2D,
-    anchorX: number,
-    topY: number,
-    cx: number,
-    cy: number,
-    nowMs: number,
-    layer: 'back' | 'front'
-  ) {
-    const px = anchorX * TILE_SIZE - cx;
-    const py = topY * TILE_SIZE - cy;
-    const pw = TILE_SIZE;
-    const ph = TILE_SIZE * 2;
-    const centerX = px + pw * 0.5;
-    const centerY = py + ph * 0.54;
-
-    const ptState = this.portalTransition;
-    let surge = 0;
-    if (ptState) {
-      if (ptState.kind === 'enter') {
-        surge = Math.sin(Math.min(1, ptState.progress) * Math.PI);
-      } else {
-        surge = Math.min(1, ptState.progress * 1.35);
-      }
-    }
-
-    if (layer === 'back') {
-      const openFactor = 0.62 + surge * 0.58;
-      const spin = nowMs * (ptState ? 0.011 : 0.004);
-      ctx.save();
-      // Deep void behind the stone doorway aperture
-      ctx.fillStyle = '#070b18';
-      ctx.fillRect(px + 9, py + 14, pw - 18, ph - 18);
-
-      // Swirling cosmic portal vortex ellipse
-      const rx = 14 * Math.min(1.25, openFactor);
-      const ry = 32 * Math.min(1.2, openFactor);
-      const vGrad = ctx.createRadialGradient(centerX, centerY, 2, centerX, centerY, ry);
-      vGrad.addColorStop(0, surge > 0.3 ? 'rgba(224, 242, 254, 0.96)' : 'rgba(165, 243, 252, 0.85)');
-      vGrad.addColorStop(0.42, 'rgba(56, 189, 248, 0.78)');
-      vGrad.addColorStop(0.78, 'rgba(79, 70, 229, 0.62)');
-      vGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
-      ctx.fillStyle = vGrad;
-      ctx.beginPath();
-      ctx.ellipse(centerX, centerY, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Twirling energy arcs inside the vortex field
-      for (let ring = 0; ring < 3; ring++) {
-        const arcR = (0.35 + ring * 0.25) * openFactor;
-        const startAng = spin * (ring % 2 === 0 ? 1 : -1.3) + ring * 2.1;
-        ctx.strokeStyle =
-          ring === 0
-            ? 'rgba(224, 242, 254, 0.85)'
-            : ring === 1
-              ? 'rgba(56, 232, 216, 0.78)'
-              : 'rgba(168, 85, 247, 0.72)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(centerX, centerY, 13 * arcR, 29 * arcR, 0, startAng, startAng + Math.PI * 1.15);
-        ctx.stroke();
-      }
-      // Draw the carved stone archway behind idle players so standing at spawn does not slice the character
-      ctx.drawImage(getEntrancePortalFrameSprite(), px, py, pw, ph);
-      ctx.restore();
-      return;
-    }
-
-    // Front layer: only envelop the player with the front archway rim & swirling tendrils during active enter/leave transition
-    if (!ptState) return;
-
-    const frontFrameAlpha =
-      ptState.kind === 'leave'
-        ? Math.min(1, ptState.progress * 1.8)
-        : Math.max(0, 1 - Math.max(0, (ptState.progress - 0.52) / 0.48));
-    if (frontFrameAlpha > 0.02) {
-      ctx.save();
-      ctx.globalAlpha = frontFrameAlpha;
-      ctx.drawImage(getEntrancePortalFrameSprite(), px, py, pw, ph);
-      ctx.restore();
-    }
-
-    if (surge > 0.08) {
-      const spin = nowMs * 0.013;
-      ctx.save();
-      const envAlpha =
-        ptState.kind === 'leave'
-          ? Math.min(0.88, ptState.progress * 0.95)
-          : Math.max(0, 0.65 * (1 - ptState.progress));
-      ctx.strokeStyle = `rgba(103, 232, 249, ${envAlpha})`;
-      ctx.lineWidth = 2.5;
-      for (let i = 0; i < 2; i++) {
-        const ang = spin + i * Math.PI;
-        ctx.beginPath();
-        ctx.ellipse(centerX, centerY, 15 * (0.75 + surge * 0.35), 34 * (0.75 + surge * 0.3), 0, ang, ang + 1.9);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-  }
-
   private drawCharacter(
     ctx: CanvasRenderingContext2D,
     screenX: number,
@@ -6336,740 +5561,5 @@ export class BlockgroveEngine {
       fishingYankProgress,
       equipped,
     });
-  }
-
-  private drawTitleStarryNightBackdrop(
-    ctx: CanvasRenderingContext2D,
-    w: number,
-    h: number,
-    nowMs: number
-  ) {
-    const t = nowMs * 0.001;
-    // 1. Deep Cosmic Midnight-to-Indigo Vertical Gradient
-    const spaceGrad = ctx.createLinearGradient(0, 0, 0, h);
-    spaceGrad.addColorStop(0, '#020410');
-    spaceGrad.addColorStop(0.38, '#08102b');
-    spaceGrad.addColorStop(0.75, '#101d47');
-    spaceGrad.addColorStop(1, '#16295c');
-    ctx.fillStyle = spaceGrad;
-    ctx.fillRect(0, 0, w, h);
-
-    // 2. Drifting Galactic Nebula & Milky Way Band
-    ctx.save();
-    const nebulaDrift = Math.sin(t * 0.14) * 28;
-    const drawNebula = (cx: number, cy: number, r: number, color: string) => {
-      const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
-      g.addColorStop(0, color);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.fill();
-    };
-    drawNebula(w * 0.22 + nebulaDrift, h * 0.3, Math.max(140, w * 0.28), 'rgba(56, 189, 248, 0.14)');
-    drawNebula(w * 0.68 - nebulaDrift, h * 0.25, Math.max(170, w * 0.34), 'rgba(129, 140, 248, 0.16)');
-    drawNebula(w * 0.48 + nebulaDrift * 0.5, h * 0.55, Math.max(160, w * 0.32), 'rgba(192, 132, 252, 0.11)');
-
-    // 3. Soft Celestial Aurora Arcs across high stratosphere
-    const auroraBands = [
-      { y: h * 0.18, color: 'rgba(56, 189, 248, 0.11)', freq: 0.009, speed: 0.7 },
-      { y: h * 0.25, color: 'rgba(45, 212, 191, 0.09)', freq: 0.012, speed: 0.52 },
-      { y: h * 0.32, color: 'rgba(168, 85, 247, 0.08)', freq: 0.007, speed: 0.61 },
-    ];
-    for (let b = 0; b < auroraBands.length; b++) {
-      const band = auroraBands[b];
-      ctx.fillStyle = band.color;
-      for (let x = 0; x < w; x += 20) {
-        const wave = Math.sin(x * band.freq + t * band.speed + b * 1.9) * 18;
-        ctx.fillRect(x, Math.round(band.y + wave), 21, 14 + b * 4);
-      }
-    }
-
-    // 4. Parallax Multi-Layer Starry Night Pixel Starfield (150 stars + cross flares)
-    for (let i = 0; i < 150; i++) {
-      const layer = i % 3;
-      const speed = layer === 0 ? 4 : layer === 1 ? 9 : 16;
-      const seedX = (i * 197 + 53) % 1000;
-      const seedY = (i * 313 + 97) % 1000;
-      const sx = (((seedX / 1000) * w - t * speed) % (w + 16) + (w + 16)) % (w + 16) - 8;
-      const sy = (seedY / 1000) * (h * 0.86);
-      const pulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * (1.8 + (i % 5) * 0.55) + i * 1.7));
-      const palette =
-        i % 7 === 0
-          ? `rgba(125, 211, 252, ${pulse})`
-          : i % 11 === 0
-            ? `rgba(216, 180, 254, ${pulse})`
-            : i % 13 === 0
-              ? `rgba(254, 240, 138, ${pulse})`
-              : `rgba(241, 245, 249, ${pulse * (layer === 0 ? 0.55 : 0.92)})`;
-      ctx.fillStyle = palette;
-      const pxSize = layer === 2 && i % 6 === 0 ? 3 : 2;
-      const rx = Math.round(sx);
-      const ry = Math.round(sy);
-      ctx.fillRect(rx, ry, pxSize, pxSize);
-      // Cross glint on brighter foreground stars
-      if (layer === 2 && i % 9 === 0 && pulse > 0.72) {
-        ctx.fillStyle = `rgba(224, 242, 254, ${pulse * 0.55})`;
-        ctx.fillRect(rx - 2, ry + 1, 7, 1);
-        ctx.fillRect(rx + 1, ry - 2, 1, 7);
-      }
-    }
-
-    // 5. Periodic Shooting Stars / Orbital Comets
-    const meteorCycle = t % 4.5;
-    if (meteorCycle < 1.15) {
-      const p = meteorCycle / 1.15;
-      const mx = w * 0.18 + p * w * 0.44;
-      const my = h * 0.1 + p * h * 0.24;
-      const alpha = Math.sin(p * Math.PI);
-      const tailGrad = ctx.createLinearGradient(mx - 88, my - 46, mx, my);
-      tailGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
-      tailGrad.addColorStop(1, `rgba(224, 242, 254, ${0.9 * alpha})`);
-      ctx.strokeStyle = tailGrad;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(mx - 88, my - 46);
-      ctx.lineTo(mx, my);
-      ctx.stroke();
-      ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
-      ctx.fillRect(Math.round(mx - 2), Math.round(my - 2), 4, 4);
-    }
-
-    // 6. Luminous Ringed Exoplanet & Moon on Upper-Right Horizon
-    const planetX = Math.round(w * 0.8);
-    const planetY = Math.round(h * 0.23 + Math.sin(t * 0.5) * 4);
-    const planetR = Math.max(28, Math.min(54, Math.round(Math.min(w, h) * 0.085)));
-    // Planet back ring arc
-    ctx.strokeStyle = 'rgba(165, 180, 252, 0.36)';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.ellipse(planetX, planetY, planetR * 1.9, planetR * 0.48, -0.28, Math.PI, Math.PI * 2);
-    ctx.stroke();
-    // Exoplanet sphere
-    const pGrad = ctx.createRadialGradient(
-      planetX - planetR * 0.35,
-      planetY - planetR * 0.35,
-      4,
-      planetX,
-      planetY,
-      planetR
-    );
-    pGrad.addColorStop(0, '#67e8f9');
-    pGrad.addColorStop(0.55, '#3b82f6');
-    pGrad.addColorStop(1, '#1e1b4b');
-    ctx.fillStyle = pGrad;
-    ctx.beginPath();
-    ctx.arc(planetX, planetY, planetR, 0, Math.PI * 2);
-    ctx.fill();
-    // Front luminous orbital ring
-    ctx.strokeStyle = 'rgba(125, 211, 252, 0.68)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.ellipse(planetX, planetY, planetR * 1.9, planetR * 0.48, -0.28, 0, Math.PI);
-    ctx.stroke();
-    // Small orbiting icy moon
-    const moonX = planetX + Math.cos(t * 0.35) * (planetR * 2.25);
-    const moonY = planetY + Math.sin(t * 0.35) * (planetR * 0.72);
-    ctx.fillStyle = '#e0f2fe';
-    ctx.beginPath();
-    ctx.arc(moonX, moonY, 5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 7. Distant Futuristic Sci-Fi Platformer Citadel Silhouettes & Sky-Islands
-    const horizonBase = Math.round(h * 0.8);
-    ctx.fillStyle = '#070e24';
-    for (let i = 0; i < 8; i++) {
-      const ix = Math.round(((i * (w / 6.5) - t * 6) % (w + 220) + (w + 220)) % (w + 220) - 110);
-      const iw = 96 + (i % 3) * 34;
-      const iy = horizonBase + (i % 2 === 0 ? -18 : 8) + Math.round(Math.sin(t * 0.9 + i) * 3);
-      // Floating cyber-island plateau + inverted tapered rock keel
-      ctx.fillStyle = '#0c1636';
-      ctx.fillRect(ix, iy, iw, 14);
-      ctx.fillRect(ix + 12, iy + 14, iw - 24, 12);
-      ctx.fillRect(ix + 28, iy + 26, iw - 56, 10);
-      // Energy trim along island lip
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(56, 189, 248, 0.45)' : 'rgba(167, 139, 250, 0.42)';
-      ctx.fillRect(ix + 2, iy, iw - 4, 2);
-      // Distant spire tower silhouette on alternate islands
-      if (i % 2 === 0) {
-        const tx = ix + Math.round(iw * 0.38);
-        const th = 28 + (i % 3) * 14;
-        ctx.fillStyle = '#0a132e';
-        ctx.fillRect(tx, iy - th, 16, th);
-        ctx.fillRect(tx + 6, iy - th - 10, 4, 10);
-        // Tiny blinking orbital beacon light
-        const beacon = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(t * 3.5 + i));
-        ctx.fillStyle = `rgba(56, 189, 248, ${beacon})`;
-        ctx.fillRect(tx + 6, iy - th - 12, 4, 3);
-        ctx.fillStyle = 'rgba(192, 132, 252, 0.5)';
-        ctx.fillRect(tx + 4, iy - th + 8, 3, 3);
-        ctx.fillRect(tx + 9, iy - th + 15, 3, 3);
-      }
-    }
-
-    // Bottom deep space atmosphere vignette
-    const floorGrad = ctx.createLinearGradient(0, h * 0.72, 0, h);
-    floorGrad.addColorStop(0, 'rgba(4, 9, 24, 0)');
-    floorGrad.addColorStop(1, 'rgba(3, 6, 18, 0.85)');
-    ctx.fillStyle = floorGrad;
-    ctx.fillRect(0, Math.round(h * 0.72), w, Math.round(h * 0.28) + 2);
-    ctx.restore();
-  }
-
-  /**
-   * SCENERY 2: Deep Space Observational Station
-   * View from inside a grand glass-domed Mega Space Station overlooking starfields,
-   * glowing cosmic nebulae, and a tilted spiral galaxy beyond curved observatory glass.
-   */
-  private drawDeepSpaceStationBackdrop(
-    ctx: CanvasRenderingContext2D,
-    w: number,
-    h: number,
-    nowMs: number
-  ) {
-    const t = nowMs * 0.001;
-    ctx.save();
-
-    // 1. Deep Galactic Void Sky Gradient
-    const spaceGrad = ctx.createLinearGradient(0, 0, 0, h);
-    spaceGrad.addColorStop(0, '#020512');
-    spaceGrad.addColorStop(0.55, '#060c24');
-    spaceGrad.addColorStop(1, '#0c1636');
-    ctx.fillStyle = spaceGrad;
-    ctx.fillRect(0, 0, w, h);
-
-    // 2. Iridescent Cosmic Nebula Ribbons behind the dome glass
-    const nebDriftX = Math.sin(t * 0.14) * 24;
-    const cyanNeb = ctx.createRadialGradient(
-      w * 0.28 + nebDriftX,
-      h * 0.28,
-      12,
-      w * 0.28 + nebDriftX,
-      h * 0.28,
-      Math.max(220, w * 0.42)
-    );
-    cyanNeb.addColorStop(0, 'rgba(34, 211, 238, 0.16)');
-    cyanNeb.addColorStop(0.45, 'rgba(59, 130, 246, 0.09)');
-    cyanNeb.addColorStop(1, 'rgba(6, 12, 36, 0)');
-    ctx.fillStyle = cyanNeb;
-    ctx.fillRect(0, 0, w, h);
-
-    const violetNeb = ctx.createRadialGradient(
-      w * 0.74 - nebDriftX,
-      h * 0.42,
-      10,
-      w * 0.74 - nebDriftX,
-      h * 0.42,
-      Math.max(200, w * 0.38)
-    );
-    violetNeb.addColorStop(0, 'rgba(192, 132, 252, 0.18)');
-    violetNeb.addColorStop(0.5, 'rgba(99, 102, 241, 0.08)');
-    violetNeb.addColorStop(1, 'rgba(6, 12, 36, 0)');
-    ctx.fillStyle = violetNeb;
-    ctx.fillRect(0, 0, w, h);
-
-    // 3. Prominent Tilted Spiral Galaxy shining beyond the observation glass
-    const gx = w * 0.66;
-    const gy = h * 0.30;
-    const gScale = Math.max(58, Math.min(w, h) * 0.22);
-    ctx.save();
-    ctx.translate(gx, gy);
-    ctx.rotate(-0.34);
-
-    const coreHalo = ctx.createRadialGradient(0, 0, 2, 0, 0, gScale * 1.45);
-    coreHalo.addColorStop(0, 'rgba(254, 249, 195, 0.78)');
-    coreHalo.addColorStop(0.18, 'rgba(253, 186, 116, 0.36)');
-    coreHalo.addColorStop(0.48, 'rgba(129, 140, 248, 0.18)');
-    coreHalo.addColorStop(1, 'rgba(6, 12, 36, 0)');
-    ctx.scale(1.65, 0.62);
-    ctx.fillStyle = coreHalo;
-    ctx.beginPath();
-    ctx.arc(0, 0, gScale * 1.45, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Rotating spiral arm dust lanes & luminous star knots
-    for (let arm = 0; arm < 2; arm++) {
-      const armOffset = arm * Math.PI + t * 0.025;
-      for (let k = 1; k <= 18; k++) {
-        const theta = armOffset + k * 0.26;
-        const rad = (k / 18) * gScale * 1.3;
-        const px = Math.cos(theta) * rad;
-        const py = Math.sin(theta) * rad;
-        const alpha = (1 - k / 20) * 0.52;
-        ctx.fillStyle =
-          k % 2 === 0
-            ? `rgba(103, 232, 249, ${alpha.toFixed(3)})`
-            : `rgba(216, 180, 254, ${alpha.toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(px, py, Math.max(1.5, 4.8 - k * 0.18), 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-
-    // 4. Deep-Field Twinkling Starlight & Distant Companion Galaxy Disk
-    for (let i = 0; i < 88; i++) {
-      const sx = (((i * 211 + 37) % 1009) / 1009) * w;
-      const sy = (((i * 389 + 61) % 997) / 997) * (h * 0.88);
-      const twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * (1.2 + (i % 5) * 0.35) + i * 1.3));
-      const sz = i % 11 === 0 ? 3 : i % 4 === 0 ? 2 : 1;
-      ctx.fillStyle =
-        i % 7 === 0
-          ? `rgba(165, 243, 252, ${twinkle.toFixed(3)})`
-          : i % 5 === 0
-            ? `rgba(254, 240, 138, ${(twinkle * 0.88).toFixed(3)})`
-            : `rgba(241, 245, 249, ${(twinkle * 0.9).toFixed(3)})`;
-      ctx.fillRect(Math.floor(sx), Math.floor(sy), sz, sz);
-      if (i % 15 === 0 && twinkle > 0.72) {
-        ctx.fillStyle = `rgba(224, 242, 254, ${(twinkle * 0.45).toFixed(3)})`;
-        ctx.fillRect(Math.floor(sx) - 3, Math.floor(sy) + 1, 8, 1);
-        ctx.fillRect(Math.floor(sx) + 1, Math.floor(sy) - 3, 1, 8);
-      }
-    }
-
-    // Secondary small edge-on Andromeda-like galaxy in upper left
-    ctx.save();
-    ctx.translate(w * 0.22, h * 0.20);
-    ctx.rotate(0.42);
-    const smallGal = ctx.createRadialGradient(0, 0, 1, 0, 0, 42);
-    smallGal.addColorStop(0, 'rgba(255, 251, 235, 0.7)');
-    smallGal.addColorStop(0.35, 'rgba(103, 232, 249, 0.28)');
-    smallGal.addColorStop(1, 'rgba(6, 12, 36, 0)');
-    ctx.scale(2.1, 0.45);
-    ctx.fillStyle = smallGal;
-    ctx.beginPath();
-    ctx.arc(0, 0, 42, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // 5. Glass Dome Observatory Interior Framing (Mega Space Station Architecture)
-    const domeCenterX = w * 0.5;
-    const domeCenterY = h * 0.96;
-    const domeRx = Math.max(w * 0.58, 340);
-    const domeRy = Math.max(h * 0.88, 300);
-
-    // Subtle curved glass reflection sheen streaks on observatory cupola
-    const glassSheen = ctx.createLinearGradient(w * 0.18, 0, w * 0.55, h * 0.7);
-    glassSheen.addColorStop(0, 'rgba(186, 230, 253, 0.055)');
-    glassSheen.addColorStop(0.35, 'rgba(125, 211, 252, 0.015)');
-    glassSheen.addColorStop(0.55, 'rgba(186, 230, 253, 0.045)');
-    glassSheen.addColorStop(1, 'rgba(15, 23, 42, 0)');
-    ctx.fillStyle = glassSheen;
-    ctx.fillRect(0, 0, w, h);
-
-    // Curved concentric latitudinal dome glass purlins
-    ctx.lineCap = 'round';
-    for (const scaleFactor of [0.58, 0.84, 1.04]) {
-      ctx.strokeStyle = 'rgba(30, 41, 59, 0.72)';
-      ctx.lineWidth = scaleFactor > 0.95 ? 8 : 5;
-      ctx.beginPath();
-      ctx.ellipse(
-        domeCenterX,
-        domeCenterY,
-        domeRx * scaleFactor,
-        domeRy * scaleFactor,
-        0,
-        Math.PI * 1.03,
-        Math.PI * 1.97
-      );
-      ctx.stroke();
-
-      ctx.strokeStyle = 'rgba(125, 211, 252, 0.22)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.ellipse(
-        domeCenterX,
-        domeCenterY + 2,
-        domeRx * scaleFactor,
-        domeRy * scaleFactor,
-        0,
-        Math.PI * 1.03,
-        Math.PI * 1.97
-      );
-      ctx.stroke();
-    }
-
-    // Sweeping longitudinal steel geodesic dome ribs converging toward apex keystone
-    const ribCount = 7;
-    const apexX = w * 0.5;
-    const apexY = -h * 0.06;
-    for (let r = 0; r < ribCount; r++) {
-      const frac = r / (ribCount - 1) - 0.5; // -0.5 .. +0.5
-      const endX = domeCenterX + frac * w * 1.18;
-      const ctrlX = domeCenterX + frac * w * 0.78;
-      const ctrlY = h * 0.36;
-
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
-      ctx.lineWidth = 9;
-      ctx.beginPath();
-      ctx.moveTo(apexX + frac * 110, apexY);
-      ctx.quadraticCurveTo(ctrlX, ctrlY, endX, h);
-      ctx.stroke();
-
-      ctx.strokeStyle = 'rgba(71, 85, 105, 0.65)';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(apexX + frac * 110, apexY);
-      ctx.quadraticCurveTo(ctrlX, ctrlY, endX, h);
-      ctx.stroke();
-
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.30)';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(apexX + frac * 110 - 1, apexY);
-      ctx.quadraticCurveTo(ctrlX - 1, ctrlY, endX - 1, h);
-      ctx.stroke();
-    }
-
-    // Lower Station Mezzanine Bulkhead Sill & Soft Telemetry Beacons
-    const sillY = Math.round(h * 0.87);
-    ctx.fillStyle = '#0c1324';
-    ctx.fillRect(0, sillY, w, h - sillY);
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(0, sillY, w, 6);
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.32)';
-    ctx.fillRect(0, sillY, w, 2);
-
-    const panelCols = Math.max(4, Math.ceil(w / 180));
-    for (let c = 0; c < panelCols; c++) {
-      const px = Math.round(c * (w / panelCols) + 28);
-      ctx.fillStyle = '#090e1c';
-      ctx.fillRect(px, sillY + 12, 86, Math.max(12, h - sillY - 18));
-      const pulse = 0.45 + 0.45 * Math.sin(t * 2.2 + c * 1.4);
-      ctx.fillStyle =
-        c % 2 === 0
-          ? `rgba(34, 211, 238, ${pulse.toFixed(3)})`
-          : `rgba(129, 140, 248, ${pulse.toFixed(3)})`;
-      ctx.fillRect(px + 8, sillY + 18, 12, 3);
-    }
-
-    ctx.restore();
-  }
-
-  /**
-   * SCENERY 3: Apocalyptic Asteroid Rain
-   * Scorched world in flames with molten crimson-amber atmosphere, rising fire embers,
-   * jagged volcanic silhouettes, and animated meteors streaking downward like rain.
-   */
-  private drawApocalypticAsteroidRainBackdrop(
-    ctx: CanvasRenderingContext2D,
-    w: number,
-    h: number,
-    nowMs: number
-  ) {
-    const t = nowMs * 0.001;
-    ctx.save();
-
-    // 1. Blazing Apocalyptic Sky Gradient (Charred Ash Zenith -> Molten Fire Horizon)
-    const infernoGrad = ctx.createLinearGradient(0, 0, 0, h);
-    infernoGrad.addColorStop(0, '#0d0306');
-    infernoGrad.addColorStop(0.28, '#2b0809');
-    infernoGrad.addColorStop(0.58, '#6b1410');
-    infernoGrad.addColorStop(0.82, '#b93815');
-    infernoGrad.addColorStop(1, '#ea580c');
-    ctx.fillStyle = infernoGrad;
-    ctx.fillRect(0, 0, w, h);
-
-    // 2. Pulsing Thermal Firestorm Glow & Rolling Ash Smoke Clouds
-    const thermalPulse = 0.24 + 0.08 * Math.sin(t * 2.1);
-    const fireGlow = ctx.createRadialGradient(
-      w * 0.5,
-      h * 0.96,
-      20,
-      w * 0.5,
-      h * 0.92,
-      Math.max(w * 0.65, h * 0.65)
-    );
-    fireGlow.addColorStop(0, `rgba(253, 224, 71, ${(thermalPulse + 0.14).toFixed(3)})`);
-    fireGlow.addColorStop(0.42, `rgba(249, 115, 22, ${thermalPulse.toFixed(3)})`);
-    fireGlow.addColorStop(1, 'rgba(69, 10, 10, 0)');
-    ctx.fillStyle = fireGlow;
-    ctx.fillRect(0, 0, w, h);
-
-    // Drifting dark volcanic ash plumes
-    for (let c = 0; c < 7; c++) {
-      const cx = (((c * 240 + t * 18) % (w + 340)) - 170);
-      const cy = h * (0.14 + (c % 3) * 0.13);
-      ctx.fillStyle = 'rgba(20, 6, 8, 0.34)';
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, 120 + (c % 3) * 32, 24 + (c % 2) * 10, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // 3. Animated Meteor & Asteroid Rain (18 blazing falling bodies across depth layers)
-    const spanW = w + h * 0.85;
-    const spanH = h + 180;
-    for (let m = 0; m < 18; m++) {
-      const depth = m % 3; // 0 = far, 1 = mid, 2 = close
-      const speed = 0.18 + depth * 0.11 + (m % 5) * 0.03;
-      const phase = (t * speed + ((m * 0.371) % 1)) % 1;
-      const startX = (((m * 173 + 41) % 997) / 997) * spanW - h * 0.2;
-      const mx = startX + phase * (h * 0.56);
-      const my = -90 + phase * spanH;
-
-      const tailLen = 58 + depth * 42 + (m % 4) * 14;
-      const tailX = mx - tailLen * 0.54;
-      const tailY = my - tailLen * 0.96;
-
-      // Fiery plasma trail
-      const trailGrad = ctx.createLinearGradient(tailX, tailY, mx, my);
-      trailGrad.addColorStop(0, 'rgba(153, 27, 27, 0)');
-      trailGrad.addColorStop(0.45, `rgba(234, 88, 12, ${(0.35 + depth * 0.16).toFixed(2)})`);
-      trailGrad.addColorStop(0.82, `rgba(251, 146, 60, ${(0.62 + depth * 0.15).toFixed(2)})`);
-      trailGrad.addColorStop(1, 'rgba(254, 249, 195, 0.96)');
-
-      ctx.strokeStyle = trailGrad;
-      ctx.lineWidth = 2 + depth * 2.2;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(tailX, tailY);
-      ctx.lineTo(mx, my);
-      ctx.stroke();
-
-      // Glowing outer heat sheath around asteroid head
-      const rockR = 2.6 + depth * 2.1;
-      ctx.fillStyle = `rgba(249, 115, 22, ${(0.45 + depth * 0.15).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(mx, my, rockR * 1.85, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Charred rocky asteroid core + white-hot atmospheric entry edge
-      ctx.fillStyle = '#3b1510';
-      ctx.beginPath();
-      ctx.arc(mx - rockR * 0.25, my - rockR * 0.25, rockR, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.arc(mx + rockR * 0.25, my + rockR * 0.25, rockR * 0.65, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Trailing spark ember
-      if (depth >= 1) {
-        const sparkFrac = 0.35 + ((m * 19) % 4) * 0.12;
-        ctx.fillStyle = 'rgba(253, 224, 71, 0.85)';
-        ctx.fillRect(
-          Math.round(mx - tailLen * 0.54 * sparkFrac - 1),
-          Math.round(my - tailLen * 0.96 * sparkFrac - 2),
-          2,
-          2
-        );
-      }
-    }
-
-    // 4. Jagged Volcanic Ridge & Smoldering Fire Horizons
-    ctx.fillStyle = '#1c0606';
-    const ridgeCount = Math.max(8, Math.ceil(w / 140) + 1);
-    for (let i = 0; i < ridgeCount; i++) {
-      const rx = i * 140 - 40;
-      const ry = h * (0.72 + (i % 3) * 0.045);
-      ctx.beginPath();
-      ctx.moveTo(rx - 30, h);
-      ctx.lineTo(rx + 45, ry);
-      ctx.lineTo(rx + 88, ry + 18);
-      ctx.lineTo(rx + 145, ry - 10);
-      ctx.lineTo(rx + 210, h);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Glowing horizon flame band & rising embers
-    const flameFloor = ctx.createLinearGradient(0, h * 0.82, 0, h);
-    flameFloor.addColorStop(0, 'rgba(249, 115, 22, 0)');
-    flameFloor.addColorStop(0.65, 'rgba(234, 88, 12, 0.34)');
-    flameFloor.addColorStop(1, 'rgba(251, 191, 36, 0.48)');
-    ctx.fillStyle = flameFloor;
-    ctx.fillRect(0, Math.round(h * 0.82), w, Math.round(h * 0.18) + 2);
-
-    for (let e = 0; e < 34; e++) {
-      const ep = (t * (0.22 + (e % 5) * 0.06) + e * 0.19) % 1;
-      const ex =
-        (((e * 197 + 29) % 991) / 991) * w + Math.sin(t * 2.5 + e) * 18;
-      const ey = h - ep * (h * 0.62);
-      const alpha = Math.sin(ep * Math.PI) * 0.9;
-      ctx.fillStyle =
-        e % 3 === 0
-          ? `rgba(254, 240, 138, ${alpha.toFixed(3)})`
-          : `rgba(249, 115, 22, ${alpha.toFixed(3)})`;
-      const esz = e % 4 === 0 ? 3 : 2;
-      ctx.fillRect(Math.round(ex), Math.round(ey), esz, esz);
-    }
-
-    ctx.restore();
-  }
-
-  /**
-   * SCENERY 4: Event Horizon
-   * Locked close orbital view around a gargantuan Supermassive Black Hole with
-   * relativistic photon sphere, tilted Doppler-bright accretion disk, and Einstein lensing.
-   */
-  private drawEventHorizonBackdrop(
-    ctx: CanvasRenderingContext2D,
-    w: number,
-    h: number,
-    nowMs: number
-  ) {
-    const t = nowMs * 0.001;
-    ctx.save();
-
-    // 1. Deep Relativistic Orbital Void Gradient
-    const voidGrad = ctx.createLinearGradient(0, 0, 0, h);
-    voidGrad.addColorStop(0, '#020107');
-    voidGrad.addColorStop(0.55, '#070214');
-    voidGrad.addColorStop(1, '#120624');
-    ctx.fillStyle = voidGrad;
-    ctx.fillRect(0, 0, w, h);
-
-    // 2. Supermassive Singularity Geometry (centered slightly right/high of UI horizon)
-    const bhX = w * 0.54;
-    const bhY = h * 0.39 + Math.sin(t * 0.35) * 4;
-    const bhR = Math.max(48, Math.min(w, h) * 0.145);
-
-    // Outer Gravitational Lensing Halo
-    const outerCorona = ctx.createRadialGradient(bhX, bhY, bhR * 0.85, bhX, bhY, bhR * 4.4);
-    outerCorona.addColorStop(0, 'rgba(251, 146, 60, 0.34)');
-    outerCorona.addColorStop(0.24, 'rgba(192, 132, 252, 0.22)');
-    outerCorona.addColorStop(0.55, 'rgba(88, 28, 135, 0.12)');
-    outerCorona.addColorStop(1, 'rgba(2, 1, 7, 0)');
-    ctx.fillStyle = outerCorona;
-    ctx.fillRect(0, 0, w, h);
-
-    // 3. Gravitationally Lensed Background Starfield (warped tangentially around Einstein radius)
-    for (let i = 0; i < 92; i++) {
-      const baseSx = (((i * 233 + 17) % 1009) / 1009) * w;
-      const baseSy = (((i * 397 + 53) % 997) / 997) * h;
-      const dx = baseSx - bhX;
-      const dy = baseSy - bhY;
-      const dist = Math.hypot(dx, dy);
-      if (dist < bhR * 1.12) continue;
-
-      const lensForce = Math.min(0.65, (bhR * 1.55) / Math.max(bhR * 1.2, dist));
-      const sx = bhX + dx * (1 + lensForce * 0.24);
-      const sy = bhY + dy * (1 + lensForce * 0.24);
-      const twinkle = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(t * 1.8 + i));
-
-      if (dist < bhR * 2.55) {
-        // Warped tangential Einstein arclet near the singularity shadow
-        const angle = Math.atan2(dy, dx);
-        ctx.strokeStyle =
-          i % 3 === 0
-            ? `rgba(253, 230, 138, ${(twinkle * 0.65).toFixed(3)})`
-            : `rgba(216, 180, 254, ${(twinkle * 0.55).toFixed(3)})`;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.arc(bhX, bhY, Math.hypot(sx - bhX, sy - bhY), angle - 0.06, angle + 0.06);
-        ctx.stroke();
-      } else {
-        ctx.fillStyle =
-          i % 6 === 0
-            ? `rgba(216, 180, 254, ${twinkle.toFixed(3)})`
-            : `rgba(226, 232, 240, ${(twinkle * 0.85).toFixed(3)})`;
-        ctx.fillRect(Math.floor(sx), Math.floor(sy), i % 9 === 0 ? 2 : 1, i % 9 === 0 ? 2 : 1);
-      }
-    }
-
-    const diskTilt = -0.19;
-
-    // 4. Gravitationally Bent Rear Accretion Halo (Arches bending over top & bottom poles of shadow)
-    ctx.save();
-    ctx.translate(bhX, bhY);
-    ctx.rotate(diskTilt);
-
-    // Top lensed Einstein arch (light from rear of disk bent over the top)
-    ctx.strokeStyle = 'rgba(168, 85, 247, 0.38)';
-    ctx.lineWidth = Math.max(8, bhR * 0.24);
-    ctx.beginPath();
-    ctx.ellipse(0, -bhR * 0.10, bhR * 1.38, bhR * 1.18, 0, Math.PI, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(251, 146, 60, 0.72)';
-    ctx.lineWidth = Math.max(5, bhR * 0.14);
-    ctx.beginPath();
-    ctx.ellipse(0, -bhR * 0.08, bhR * 1.24, bhR * 1.12, 0, Math.PI, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(254, 249, 195, 0.85)';
-    ctx.lineWidth = Math.max(2, bhR * 0.05);
-    ctx.beginPath();
-    ctx.ellipse(0, -bhR * 0.06, bhR * 1.13, bhR * 1.07, 0, Math.PI, Math.PI * 2);
-    ctx.stroke();
-
-    // Bottom mirror lensed arch (underside of rear accretion disk bent underneath)
-    ctx.strokeStyle = 'rgba(234, 88, 12, 0.56)';
-    ctx.lineWidth = Math.max(4, bhR * 0.11);
-    ctx.beginPath();
-    ctx.ellipse(0, bhR * 0.08, bhR * 1.22, bhR * 1.09, 0, 0, Math.PI);
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(253, 224, 71, 0.65)';
-    ctx.lineWidth = Math.max(1.5, bhR * 0.04);
-    ctx.beginPath();
-    ctx.ellipse(0, bhR * 0.06, bhR * 1.11, bhR * 1.04, 0, 0, Math.PI);
-    ctx.stroke();
-
-    // Rear equatorial accretion ring half
-    ctx.strokeStyle = 'rgba(251, 146, 60, 0.75)';
-    ctx.lineWidth = Math.max(6, bhR * 0.18);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, bhR * 3.15, bhR * 0.42, 0, Math.PI, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-
-    // 5. Event Horizon Black Shadow & Luminous Photon Ring
-    ctx.fillStyle = '#000000';
-    ctx.beginPath();
-    ctx.arc(bhX, bhY, bhR, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Thin razor-sharp Photon Sphere Edge
-    ctx.strokeStyle = 'rgba(254, 243, 199, 0.92)';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.arc(bhX, bhY, bhR + 1, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // 6. Foreground Relativistic Accretion Disk (passes cleanly in FRONT of black singularity)
-    ctx.save();
-    ctx.translate(bhX, bhY);
-    ctx.rotate(diskTilt);
-
-    // Outer ultraviolet-magenta plasma dust band
-    const diskGrad = ctx.createLinearGradient(-bhR * 3.5, 0, bhR * 3.5, 0);
-    diskGrad.addColorStop(0, 'rgba(255, 251, 235, 0.95)'); // Doppler-bright approaching left limb
-    diskGrad.addColorStop(0.24, 'rgba(251, 146, 60, 0.92)');
-    diskGrad.addColorStop(0.55, 'rgba(234, 88, 12, 0.85)');
-    diskGrad.addColorStop(0.84, 'rgba(168, 85, 247, 0.72)');
-    diskGrad.addColorStop(1, 'rgba(88, 28, 135, 0.35)'); // Doppler-dimmed receding right limb
-
-    ctx.strokeStyle = diskGrad;
-    ctx.lineWidth = Math.max(10, bhR * 0.28);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, bhR * 3.35, bhR * 0.44, 0, 0, Math.PI);
-    ctx.stroke();
-
-    // Inner incandescent white-gold plasma stream
-    ctx.strokeStyle = 'rgba(254, 249, 195, 0.92)';
-    ctx.lineWidth = Math.max(3, bhR * 0.085);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, bhR * 2.55, bhR * 0.31, 0, 0.04, Math.PI - 0.04);
-    ctx.stroke();
-
-    // Orbiting plasma knots along front accretion belt
-    for (let k = 0; k < 10; k++) {
-      const orbitPhase = (t * (0.28 + (k % 3) * 0.08) + k * 0.628) % Math.PI;
-      const rx = bhR * (1.55 + (k % 4) * 0.42);
-      const ry = rx * 0.132;
-      const kx = Math.cos(orbitPhase) * rx;
-      const ky = Math.sin(orbitPhase) * ry;
-      const bright = 0.45 + 0.55 * (1 - orbitPhase / Math.PI);
-      ctx.fillStyle = `rgba(254, 240, 138, ${bright.toFixed(3)})`;
-      ctx.beginPath();
-      ctx.ellipse(kx, ky, 5, 2, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-
-    ctx.restore();
   }
 }

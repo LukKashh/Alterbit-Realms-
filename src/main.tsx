@@ -18,6 +18,15 @@ if (typeof window !== 'undefined') {
       window.location.reload();
     }
   });
+  if (typeof window !== 'undefined') {
+    window.setTimeout(() => {
+      try {
+        sessionStorage.removeItem(PRELOAD_RELOAD_KEY);
+      } catch {
+        // ignore storage restrictions
+      }
+    }, 5000);
+  }
 }
 
 interface ErrorBoundaryState {
@@ -45,10 +54,12 @@ class AppErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: unknown) {
-    // Recover seamlessly once if a lazy chunk import threw before vite:preloadError fired
+    // Recover seamlessly once if a lazy chunk import failed or pulled a mismatched Vite dev ?v= React copy
     const msg = error instanceof Error ? error.message : String(error ?? '');
     if (
-      /dynamically imported module|ChunkLoadError|Loading chunk/i.test(msg) &&
+      /dynamically imported module|ChunkLoadError|Loading chunk|Invalid hook call|reading '(?:useState|useEffect|useMemo|useRef|useCallback|useContext)'/i.test(
+        msg
+      ) &&
       typeof window !== 'undefined'
     ) {
       try {

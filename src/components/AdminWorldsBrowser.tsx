@@ -39,6 +39,7 @@ export interface AdminWorldsBrowserProps {
   onBackToMenu?: () => void;
   onSwitchToCatalog?: () => void;
   orientation?: DeviceOrientation;
+  embedded?: boolean;
   onClose?: () => void;
 }
 
@@ -89,6 +90,7 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
   onWarpWorld,
   onBackToMenu,
   orientation = 'landscape',
+  embedded = false,
   onClose,
 }) => {
   const isPortrait = orientation === 'portrait';
@@ -291,7 +293,7 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
                 AdminEnter Realm ({ownerProfile.ownedWorldName})
               </button>
             )}
-            {onClose && (
+            {!embedded && onClose && (
               <WindowCloseButton
                 size="sm"
                 ariaLabel="Close Owner Profile"
@@ -613,7 +615,7 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
             </span>
           </div>
 
-          {onClose && (
+          {!embedded && onClose && (
             <WindowCloseButton
               size="sm"
               ariaLabel="Close World Inspector"
@@ -795,7 +797,7 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
       {/* Top Header Bar: Switchers + Controls */}
       <div className="px-3 py-2 bg-[#0c182f]/95 border-b border-[#2c537e] flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2">
-          {onBackToMenu && (
+          {!embedded && onBackToMenu && (
             <button
               type="button"
               onClick={onBackToMenu}
@@ -879,7 +881,7 @@ export const AdminWorldsBrowser: React.FC<AdminWorldsBrowserProps> = ({
             Refresh
           </button>
 
-          {onClose && (
+          {!embedded && onClose && (
             <WindowCloseButton
               size="sm"
               testId="admin-close-btn"

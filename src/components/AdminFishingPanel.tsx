@@ -41,6 +41,7 @@ interface AdminFishingPanelProps {
   ) => void;
   onBackToMenu: () => void;
   orientation?: DeviceOrientation;
+  embedded?: boolean;
   onClose: () => void;
 }
 
@@ -55,6 +56,7 @@ export const AdminFishingPanel: React.FC<AdminFishingPanelProps> = ({
   onSetRodQuality,
   onBackToMenu,
   orientation = 'landscape',
+  embedded = false,
   onClose,
 }) => {
   const [tab, setTab] = useState<FishingAdminTab>('depths');
@@ -219,15 +221,17 @@ export const AdminFishingPanel: React.FC<AdminFishingPanelProps> = ({
       {/* Header */}
       <div className="px-3 py-2 bg-[#0e1c36]/95 border-b border-[#38bdf8]/40 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <button
-            type="button"
-            data-testid="admin-fishing-back-btn"
-            onClick={onBackToMenu}
-            className="px-2 py-1 rounded-[6px] bg-[#132548] hover:bg-[#1a3361] border border-[#2c537e] text-[#cbd5e1] text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
-          >
-            <ArrowLeft size={13} />
-            <span>Hub</span>
-          </button>
+          {!embedded && (
+            <button
+              type="button"
+              data-testid="admin-fishing-back-btn"
+              onClick={onBackToMenu}
+              className="px-2 py-1 rounded-[6px] bg-[#132548] hover:bg-[#1a3361] border border-[#2c537e] text-[#cbd5e1] text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            >
+              <ArrowLeft size={13} />
+              <span>Hub</span>
+            </button>
+          )}
           <Fish size={16} className="text-[#38bdf8] shrink-0" />
           <h2 className="alteria-type-heading text-xs sm:text-sm uppercase text-[#7dd3fc] truncate">
             Fishing System &amp; Data
@@ -253,12 +257,14 @@ export const AdminFishingPanel: React.FC<AdminFishingPanelProps> = ({
             <Save size={12} />
             <span>Save</span>
           </button>
-          <WindowCloseButton
-            size="sm"
-            testId="admin-fishing-close-btn"
-            ariaLabel="Close Fishing Admin Panel"
-            onClick={onClose}
-          />
+          {!embedded && (
+            <WindowCloseButton
+              size="sm"
+              testId="admin-fishing-close-btn"
+              ariaLabel="Close Fishing Admin Panel"
+              onClick={onClose}
+            />
+          )}
         </div>
       </div>
 
@@ -702,7 +708,7 @@ export const AdminFishingPanel: React.FC<AdminFishingPanelProps> = ({
                         : 'bg-[#0e1e3a] text-[#94a3b8] border border-[#24446b] hover:text-[#ecf6ff]'
                     }`}
                   >
-                    D{d.depth} · {d.species.length} fish
+                    {d.label} · {d.species.length} fish
                   </button>
                 ))}
               </div>
@@ -734,11 +740,11 @@ export const AdminFishingPanel: React.FC<AdminFishingPanelProps> = ({
               </div>
             </div>
 
-            {/* Depth Size Tier Chances */}
+            {/* Water Pool Size Tier Chances */}
             <div className="p-3 rounded-[8px] bg-[#0e1e3a] border border-[#24446b] flex flex-col gap-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-[#ecf6ff]">
-                  Depth {activeDepthCfg.depth} — {activeDepthCfg.label} · Preset Size Odds (%)
+                  {activeDepthCfg.label} Set · Preset Size Odds (%)
                 </span>
                 <span className="font-mono tabular-nums text-[11px] text-[#7dd3fc]">
                   Sum: {depthSizeSum.toFixed(1)}%

@@ -138,30 +138,11 @@ export function renderWorldInteractionOverlay(params: WorldInteractionOverlayPar
     ctx.restore();
   }
 
-  // 3. Smart Interactable Rim Highlight on active context target
-  if (currentContextAction && !isPlacementOverlayActive && activeItemId !== ITEM_IDS.WRENCH) {
-    const ca = currentContextAction;
-    const pulse = 0.65 + Math.sin(nowMs * 0.007) * 0.25;
-    const highlightCol =
-      ca.tone === 'emerald'
-        ? COSMIC_AETHER_CANVAS.emerald
-        : ca.tone === 'gold'
-          ? COSMIC_AETHER_CANVAS.gold
-          : COSMIC_AETHER_CANVAS.cyan;
-    const rx = ca.tx * TILE_SIZE - cx;
-    const ry = ca.ty * TILE_SIZE - cy;
-    ctx.save();
-    ctx.globalAlpha = 0.18 * pulse;
-    ctx.fillStyle = highlightCol;
-    ctx.fillRect(rx + 2, ry + 2, TILE_SIZE - 4, TILE_SIZE - 4);
-    ctx.globalAlpha = 0.85 * pulse;
-    ctx.strokeStyle = highlightCol;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(rx + 1.5, ry + 1.5, TILE_SIZE - 3, TILE_SIZE - 3);
-    ctx.restore();
-  }
+  // 3. Interactive block highlights are strictly reserved for Wrench mode (handled in engine.ts).
+  //    Passive non-Wrench interactable rims are intentionally omitted so non-targeted blocks stay clean.
+  void currentContextAction;
 
-  // 4. Hover Target Reticle & Ghost Block Placement Preview
+  // 4. Target Reticle & Ghost Block Placement Preview
   if (aimTarget && !isPlacementOverlayActive && inBoundsWorld(world, aimTarget.tx, aimTarget.ty)) {
     const rx = aimTarget.tx * TILE_SIZE - cx;
     const ry = aimTarget.ty * TILE_SIZE - cy;
@@ -177,6 +158,7 @@ export function renderWorldInteractionOverlay(params: WorldInteractionOverlayPar
 
     let reticleColor: string = COSMIC_AETHER_CANVAS.cyan;
     let invalidReason: string | null = null;
+    let isPunchBreakTarget = false;
 
     const isMarketStand =
       activeItemId === ITEM_IDS.LANDLORD_NPC ||
@@ -222,6 +204,7 @@ export function renderWorldInteractionOverlay(params: WorldInteractionOverlayPar
       reticleColor = isWater ? COSMIC_AETHER_CANVAS.cyan : COSMIC_AETHER_CANVAS.textMuted;
     } else if (activeItemId === ITEM_IDS.FIST || activeItemDef?.toolKind === 'pickaxe') {
       const breakOk = canBreakTile(world, playerCtx, aimTarget.tx, aimTarget.ty, reach).ok;
+      isPunchBreakTarget = breakOk;
       reticleColor = breakOk
         ? COSMIC_AETHER_CANVAS.cyan
         : inReach
@@ -229,13 +212,17 @@ export function renderWorldInteractionOverlay(params: WorldInteractionOverlayPar
           : COSMIC_AETHER_CANVAS.coral;
     }
 
-    // Crisp Cosmic Corner-Bracket Reticle
+    // Crisp Cosmic Corner-Bracket Reticle + active target block illumination when punching/mining
     const boxX = isMarketStand && isPlaceable ? rx - TILE_SIZE : rx;
     const boxY = isMarketStand && isPlaceable ? ry - TILE_SIZE : ry;
     const boxW = isMarketStand && isPlaceable ? TILE_SIZE * 3 : TILE_SIZE;
     const boxH = isMarketStand && isPlaceable ? TILE_SIZE * 2 : TILE_SIZE;
     const arm = 10;
     ctx.save();
+    if (isPunchBreakTarget) {
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.22)';
+      ctx.fillRect(boxX + 2, boxY + 2, boxW - 4, boxH - 4);
+    }
     ctx.strokeStyle = reticleColor;
     ctx.lineWidth = 2.2;
     ctx.lineCap = 'square';

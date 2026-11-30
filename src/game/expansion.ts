@@ -3,25 +3,21 @@ import type { FishingMechanicsConfig } from './config.ts';
 /** Source-confirmed progression data from the revised implementation blueprint.
  * Unknown balance values are intentionally left undefined. */
 export const ORE_PROGRESSION = [
- {tier:1,id:'coal',maxMineableTier:1,cavePoints:undefined,smelt:null,pickaxe:null},
- {tier:2,id:'copper',maxMineableTier:4,cavePoints:2,smelt:[['copper_ore',2],['copper_ingot',1]],pickaxe:{id:'copper_pickaxe',previous:'stone_pickaxe',ingredients:[['stone_pickaxe',1],['copper_ingot',3],['wood',2]]}},
- {tier:3,id:'iron',maxMineableTier:6,cavePoints:3,smelt:[['iron_ore',2],['iron_ingot',1]],pickaxe:{id:'iron_pickaxe',previous:'copper_pickaxe',ingredients:[['copper_pickaxe',1],['iron_ingot',4],['wood',2]]}},
- {tier:4,id:'silver',maxMineableTier:6,cavePoints:5,smelt:[['silver_ore',3],['silver_ingot',1]],pickaxe:{id:'silver_pickaxe',previous:'iron_pickaxe',ingredients:[['iron_pickaxe',1],['silver_ingot',4],['copper_ingot',2]]}},
- {tier:5,id:'gold',maxMineableTier:6,cavePoints:8,smelt:[['gold_ore',4],['gold_ingot',1]],pickaxe:{id:'gold_pickaxe',previous:'silver_pickaxe',ingredients:[['silver_pickaxe',1],['gold_ingot',5],['silver_ingot',2]]}},
- {tier:6,id:'diamond',maxMineableTier:7,cavePoints:12,smelt:[['diamond_ore',5],['diamond_ingot',1]],pickaxe:{id:'diamond_pickaxe',previous:'gold_pickaxe',ingredients:[['gold_pickaxe',1],['diamond_ingot',5],['gold_ingot',2]]}},
- {tier:7,id:'rubidrite',maxMineableTier:8,cavePoints:18,smelt:[['rubidrite_ore',6],['rubidrite_ingot',1]],pickaxe:{id:'rubidrite_pickaxe',previous:'diamond_pickaxe',ingredients:[['diamond_pickaxe',1],['rubidrite_ingot',5],['diamond_ingot',2]]}},
- {tier:8,id:'emeraldazyte',maxMineableTier:9,cavePoints:25,smelt:[['emeraldazyte_ore',6],['emeraldazyte_ingot',1]],pickaxe:{id:'emeraldazyte_pickaxe',previous:'rubidrite_pickaxe',ingredients:[['rubidrite_pickaxe',1],['emeraldazyte_ingot',5],['rubidrite_ingot',2]]}},
- {tier:9,id:'obsidium',maxMineableTier:10,cavePoints:35,smelt:[['obsidium_ore',1],['diamond_ore',1],['rubidrite_ore',1],['emeraldazyte_ore',1],['obsidium_bar',1]],pickaxe:{id:'obsidium_pickaxe',previous:'emeraldazyte_pickaxe',ingredients:[['emeraldazyte_pickaxe',1],['obsidium_bar',4],['emeraldazyte_ingot',2]]}},
- {tier:10,id:'divinium',maxMineableTier:11,cavePoints:50,smelt:[['divinium_ore',2],['obsidium_bar',2],['gold_ingot',6],['divinium_ingot',1]],pickaxe:{id:'divinium_pickaxe',previous:'obsidium_pickaxe',ingredients:[['obsidium_pickaxe',1],['divinium_ingot',4],['obsidium_bar',2]]}},
- {tier:11,id:'mythrilyte',maxMineableTier:12,cavePoints:75,smelt:[['mythrilyte_ore',3],['divinium_ingot',2],['obsidium_bar',2],['mythrilyte_ingot',1]],pickaxe:{id:'mythrilyte_pickaxe',previous:'divinium_pickaxe',ingredients:[['divinium_pickaxe',1],['mythrilyte_ingot',4],['divinium_ingot',2]]}},
- {tier:12,id:'omegazyte',maxMineableTier:12,cavePoints:120,smelt:[['omegazyte_ore',3],['mythrilyte_ingot',3],['divinium_ingot',4],['omegazyte_ingot',1]],pickaxe:{id:'omegazyte_pickaxe',previous:'mythrilyte_pickaxe',ingredients:[['mythrilyte_pickaxe',1],['omegazyte_ingot',4],['mythrilyte_ingot',2],['obsidium_bar',2]]}},
+ {tier:1,id:'coal',maxMineableTier:1,cavePoints:1,smelt:null,pickaxe:null},
+ {tier:2,id:'copper',maxMineableTier:2,cavePoints:2,smelt:[['copper_ore',2],['copper_ingot',1]],pickaxe:{id:'copper_pickaxe',previous:'stone_pickaxe',ingredients:[['stone_pickaxe',1],['copper_ingot',3],['wood',2]]}},
+ {tier:3,id:'iron',maxMineableTier:3,cavePoints:3,smelt:[['iron_ore',2],['iron_ingot',1]],pickaxe:{id:'iron_pickaxe',previous:'copper_pickaxe',ingredients:[['copper_pickaxe',1],['iron_ingot',4],['wood',2]]}},
+ {tier:4,id:'silver',maxMineableTier:4,cavePoints:5,smelt:null,pickaxe:null},
+ {tier:5,id:'diamond',maxMineableTier:5,cavePoints:12,smelt:null,pickaxe:null},
+ {tier:6,id:'platinum',maxMineableTier:6,cavePoints:20,smelt:null,pickaxe:null},
+ {tier:7,id:'cosmonite',maxMineableTier:7,cavePoints:35,smelt:null,pickaxe:null},
+ {tier:8,id:'divinium',maxMineableTier:8,cavePoints:60,smelt:null,pickaxe:null},
 ] as const;
 
 export const SCROLL_CATEGORIES = [
- {category:1,id:'cave_dweller_scroll_i',minOreTier:1,maxOreTier:5,densityPct:18,price:25,next:'cave_dweller_scroll_ii',nextDropChance:0.0005},
- {category:2,id:'cave_dweller_scroll_ii',minOreTier:1,maxOreTier:8,densityPct:24,price:150,next:'cave_dweller_scroll_iii',nextDropChance:0.0005},
- {category:3,id:'cave_dweller_scroll_iii',minOreTier:1,maxOreTier:10,densityPct:30,price:500,next:'cave_dweller_scroll_iv',nextDropChance:0.0005},
- {category:4,id:'cave_dweller_scroll_iv',minOreTier:1,maxOreTier:12,densityPct:38,price:1500,next:null,nextDropChance:0},
+ {category:1,id:'cave_dweller_scroll_i',minOreTier:1,maxOreTier:3,densityPct:18,price:25,next:'cave_dweller_scroll_ii',nextDropChance:0.0005},
+ {category:2,id:'cave_dweller_scroll_ii',minOreTier:1,maxOreTier:5,densityPct:24,price:150,next:'cave_dweller_scroll_iii',nextDropChance:0.0005},
+ {category:3,id:'cave_dweller_scroll_iii',minOreTier:1,maxOreTier:7,densityPct:30,price:500,next:'cave_dweller_scroll_iv',nextDropChance:0.0005},
+ {category:4,id:'cave_dweller_scroll_iv',minOreTier:1,maxOreTier:8,densityPct:38,price:1500,next:null,nextDropChance:0},
 ] as const;
 
 export const SYSTEM_WORLD_NAMES = ['NEXUS','DWELLER','FISHING','STATION'] as const;
@@ -31,11 +27,11 @@ export function isSystemWorld(name:string): name is SystemWorldName {
 }
 
 export const GATE_KEYS = [
- {tier:1,id:'station_gate_key_i',minLevel:1,gemPrice:50,worldLockPrice:1,rooms:3,xp:60,enemyFamily:'Cavern Slimes & Drones',orePool:['copper','iron','silver','gold']},
- {tier:2,id:'station_gate_key_ii',minLevel:3,gemPrice:120,worldLockPrice:1,rooms:4,xp:140,enemyFamily:'Sentinel Golems',orePool:['gold','diamond','rubidrite']},
- {tier:3,id:'station_gate_key_iii',minLevel:6,gemPrice:250,worldLockPrice:2,rooms:5,xp:300,enemyFamily:'Emerald Stalkers',orePool:['rubidrite','emeraldazyte','obsidium']},
- {tier:4,id:'station_gate_key_iv',minLevel:10,gemPrice:500,worldLockPrice:4,rooms:6,xp:650,enemyFamily:'Divinium Wardens',orePool:['obsidium','divinium','mythrilyte']},
- {tier:5,id:'station_gate_key_v',minLevel:15,gemPrice:1000,worldLockPrice:8,rooms:7,xp:1400,enemyFamily:'Omegazyte Overlords',orePool:['divinium','mythrilyte','omegazyte']},
+ {tier:1,id:'rift_key_t1',minLevel:1,pixobytePrice:25,permitGemCost:0,requiredPrevCompletions:0,orePool:['coal','copper','iron']},
+ {tier:2,id:'rift_key_t2',minLevel:1,pixobytePrice:50,permitGemCost:50000,requiredPrevCompletions:100,orePool:['copper','iron','silver']},
+ {tier:3,id:'rift_key_t3',minLevel:1,pixobytePrice:75,permitGemCost:100000,requiredPrevCompletions:150,orePool:['iron','silver','diamond']},
+ {tier:4,id:'rift_key_t4',minLevel:1,pixobytePrice:100,permitGemCost:150000,requiredPrevCompletions:200,orePool:['silver','diamond','platinum','cosmonite']},
+ {tier:5,id:'rift_key_t5',minLevel:1,pixobytePrice:150,permitGemCost:250000,requiredPrevCompletions:300,orePool:['diamond','platinum','cosmonite','divinium']},
 ] as const;
 
 export const FISCORE_DEPTH_LEVELS = [1, 2, 3, 4, 5, 6] as const;

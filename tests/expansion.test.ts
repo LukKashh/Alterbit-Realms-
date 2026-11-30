@@ -4,22 +4,24 @@ import { FURNACE_RECIPES, ITEM_IDS, getItemDef } from '../src/game/catalog.ts';
 import {ORE_PROGRESSION,SCROLL_CATEGORIES,SYSTEM_WORLD_NAMES,GATE_KEYS,FISHING_RESERVOIRS,FISHING_RODS,canRodFishAtDepth,getFishingDepthLevel,getFishDepthWeight,getRodUpgradeGemCost,getFishingPullStrength,getFishPullResistance,getFiscoreDepthTier,FISCORE_DEPTH_LEVELS,isSystemWorld} from '../src/game/expansion.ts';
 import { DEFAULT_GAME_CONFIG, sanitizeGameConfig } from '../src/game/config.ts';
 
-test('all twelve metallurgy tiers and mineable limits are represented',()=>{
- assert.equal(ORE_PROGRESSION.length,12);
- assert.deepEqual(ORE_PROGRESSION.map(x=>x.maxMineableTier),[1,4,6,6,6,7,8,9,10,11,12,12]);
- assert.deepEqual(ORE_PROGRESSION.slice(1).map(x=>x.cavePoints),[2,3,5,8,12,18,25,35,50,75,120]);
- assert.equal(ORE_PROGRESSION[8].smelt?.[4][0],'obsidium_bar');
+test('all eight canonical metallurgy tiers and mineable limits are represented',()=>{
+ assert.equal(ORE_PROGRESSION.length,8);
+ assert.deepEqual(ORE_PROGRESSION.map(x=>x.id),['coal','copper','iron','silver','diamond','platinum','cosmonite','divinium']);
+ assert.deepEqual(ORE_PROGRESSION.map(x=>x.maxMineableTier),[1,2,3,4,5,6,7,8]);
 });
 test('scroll category data retains confirmed values',()=>{
- assert.deepEqual(SCROLL_CATEGORIES.map(x=>[x.minOreTier,x.maxOreTier,x.densityPct,x.price]),[[1,5,18,25],[1,8,24,150],[1,10,30,500],[1,12,38,1500]]);
+ assert.deepEqual(SCROLL_CATEGORIES.map(x=>[x.minOreTier,x.maxOreTier,x.densityPct,x.price]),[[1,3,18,25],[1,5,24,150],[1,7,30,500],[1,8,38,1500]]);
  assert.ok(SCROLL_CATEGORIES.slice(0,3).every(x=>x.nextDropChance===0.0005));
 });
 test('system worlds are exactly the four named hubs',()=>{
  assert.deepEqual(SYSTEM_WORLD_NAMES,['NEXUS','DWELLER','FISHING','STATION']);
  assert.equal(isSystemWorld(' fishing '),true); assert.equal(isSystemWorld('START'),false);
 });
-test('gate keys preserve level, price, room and XP values',()=>{
- assert.deepEqual(GATE_KEYS.map(x=>[x.minLevel,x.gemPrice,x.worldLockPrice,x.rooms,x.xp]),[[1,50,1,3,60],[3,120,1,4,140],[6,250,2,5,300],[10,500,4,6,650],[15,1000,8,7,1400]]);
+test('rift gate keys preserve tier, pixobyte price, permit gem cost, and completion requirements',()=>{
+ assert.deepEqual(
+   GATE_KEYS.map(x=>[x.tier,x.pixobytePrice,x.permitGemCost,x.requiredPrevCompletions]),
+   [[1,25,0,0],[2,50,50000,100],[3,75,100000,150],[4,100,150000,200],[5,150,250000,300]]
+ );
 });
 test('reservoirs and six rod types are mapped to depth levels',()=>{
  assert.deepEqual(FISHING_RESERVOIRS.map(x=>x.fishingDepthLevel),[1,3,6,null]);
@@ -44,9 +46,9 @@ test('physical reservoir depth maps consistently to six fishing depth levels',()
  assert.equal(getFishingDepthLevel(0),0);
 });
 
-test('catalog exposes six new rod types with three upgrade levels each (Catalogue & Admin only)',()=>{
+test('catalog exposes tiered rod types mapped to the 3 water tiers with three upgrade levels each',()=>{
  const ids=[ITEM_IDS.TOY_OF_A_ROD,ITEM_IDS.RUSTY_DUSTY_ROD,ITEM_IDS.HOBBYIST_FISHING_ROD,ITEM_IDS.COMPETITIVE_FISHING_ROD,ITEM_IDS.REINFORCED_STRONGMAN_ROD,ITEM_IDS.UNIVERSAL_MASTER_ROD];
- assert.deepEqual(ids.map(id=>getItemDef(id)?.rodType),[1,2,3,4,5,6]);
+ assert.deepEqual(ids.map(id=>getItemDef(id)?.rodType),[1,2,3,1,2,3]);
  assert.ok(ids.every(id=>getItemDef(id)?.rodUpgradeLevels?.join(',')==='1,2,3'));
 });
 

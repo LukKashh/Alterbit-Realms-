@@ -110,9 +110,26 @@ export const DisplayBlockModal: React.FC<DisplayBlockModalProps> = ({
               referrerPolicy="no-referrer"
             />
           ) : (
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#64748b]">
-              Empty
-            </span>
+            <svg
+              viewBox="0 0 24 24"
+              className="w-9 h-9 pixelated pointer-events-none"
+              shapeRendering="crispEdges"
+              aria-hidden="true"
+            >
+              {/* Floating Aether Hologram Diamond above Pedestal */}
+              <rect x="11" y="4" width="2" height="2" fill="#7dd3fc" />
+              <rect x="10" y="6" width="4" height="2" fill="#38bdf8" />
+              <rect x="9" y="8" width="6" height="2" fill="#0ea5e9" />
+              <rect x="10" y="10" width="4" height="2" fill="#0284c7" />
+              <rect x="11" y="12" width="2" height="1" fill="#0369a1" />
+              <rect x="11" y="6" width="1" height="2" fill="#e0f2fe" />
+              {/* Velvet & Gold Showcase Cushion Pedestal */}
+              <rect x="4" y="15" width="16" height="6" fill="#060d1b" />
+              <rect x="5" y="15" width="14" height="2" fill="#f5b942" />
+              <rect x="6" y="15" width="12" height="1" fill="#fef08a" />
+              <rect x="5" y="17" width="14" height="3" fill="#1e3a5f" />
+              <rect x="7" y="18" width="10" height="1" fill="#38bdf8" />
+            </svg>
           )}
           <div className="pointer-events-none absolute top-1 left-1 w-4 h-1 bg-white/30 rounded-[1px]" />
         </div>

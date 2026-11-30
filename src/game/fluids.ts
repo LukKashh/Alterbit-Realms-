@@ -54,6 +54,8 @@ export function floodFillLiquidDepth(
     const fgId = world.fg[startIdx];
     if (fgId === ITEM_IDS.WATER_SOURCE) targetType = 1;
     else if (fgId === ITEM_IDS.ACID_SOURCE) targetType = 2;
+    else if (fgId === ITEM_IDS.OCEAN_WATER) targetType = 3;
+    else if (fgId === ITEM_IDS.DARKDEPTH_WATER) targetType = 4;
     else {
       return { fluidType: 0, poolSize: 0, minY: startTy, maxY: startTy, depth: 0, depthTier: 'none' };
     }
@@ -82,7 +84,9 @@ export function floodFillLiquidDepth(
       const nFg = world.fg[nIdx];
       const matchesSource =
         (targetType === 1 && nFg === ITEM_IDS.WATER_SOURCE) ||
-        (targetType === 2 && nFg === ITEM_IDS.ACID_SOURCE);
+        (targetType === 2 && nFg === ITEM_IDS.ACID_SOURCE) ||
+        (targetType === 3 && nFg === ITEM_IDS.OCEAN_WATER) ||
+        (targetType === 4 && nFg === ITEM_IDS.DARKDEPTH_WATER);
       if ((fluidType[nIdx] === targetType && fluidLevel[nIdx] > 0) || matchesSource) {
         visited.add(nIdx);
         queue.push([nx, ny]);
@@ -91,15 +95,14 @@ export function floodFillLiquidDepth(
   }
 
   const verticalSpan = maxY - minY + 1;
-  // Combine vertical depth and horizontal reservoir richness so both deep shafts & wide deep ponds reward better catches
-  const depth = Math.max(verticalSpan, Math.floor(Math.sqrt(visited.size)));
+  const depth = targetType === 4 ? 3 : targetType === 3 ? 2 : targetType === 1 ? 1 : Math.max(verticalSpan, Math.floor(Math.sqrt(visited.size)));
   const fluidKind = (targetType === 2 ? 2 : 1) as 1 | 2;
   let depthTier: LiquidPoolInfo['depthTier'] = 'shallow';
   if (fluidKind === 2) {
     depthTier = 'acid';
-  } else if (depth >= 9 || visited.size >= 40) {
+  } else if (targetType === 4) {
     depthTier = 'abyssal';
-  } else if (depth >= 4 || visited.size >= 14) {
+  } else if (targetType === 3) {
     depthTier = 'deep';
   }
 
@@ -114,7 +117,7 @@ export function floodFillLiquidDepth(
 }
 
 /**
- * Synchronizes static 1-tile passable Water (1) and Acid (2) cells across dirty frontier coordinates.
+ * Synchronizes static 1-tile passable Water (1=Shallow, 3=Ocean, 4=Darkdepth) and Acid (2) cells across dirty frontier coordinates.
  * Fluids occupy only their placed tile at full height (level 4) without spilling or spreading.
  */
 export function stepFluidFrontier(
@@ -158,8 +161,20 @@ export function stepFluidFrontier(
     const idx = ty * w + tx;
     const fgId = world.fg[idx];
 
-    if (fgId === ITEM_IDS.WATER_SOURCE || fgId === ITEM_IDS.ACID_SOURCE) {
-      const srcType = fgId === ITEM_IDS.ACID_SOURCE ? 2 : 1;
+    if (
+      fgId === ITEM_IDS.WATER_SOURCE ||
+      fgId === ITEM_IDS.ACID_SOURCE ||
+      fgId === ITEM_IDS.OCEAN_WATER ||
+      fgId === ITEM_IDS.DARKDEPTH_WATER
+    ) {
+      const srcType =
+        fgId === ITEM_IDS.ACID_SOURCE
+          ? 2
+          : fgId === ITEM_IDS.OCEAN_WATER
+            ? 3
+            : fgId === ITEM_IDS.DARKDEPTH_WATER
+              ? 4
+              : 1;
       setFluidCell(tx, ty, srcType, 4);
       continue;
     }
